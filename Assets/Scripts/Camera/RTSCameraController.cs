@@ -1,0 +1,174 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// Smooth RTS-style camera rig controller using Unity's new Input System.
+/// Attach this to a CameraRig GameObject with the Main Camera as a child.
+/// </summary>
+public class RTSCameraController : MonoBehaviour
+{
+    [Header("References")]
+    [SerializeField] private Transform cameraTransform;
+
+    [Header("Panning (WASD / Arrow Keys)")]
+    [SerializeField] private float panSpeed = 25f;
+    [SerializeField] private float panSmoothing = 10f;
+
+    [Header("Zoom (Mouse Scroll Wheel)")]
+    [SerializeField] private float zoomSpeed = 6f;
+    [SerializeField] private float zoomSmoothing = 10f;
+    [SerializeField] private float minZoom = 10f;
+    [SerializeField] private float maxZoom = 60f;
+
+    [Header("Rotation (Middle Mouse Drag / Q & E)")]
+    [SerializeField] private float keyRotationSpeed = 90f;
+    [SerializeField] private float mouseRotationSpeed = 0.25f;
+    [SerializeField] private float rotationSmoothing = 12f;
+
+    private Vector3 _targetPosition;
+    private float _targetYaw;
+    private float _currentYaw;
+    private float _targetZoom;
+    private float _currentZoom;
+    private Vector3 _zoomDirection;
+
+    private void Awake()
+    {
+        if (cameraTransform == null)
+        {
+            Camera childCamera = GetComponentInChildren<Camera>();
+            if (childCamera != null)
+            {
+                cameraTransform = childCamera.transform;
+            }
+        }
+
+        _targetPosition = transform.position;
+        _currentYaw = transform.eulerAngles.y;
+        _targetYaw = _currentYaw;
+
+        if (cameraTransform != null && cameraTransform.localPosition.sqrMagnitude > 0.001f)
+        {
+            _zoomDirection = cameraTransform.localPosition.normalized;
+            _currentZoom = Mathf.Clamp(cameraTransform.localPosition.magnitude, minZoom, maxZoom);
+        }
+        else
+        {
+            _zoomDirection = new Vector3(0f, 1f, -1f).normalized;
+            _currentZoom = Mathf.Clamp(28.28f, minZoom, maxZoom);
+        }
+
+        _targetZoom = _currentZoom;
+    }
+
+    private void Update()
+    {
+        HandlePanInput();
+        HandleRotationInput();
+        HandleZoomInput();
+        ApplySmoothing();
+    }
+
+    private void HandlePanInput()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null)
+        {
+            return;
+        }
+
+        float horizontal = 0f;
+        float vertical = 0f;
+
+        if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed) vertical += 1f;
+        if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) vertical -= 1f;
+        if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed) horizontal += 1f;
+        if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed) horizontal -= 1f;
+
+        if (Mathf.Approximately(horizontal, 0f) && Mathf.Approximately(vertical, 0f))
+        {
+            return;
+        }
+
+        Transform reference = cameraTransform != null ? cameraTransform : transform;
+
+        Vector3 forward = reference.forward;
+        forward.y = 0f;
+        forward.Normalize();
+
+        Vector3 right = reference.right;
+        right.y = 0f;
+        right.Normalize();
+
+        Vector3 moveDirection = forward * vertical + right * horizontal;
+        if (moveDirection.sqrMagnitude > 1f)
+        {
+            moveDirection.Normalize();
+        }
+
+        _targetPosition += moveDirection * (panSpeed * Time.deltaTime);
+    }
+
+    private void HandleRotationInput()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && !BuildingPlacer.IsAnyPlacing)
+        {
+            float keyYaw = 0f;
+            if (keyboard.qKey.isPressed) keyYaw -= 1f;
+            if (keyboard.eKey.isPressed) keyYaw += 1f;
+
+            if (!Mathf.Approximately(keyYaw, 0f))
+            {
+                _targetYaw += keyYaw * keyRotationSpeed * Time.deltaTime;
+            }
+        }
+
+        Mouse mouse = Mouse.current;
+        if (mouse != null && mouse.middleButton.isPressed)
+        {
+            float mouseDeltaX = mouse.delta.ReadValue().x;
+            _targetYaw += mouseDeltaX * mouseRotationSpeed;
+        }
+    }
+
+    private void HandleZoomInput()
+    {
+        if (BuildingPlacer.IsAnyPlacing)
+        {
+            return;
+        }
+
+        Mouse mouse = Mouse.current;
+        if (mouse == null || cameraTransform == null)
+        {
+            return;
+        }
+
+        float scrollY = mouse.scroll.ReadValue().y;
+        if (Mathf.Approximately(scrollY, 0f))
+        {
+            return;
+        }
+
+        // Normalize scroll values across platforms/InputSystem versions (120 per notch vs 1 per notch).
+        float normalizedScroll = Mathf.Abs(scrollY) > 10f ? scrollY / 120f : scrollY;
+        _targetZoom = Mathf.Clamp(_targetZoom - normalizedScroll * zoomSpeed, minZoom, maxZoom);
+    }
+
+    private void ApplySmoothing()
+    {
+        float dt = Time.deltaTime;
+
+        transform.position = Vector3.Lerp(transform.position, _targetPosition, Mathf.Clamp01(panSmoothing * dt));
+
+        _currentYaw = Mathf.Lerp(_currentYaw, _targetYaw, Mathf.Clamp01(rotationSmoothing * dt));
+        transform.rotation = Quaternion.Euler(0f, _currentYaw, 0f);
+
+        if (cameraTransform != null)
+        {
+            _currentZoom = Mathf.Lerp(_currentZoom, _targetZoom, Mathf.Clamp01(zoomSmoothing * dt));
+            cameraTransform.localPosition = _zoomDirection * _currentZoom;
+        }
+    }
+}

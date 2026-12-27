@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: Watchtower
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Watchtower
+  category: 4
+  woodCost: 6
+  stoneCost: 2
+  footprintSize: {x: 3.2, y: 5.8, z: 3.2}
+  prefab: {fileID: 2359757515942521451, guid: 258e69001500f2c47b5d29e993bb28c8, type: 3}
+  hasInventory: 0
+  baseStorageCapacity: 0
+  maxLevel: 3

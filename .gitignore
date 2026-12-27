@@ -112,3 +112,17 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Unity 7 auto-generated analyzer props
+*.gen.props
+
+# Third-party Asset Store packs (re-import via Package Manager -> My Assets)
+/[Aa]ssets/Magic Pig Games (Infinity PBR)/
+/[Aa]ssets/Magic Pig Games (Infinity PBR).meta
+/[Aa]ssets/Realistic Tree/
+/[Aa]ssets/Realistic Tree.meta
+
+# Large 4K raw textures (keep repository lightweight)
+/[Aa]ssets/Textures/
+/[Aa]ssets/Textures.meta
+
