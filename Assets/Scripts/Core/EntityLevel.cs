@@ -17,10 +17,50 @@ public class EntityLevel : MonoBehaviour
     [Header("Efficiency Scaling")]
     [SerializeField] private float efficiencyStepPerLevel = 0.25f;
 
+    [Header("Tech-Gated Upgrades")]
+    [Tooltip("Optional techId required for each upgrade step (index 0 = Lv.2, index 1 = Lv.3, etc.). Empty = unlocked.")]
+    public string[] upgradeRequiredTechIds = new string[0];
+
     public event Action<int> OnLevelChanged;
     public event Action<int, int> OnXpChanged;
 
     public bool IsMaxLevel => level >= maxLevel;
+
+    /// <summary>
+    /// Returns the optional techId required to upgrade from the current level to level + 1.
+    /// </summary>
+    public string GetRequiredTechIdForNextLevel()
+    {
+        if (IsMaxLevel || upgradeRequiredTechIds == null || upgradeRequiredTechIds.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        int idx = level - 1;
+        if (idx < 0 || idx >= upgradeRequiredTechIds.Length)
+        {
+            return string.Empty;
+        }
+
+        return upgradeRequiredTechIds[idx] ?? string.Empty;
+    }
+
+    public bool IsNextLevelTechUnlocked()
+    {
+        string reqId = GetRequiredTechIdForNextLevel();
+        return TechManager.CheckRequirement(reqId);
+    }
+
+    public string GetNextLevelLockReason()
+    {
+        string reqId = GetRequiredTechIdForNextLevel();
+        if (string.IsNullOrEmpty(reqId) || TechManager.CheckRequirement(reqId))
+        {
+            return string.Empty;
+        }
+
+        return $"Requires: {TechManager.FormatRequirementName(reqId)}";
+    }
 
     private void Awake()
     {

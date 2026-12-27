@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: StoneWall
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Stone Wall
+  category: 4
+  icon: {fileID: 2800000, guid: e25b385f254b08945b586e08a3a3d77f, type: 3}
+  description: Heavy crenellated stone fortification with far higher durability than wooden palisades. Unlocked via Stone Masonry.
+  woodCost: 2
+  stoneCost: 6
+  ironCost: 0
+  footprintSize: {x: 4, y: 3.1, z: 0.95}
+  prefab: {fileID: 5680796585022916626, guid: cf75880af977dac41985bf3a7333b31e, type: 3}
+  requiresWaterCrossing: 0
+  hasInventory: 0
+  baseStorageCapacity: 0
+  maxLevel: 3
+  requiredTechId: stone_masonry

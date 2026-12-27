@@ -19,6 +19,7 @@ public class SaveGameManager : MonoBehaviour
     [Header("References")]
     public Inventory stockpileInventory;
     public Transform placedBuildingsParent;
+    public GameObject plantedTreePrefab;
 
     public string SaveFilePath => Path.Combine(Application.persistentDataPath, "savegame.json");
 
@@ -93,7 +94,8 @@ public class SaveGameManager : MonoBehaviour
             data.globalResources = CaptureInventory(stockpileInventory);
         }
 
-        // 2. All harvestable resource nodes (trees, stone boulders, iron veins — include inactive).
+        // 2. All static harvestable resource nodes (trees, stone boulders, iron veins — include inactive)
+        // and player-planted forestry saplings.
         HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         for (int i = 0; i < nodes.Length; i++)
         {
@@ -101,6 +103,21 @@ public class SaveGameManager : MonoBehaviour
             SaveableEntity entity = node.GetComponent<SaveableEntity>();
             if (entity == null)
             {
+                continue;
+            }
+
+            PlantableTreeGrowth planted = node.GetComponent<PlantableTreeGrowth>();
+            if (planted != null)
+            {
+                data.plantedTrees.Add(new PlantedTreeSaveData
+                {
+                    id = entity.Id,
+                    position = node.transform.position,
+                    rotation = node.transform.rotation,
+                    growthDaysElapsed = planted.GrowthDaysElapsed,
+                    remainingYield = node.remainingYield,
+                    isActive = node.gameObject.activeSelf && !node.IsDepleted
+                });
                 continue;
             }
 
@@ -127,6 +144,10 @@ public class SaveGameManager : MonoBehaviour
             EntityLevel lvl = landmark.GetComponent<EntityLevel>();
             Inventory inv = landmark.GetComponent<Inventory>();
             DefensiveStructure defense = landmark.GetComponent<DefensiveStructure>();
+            FarmFieldPlot farm = landmark.GetComponent<FarmFieldPlot>();
+            HarvestableNode farmNode = farm != null ? farm.GetComponent<HarvestableNode>() : null;
+            BlacksmithProduction blacksmith = landmark.GetComponent<BlacksmithProduction>();
+            ConstructionSite construction = landmark.GetComponent<ConstructionSite>();
 
             data.buildings.Add(new BuildingSaveData
             {
@@ -139,7 +160,17 @@ public class SaveGameManager : MonoBehaviour
                 inventory = inv != null ? CaptureInventory(inv) : new List<ResourceEntryData>(),
                 hasDefenseState = defense != null,
                 currentHealth = defense != null ? defense.currentHealth : 0,
-                isGateOpen = defense != null && defense.isOpen
+                isGateOpen = defense != null && defense.isOpen,
+                hasFarmState = farm != null,
+                farmGrowthProgress = farm != null ? farm.GrowthProgress : 0f,
+                farmYield = farmNode != null ? farmNode.remainingYield : 0,
+                hasBlacksmithState = blacksmith != null,
+                blacksmithRecipe = blacksmith != null ? (int)blacksmith.activeRecipe : 0,
+                blacksmithCraftingActive = blacksmith != null && blacksmith.IsCraftingActive,
+                blacksmithProgress = blacksmith != null ? blacksmith.CraftingProgress : 0f,
+                isUnderConstruction = construction != null && !construction.IsComplete,
+                constructionProgress = construction != null ? construction.ProgressSeconds : 0f,
+                constructionRequiredSeconds = construction != null ? construction.requiredWorkSeconds : 0f
             });
         }
 
@@ -156,6 +187,7 @@ public class SaveGameManager : MonoBehaviour
 
             Inventory vInv = villager.GetComponent<Inventory>();
             VillagerSkills vSkills = villager.GetComponent<VillagerSkills>();
+            Health vHealth = villager.GetComponent<Health>();
 
             data.villagers.Add(new VillagerSaveData
             {
@@ -166,9 +198,24 @@ public class SaveGameManager : MonoBehaviour
                 tunicMaterialIndex = villager.tunicMaterialIndex,
                 position = villager.transform.position,
                 rotation = villager.transform.rotation,
+                hasHealthState = vHealth != null,
+                currentHealth = vHealth != null ? vHealth.currentHealth : 0,
+                maxHealth = vHealth != null ? vHealth.maxHealth : 0,
+                isMustered = villager.IsMustered,
+                committedBranch = (int)villager.CommittedBranch,
+                isMounted = villager.IsMounted,
                 carryingInventory = vInv != null ? CaptureInventory(vInv) : new List<ResourceEntryData>(),
                 skills = vSkills != null ? CaptureSkills(vSkills) : new List<SkillSaveData>()
             });
+        }
+
+        // 5. Technology tree progression (unlocked techs, active research, and progress).
+        TechManager techMgr = TechManager.Instance != null ? TechManager.Instance : FindAnyObjectByType<TechManager>();
+        if (techMgr != null)
+        {
+            data.unlockedTechIds = techMgr.GetUnlockedTechIdsCopy();
+            data.activeTechId = techMgr.ActiveTech != null ? techMgr.ActiveTech.techId : string.Empty;
+            data.activeTechProgress = techMgr.ResearchProgress;
         }
 
         try
@@ -233,7 +280,15 @@ public class SaveGameManager : MonoBehaviour
             selector.ClearAllSelections();
         }
 
+        // Restore unlocked techs first so walls & villagers reflect tech bonuses immediately.
+        TechManager techMgr = TechManager.Instance != null ? TechManager.Instance : FindAnyObjectByType<TechManager>();
+        if (techMgr != null)
+        {
+            techMgr.RestoreTechState(data.unlockedTechIds, data.activeTechId, data.activeTechProgress);
+        }
+
         RestoreTrees(data.trees);
+        RestorePlantedTrees(data.plantedTrees);
         RestoreBuildings(data.buildings);
         RestoreVillagers(data.villagers, data.nextVillagerNumber);
 
@@ -286,6 +341,73 @@ public class SaveGameManager : MonoBehaviour
                 node.RestoreState(saved.remainingLogs, saved.isActive);
             }
         }
+    }
+
+    private void RestorePlantedTrees(List<PlantedTreeSaveData> savedPlanted)
+    {
+        // Destroy previously dynamically planted saplings before recreating saved ones.
+        PlantableTreeGrowth[] existingPlanted = FindObjectsByType<PlantableTreeGrowth>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < existingPlanted.Length; i++)
+        {
+            if (existingPlanted[i] != null)
+            {
+                Destroy(existingPlanted[i].gameObject);
+            }
+        }
+
+        if (savedPlanted == null || savedPlanted.Count == 0)
+        {
+            return;
+        }
+
+        GameObject prefab = ResolvePlantedTreePrefab();
+        if (prefab == null)
+        {
+            Debug.LogWarning("[SaveGameManager] Cannot restore planted trees: plantedTreePrefab is not assigned.");
+            return;
+        }
+
+        GameObject treesObj = GameObject.Find("Trees");
+        Transform treesParent = treesObj != null ? treesObj.transform : null;
+
+        for (int i = 0; i < savedPlanted.Count; i++)
+        {
+            PlantedTreeSaveData saved = savedPlanted[i];
+            if (saved == null) continue;
+
+            GameObject go = Instantiate(prefab, saved.position, saved.rotation, treesParent);
+            go.name = $"PlantedTree_{i + 1}";
+
+            SaveableEntity entity = go.GetComponent<SaveableEntity>();
+            if (entity == null)
+            {
+                entity = go.AddComponent<SaveableEntity>();
+            }
+            entity.SetId(saved.id);
+
+            PlantableTreeGrowth growth = go.GetComponent<PlantableTreeGrowth>();
+            if (growth != null)
+            {
+                growth.RestoreGrowthState(saved.growthDaysElapsed, saved.remainingYield, saved.isActive);
+            }
+        }
+    }
+
+    private GameObject ResolvePlantedTreePrefab()
+    {
+        if (plantedTreePrefab != null) return plantedTreePrefab;
+
+        for (int i = 0; i < buildingDefinitions.Count; i++)
+        {
+            BuildingDefinition def = buildingDefinitions[i];
+            if (def != null && def.prefab != null && def.prefab.GetComponent<PlantableTreeGrowth>() != null)
+            {
+                plantedTreePrefab = def.prefab;
+                return plantedTreePrefab;
+            }
+        }
+
+        return null;
     }
 
     private void RestoreBuildings(List<BuildingSaveData> savedBuildings)
@@ -387,6 +509,27 @@ public class SaveGameManager : MonoBehaviour
         {
             defense.RestoreDefenseState(saved.currentHealth, saved.isGateOpen);
         }
+
+        FarmFieldPlot farm = buildingObj.GetComponent<FarmFieldPlot>();
+        if (farm != null && saved.hasFarmState)
+        {
+            farm.RestoreCropState(saved.farmGrowthProgress, saved.farmYield);
+        }
+
+        BlacksmithProduction blacksmith = buildingObj.GetComponent<BlacksmithProduction>();
+        if (blacksmith != null && saved.hasBlacksmithState)
+        {
+            blacksmith.RestoreProductionState(saved.blacksmithRecipe, saved.blacksmithCraftingActive, saved.blacksmithProgress);
+        }
+
+        if (saved.isUnderConstruction && saved.constructionRequiredSeconds > 0.1f)
+        {
+            BuildingDefinition def = FindBuildingDefinition(saved.buildingDefinitionName);
+            Vector3 footprint = def != null ? def.footprintSize : new Vector3(4f, 3f, 4f);
+            ConstructionSite site = buildingObj.GetComponent<ConstructionSite>();
+            if (site == null) site = buildingObj.AddComponent<ConstructionSite>();
+            site.InitializeSite(footprint, saved.constructionRequiredSeconds, saved.constructionProgress);
+        }
     }
 
     private void RestoreVillagers(List<VillagerSaveData> savedVillagers, int savedNextVillagerNumber)
@@ -461,11 +604,27 @@ public class SaveGameManager : MonoBehaviour
                 continue;
             }
 
-            // Restore skills first so carry capacity scales before restoring carried inventory.
+            // Restore committed weapon branch, mount state, & skills first so derived combat stats & role sync cleanly.
+            villager.RestoreCommittedBranch((MilitaryBranch)Mathf.Clamp(saved.committedBranch, 0, 4));
+            villager.RestoreMountedState(saved.isMounted);
+
             VillagerSkills skills = villager.GetComponent<VillagerSkills>();
             if (skills != null && saved.skills != null)
             {
                 skills.LoadSkills(saved.skills);
+            }
+
+            VillagerCombatStats combatStats = villager.GetComponent<VillagerCombatStats>();
+            if (combatStats != null)
+            {
+                combatStats.RecalculateStats(healHealthDelta: false);
+            }
+
+            Health vHealth = villager.GetComponent<Health>();
+            if (vHealth != null && saved.hasHealthState)
+            {
+                int targetMax = combatStats != null ? combatStats.DerivedMaxHealth : saved.maxHealth;
+                vHealth.RestoreHealth(saved.currentHealth, targetMax);
             }
 
             Inventory inv = villager.GetComponent<Inventory>();
@@ -481,8 +640,8 @@ public class SaveGameManager : MonoBehaviour
                 house.TryAssignResident(villager);
             }
 
-            // Teleport cleanly via NavMeshAgent.Warp and reset to Idle.
-            villager.ResetToIdleAfterLoad(saved.position, saved.rotation);
+            // Teleport cleanly via NavMeshAgent.Warp and restore Idle or MusteredStandby.
+            villager.ResetToIdleAfterLoad(saved.position, saved.rotation, saved.isMustered);
         }
 
         if (imm != null && savedNextVillagerNumber > 0)

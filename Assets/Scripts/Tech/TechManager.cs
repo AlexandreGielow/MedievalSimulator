@@ -1,0 +1,494 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public enum TechState
+{
+    Locked,
+    Available,
+    Researching,
+    Unlocked
+}
+
+/// <summary>
+/// Central technology progression manager on [Systems]/GameManager.
+/// Tracks unlocked tech IDs, active research progress tied to TimeManager
+/// (accelerated by Scholars stationed at Research Halls), and exposes clean
+/// modifier getters for gathering, carrying, combat damage, and wall HP.
+/// </summary>
+public class TechManager : MonoBehaviour
+{
+    public static TechManager Instance { get; private set; }
+
+    [Header("Registered Technologies")]
+    public List<TechDefinition> allTechs = new List<TechDefinition>();
+
+    [Header("References")]
+    public Inventory stockpileInventory;
+
+    [Header("Runtime State")]
+    [SerializeField] private TechDefinition activeTech;
+    [SerializeField] private float researchProgress;
+
+    private readonly HashSet<string> _unlockedTechIds = new HashSet<string>();
+    private readonly Dictionary<string, TechDefinition> _techById = new Dictionary<string, TechDefinition>();
+
+    public TechDefinition ActiveTech => activeTech;
+    public float ResearchProgress => researchProgress;
+    public float NormalizedProgress => activeTech != null && activeTech.researchSeconds > 0.01f
+        ? Mathf.Clamp01(researchProgress / activeTech.researchSeconds)
+        : 0f;
+    public int UnlockedCount => _unlockedTechIds.Count;
+    public bool HasResearchHall => ResearchHallBuilding.ActiveHalls.Count > 0;
+
+    public event Action<TechDefinition> OnTechUnlocked;
+    public event Action OnTechStateChanged;
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(this);
+            return;
+        }
+
+        Instance = this;
+        RebuildLookup();
+        ResolveReferences();
+    }
+
+    private void Start()
+    {
+        RebuildLookup();
+        ResolveReferences();
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    private void Update()
+    {
+        if (activeTech == null)
+        {
+            return;
+        }
+
+        TimeManager tm = TimeManager.Instance;
+        if (tm != null && tm.IsPaused)
+        {
+            return;
+        }
+
+        float timeMult = tm != null ? Mathf.Max(0f, tm.speedMultiplier) : 1f;
+        float speedMult = GetResearchSpeedMultiplier();
+        researchProgress += Time.deltaTime * timeMult * speedMult;
+
+        if (researchProgress >= Mathf.Max(0.1f, activeTech.researchSeconds))
+        {
+            CompleteActiveResearch();
+        }
+    }
+
+    public float GetResearchSpeedMultiplier()
+    {
+        float mult = 1.0f;
+        for (int i = 0; i < ResearchHallBuilding.ActiveHalls.Count; i++)
+        {
+            ResearchHallBuilding hall = ResearchHallBuilding.ActiveHalls[i];
+            if (hall != null)
+            {
+                mult += hall.GetSpeedBonusContribution();
+            }
+        }
+        return Mathf.Clamp(mult, 1.0f, 5.0f);
+    }
+
+    public int GetTotalActiveScholars()
+    {
+        int total = 0;
+        for (int i = 0; i < ResearchHallBuilding.ActiveHalls.Count; i++)
+        {
+            ResearchHallBuilding hall = ResearchHallBuilding.ActiveHalls[i];
+            if (hall != null)
+            {
+                total += hall.ActiveScholarCount;
+            }
+        }
+        return total;
+    }
+
+    public bool IsTechUnlocked(string techId)
+    {
+        return !string.IsNullOrEmpty(techId) && _unlockedTechIds.Contains(techId);
+    }
+
+    public bool IsTechUnlocked(TechDefinition tech)
+    {
+        return tech != null && IsTechUnlocked(tech.techId);
+    }
+
+    /// <summary>
+    /// Single source of truth for optional tech locks on buildings, upgrades, and tool tiers.
+    /// Returns true if requiredTechId is null/empty or already unlocked.
+    /// </summary>
+    public bool IsRequirementMet(string requiredTechId)
+    {
+        if (string.IsNullOrEmpty(requiredTechId))
+        {
+            return true;
+        }
+
+        return _unlockedTechIds.Contains(requiredTechId);
+    }
+
+    /// <summary>
+    /// Resolves a human-readable technology name (e.g., "Stone Masonry") from its techId for UI tooltips.
+    /// </summary>
+    public string GetRequirementDisplayName(string requiredTechId)
+    {
+        if (string.IsNullOrEmpty(requiredTechId))
+        {
+            return string.Empty;
+        }
+
+        if (_techById.Count == 0 && allTechs != null && allTechs.Count > 0)
+        {
+            RebuildLookup();
+        }
+
+        if (_techById.TryGetValue(requiredTechId, out TechDefinition tech) && tech != null && !string.IsNullOrEmpty(tech.displayName))
+        {
+            return tech.displayName;
+        }
+
+        return FormatTechIdFallback(requiredTechId);
+    }
+
+    public static bool CheckRequirement(string requiredTechId)
+    {
+        if (string.IsNullOrEmpty(requiredTechId))
+        {
+            return true;
+        }
+
+        return Instance != null && Instance.IsRequirementMet(requiredTechId);
+    }
+
+    public static string FormatRequirementName(string requiredTechId)
+    {
+        if (string.IsNullOrEmpty(requiredTechId))
+        {
+            return string.Empty;
+        }
+
+        if (Instance != null)
+        {
+            return Instance.GetRequirementDisplayName(requiredTechId);
+        }
+
+        return FormatTechIdFallback(requiredTechId);
+    }
+
+    private static string FormatTechIdFallback(string techId)
+    {
+        string[] parts = techId.Split('_');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i].Length > 0)
+            {
+                parts[i] = char.ToUpperInvariant(parts[i][0]) + parts[i].Substring(1);
+            }
+        }
+        return string.Join(" ", parts);
+    }
+
+    public bool ArePrerequisitesMet(TechDefinition tech)
+    {
+        if (tech == null) return false;
+        if (tech.prerequisites == null || tech.prerequisites.Length == 0) return true;
+
+        for (int i = 0; i < tech.prerequisites.Length; i++)
+        {
+            TechDefinition prereq = tech.prerequisites[i];
+            if (prereq != null && !IsTechUnlocked(prereq.techId))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public TechState GetTechState(TechDefinition tech)
+    {
+        if (tech == null) return TechState.Locked;
+        if (IsTechUnlocked(tech.techId)) return TechState.Unlocked;
+        if (activeTech == tech) return TechState.Researching;
+        if (!ArePrerequisitesMet(tech)) return TechState.Locked;
+        return TechState.Available;
+    }
+
+    public bool CanStartResearch(TechDefinition tech, out string reason)
+    {
+        reason = string.Empty;
+        ResolveReferences();
+
+        if (tech == null)
+        {
+            reason = "Invalid technology.";
+            return false;
+        }
+
+        if (!HasResearchHall)
+        {
+            reason = "Build a Research Hall first!";
+            return false;
+        }
+
+        if (IsTechUnlocked(tech.techId))
+        {
+            reason = "Already researched.";
+            return false;
+        }
+
+        if (activeTech != null)
+        {
+            reason = $"Already researching {activeTech.displayName}.";
+            return false;
+        }
+
+        if (!ArePrerequisitesMet(tech))
+        {
+            reason = "Prerequisites not met.";
+            return false;
+        }
+
+        if (!tech.CanAfford(stockpileInventory, VillageFoodManager.Instance))
+        {
+            reason = $"Need {tech.GetCostLabel()}";
+            return false;
+        }
+
+        return true;
+    }
+
+    public bool StartResearch(TechDefinition tech)
+    {
+        if (!CanStartResearch(tech, out string reason))
+        {
+            if (!string.IsNullOrEmpty(reason))
+            {
+                InventoryHUD.ShowStatusMessage(reason, 2.2f);
+            }
+            return false;
+        }
+
+        if (!tech.ConsumeCost(stockpileInventory, VillageFoodManager.Instance))
+        {
+            return false;
+        }
+
+        activeTech = tech;
+        researchProgress = 0f;
+        InventoryHUD.ShowStatusMessage($"Researching: {tech.displayName}...", 2.4f);
+        OnTechStateChanged?.Invoke();
+        return true;
+    }
+
+    public void CancelActiveResearch(bool refund = true)
+    {
+        if (activeTech == null) return;
+
+        ResolveReferences();
+        string cancelledName = activeTech.displayName;
+        if (refund)
+        {
+            activeTech.RefundCost(stockpileInventory);
+        }
+
+        activeTech = null;
+        researchProgress = 0f;
+        InventoryHUD.ShowStatusMessage($"Cancelled {cancelledName} (resources refunded)", 2.2f);
+        OnTechStateChanged?.Invoke();
+    }
+
+    // ---- Decoupled Gameplay Modifier Getters ----
+
+    public float GetGatherMultiplier(ResourceType resourceType)
+    {
+        float bonus = 0f;
+        foreach (string id in _unlockedTechIds)
+        {
+            if (!_techById.TryGetValue(id, out TechDefinition tech) || tech == null) continue;
+            bonus += tech.gatherSpeedBonus;
+            switch (resourceType)
+            {
+                case ResourceType.Wood:
+                    bonus += tech.woodGatherSpeedBonus;
+                    break;
+                case ResourceType.Stone:
+                case ResourceType.Iron:
+                    bonus += tech.miningGatherSpeedBonus;
+                    break;
+                case ResourceType.Food:
+                    bonus += tech.foodGatherSpeedBonus;
+                    break;
+            }
+        }
+
+        return 1f + Mathf.Max(0f, bonus);
+    }
+
+    public int GetCarryCapacityBonus()
+    {
+        int bonus = 0;
+        foreach (string id in _unlockedTechIds)
+        {
+            if (_techById.TryGetValue(id, out TechDefinition tech) && tech != null)
+            {
+                bonus += tech.carryCapacityBonus;
+            }
+        }
+
+        return Mathf.Max(0, bonus);
+    }
+
+    public float GetDamageMultiplier(SkillType skill)
+    {
+        float bonus = 0f;
+        bool isRanged = skill == SkillType.Archery;
+
+        foreach (string id in _unlockedTechIds)
+        {
+            if (!_techById.TryGetValue(id, out TechDefinition tech) || tech == null) continue;
+            bonus += isRanged ? tech.rangedDamageBonus : tech.meleeDamageBonus;
+        }
+
+        return 1f + Mathf.Max(0f, bonus);
+    }
+
+    public float GetWallHpMultiplier()
+    {
+        float bonus = 0f;
+        foreach (string id in _unlockedTechIds)
+        {
+            if (_techById.TryGetValue(id, out TechDefinition tech) && tech != null)
+            {
+                bonus += tech.wallHpBonus;
+            }
+        }
+
+        return 1f + Mathf.Max(0f, bonus);
+    }
+
+    public bool IsBuildingUnlocked(string buildingId)
+    {
+        if (string.IsNullOrEmpty(buildingId)) return true;
+
+        // If any tech explicitly lists this building as its unlock target, require that tech.
+        bool gatedByAnyTech = false;
+        for (int i = 0; i < allTechs.Count; i++)
+        {
+            TechDefinition tech = allTechs[i];
+            if (tech != null && string.Equals(tech.unlocksBuildingId, buildingId, StringComparison.OrdinalIgnoreCase))
+            {
+                gatedByAnyTech = true;
+                if (IsTechUnlocked(tech.techId))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return !gatedByAnyTech;
+    }
+
+    // ---- Save / Load API ----
+
+    public List<string> GetUnlockedTechIdsCopy()
+    {
+        return new List<string>(_unlockedTechIds);
+    }
+
+    public void RestoreTechState(List<string> savedUnlockedIds, string savedActiveTechId, float savedProgress)
+    {
+        RebuildLookup();
+        _unlockedTechIds.Clear();
+
+        if (savedUnlockedIds != null)
+        {
+            for (int i = 0; i < savedUnlockedIds.Count; i++)
+            {
+                string id = savedUnlockedIds[i];
+                if (!string.IsNullOrEmpty(id))
+                {
+                    _unlockedTechIds.Add(id);
+                }
+            }
+        }
+
+        activeTech = null;
+        researchProgress = 0f;
+
+        if (!string.IsNullOrEmpty(savedActiveTechId) &&
+            !_unlockedTechIds.Contains(savedActiveTechId) &&
+            _techById.TryGetValue(savedActiveTechId, out TechDefinition restoredActive))
+        {
+            activeTech = restoredActive;
+            researchProgress = Mathf.Clamp(savedProgress, 0f, Mathf.Max(0.1f, activeTech.researchSeconds));
+        }
+
+        OnTechStateChanged?.Invoke();
+    }
+
+    private void CompleteActiveResearch()
+    {
+        TechDefinition completed = activeTech;
+        activeTech = null;
+        researchProgress = 0f;
+
+        if (completed == null) return;
+
+        if (!string.IsNullOrEmpty(completed.techId))
+        {
+            _unlockedTechIds.Add(completed.techId);
+            _techById[completed.techId] = completed;
+        }
+
+        InventoryHUD.ShowStatusMessage($"Research Complete: {completed.displayName} ({completed.GetBonusSummary()})!", 4.0f);
+        OnTechUnlocked?.Invoke(completed);
+        OnTechStateChanged?.Invoke();
+    }
+
+    private void RebuildLookup()
+    {
+        _techById.Clear();
+        if (allTechs == null) return;
+
+        for (int i = 0; i < allTechs.Count; i++)
+        {
+            TechDefinition tech = allTechs[i];
+            if (tech != null && !string.IsNullOrEmpty(tech.techId))
+            {
+                _techById[tech.techId] = tech;
+            }
+        }
+    }
+
+    private void ResolveReferences()
+    {
+        if (stockpileInventory == null)
+        {
+            GameObject wp = GameObject.Find("Woodpile");
+            if (wp != null)
+            {
+                stockpileInventory = wp.GetComponent<Inventory>();
+            }
+        }
+    }
+}

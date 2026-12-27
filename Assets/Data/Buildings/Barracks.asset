@@ -14,10 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Barracks
   category: 2
+  icon: {fileID: 2800000, guid: 9537cb7480c2c5e4386e3c9d4819502a, type: 3}
+  description: Training yard where villagers drill Melee Combat to become Infantry.
   woodCost: 10
   stoneCost: 0
+  ironCost: 0
   footprintSize: {x: 5.2, y: 3.8, z: 3.8}
   prefab: {fileID: 7740814582219843909, guid: 21979917a3b685243a438d68e9e493ff, type: 3}
+  requiresWaterCrossing: 0
   hasInventory: 0
   baseStorageCapacity: 0
   maxLevel: 3
+  requiredTechId: 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
@@ -27,8 +28,19 @@ public class BuildingPlacer : MonoBehaviour
     [SerializeField] private float defenseSnapRadius = 1.65f;
     [SerializeField] private float normalGridSnapStep = 0.5f;
     [SerializeField] private float overlapShrinkXZ = 0.14f;
-    [SerializeField] private float mapHalfExtent = 46f;
+    [SerializeField] private float mapHalfExtent = 48f;
+    [SerializeField] private float maxNormalBuildSlopeDegrees = 18f;
+    [SerializeField] private float maxDefenseBuildSlopeDegrees = 26f;
+    [SerializeField] private float maxFootprintHeightDelta = 1.6f;
     [SerializeField] private LayerMask overlapLayers = ~0;
+    [SerializeField] private int maxDragWallSegments = 20;
+
+    private struct DragWallSegment
+    {
+        public Vector3 position;
+        public Quaternion rotation;
+        public bool isValid;
+    }
 
     private GameObject _ghostInstance;
     private Renderer[] _ghostRenderers;
@@ -38,13 +50,25 @@ public class BuildingPlacer : MonoBehaviour
     private bool _hasValidGroundPoint;
     private bool _isCurrentPlacementValid;
     private bool _isBlockedByOverlap;
+    private bool _isTooSteep;
+    private bool _isInvalidWaterPlacement;
     private bool _canAffordCurrent;
     private bool _isWithinBounds;
+    private bool _hasManualBridgeRotation;
     private bool _lastVisualValid;
     private bool _hasAppliedVisualState;
 
+    private bool _isDraggingWall;
+    private Vector3 _dragStartPos;
+    private float _dragStartYaw;
+    private readonly List<DragWallSegment> _dragSegments = new List<DragWallSegment>(24);
+    private readonly List<GameObject> _dragGhostPool = new List<GameObject>(24);
+
     public BuildingDefinition ActiveBuilding { get; private set; }
     public bool IsPlacing => ActiveBuilding != null;
+    public bool IsDraggingWall => _isDraggingWall;
+    public int DragValidSegmentCount { get; private set; }
+    public int DragTotalSegmentCount => _dragSegments.Count;
 
     public event Action<BuildingDefinition> OnPlacementStateChanged;
 
@@ -93,6 +117,12 @@ public class BuildingPlacer : MonoBehaviour
             return;
         }
 
+        if (!definition.IsUnlocked())
+        {
+            InventoryHUD.ShowStatusMessage($"{definition.buildingName} is locked — {definition.GetLockReason()}", 2.4f);
+            return;
+        }
+
         ResolveReferences();
         ClearGhost();
 
@@ -101,9 +131,12 @@ public class BuildingPlacer : MonoBehaviour
         _hasValidGroundPoint = false;
         _isCurrentPlacementValid = false;
         _isBlockedByOverlap = false;
+        _isTooSteep = false;
+        _isInvalidWaterPlacement = false;
         _canAffordCurrent = false;
         _isWithinBounds = false;
         _hasAppliedVisualState = false;
+        _hasManualBridgeRotation = false;
 
         _ghostInstance = Instantiate(definition.prefab);
         _ghostInstance.name = $"{definition.buildingName}_Ghost";
@@ -153,6 +186,7 @@ public class BuildingPlacer : MonoBehaviour
             float scrollY = mouse.scroll.ReadValue().y;
             if (!Mathf.Approximately(scrollY, 0f))
             {
+                _hasManualBridgeRotation = true;
                 float notches = Mathf.Abs(scrollY) > 10f ? scrollY / 120f : scrollY;
                 if (shiftHeld)
                 {
@@ -171,14 +205,17 @@ public class BuildingPlacer : MonoBehaviour
         {
             if (keyboard.rKey.wasPressedThisFrame)
             {
+                _hasManualBridgeRotation = true;
                 _currentYaw = Mathf.Repeat(Mathf.Round(_currentYaw / quickRotateSnapDegrees) * quickRotateSnapDegrees + quickRotateSnapDegrees, 360f);
             }
             else if (keyboard.eKey.wasPressedThisFrame)
             {
+                _hasManualBridgeRotation = true;
                 _currentYaw = Mathf.Repeat(_currentYaw + scrollRotationStepDegrees, 360f);
             }
             else if (keyboard.qKey.wasPressedThisFrame)
             {
+                _hasManualBridgeRotation = true;
                 _currentYaw = Mathf.Repeat(_currentYaw - scrollRotationStepDegrees + 360f, 360f);
             }
         }
@@ -189,12 +226,35 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         Vector2 screenPos = mouse.position.ReadValue();
+
+        // Active click-and-drag wall line preview & release-to-place.
+        if (_isDraggingWall)
+        {
+            UpdateWallDragPreview(screenPos);
+
+            if (mouse.leftButton.wasReleasedThisFrame)
+            {
+                ConfirmWallDragPlacement();
+            }
+
+            return;
+        }
+
         UpdateGhostPoseAndValidity(screenPos, shiftHeld);
 
         if (mouse.leftButton.wasPressedThisFrame)
         {
-            if (InventoryHUD.IsPointerOverHUD(screenPos) || BuildBarHUD.IsPointerOverHUD(screenPos))
+            if (InventoryHUD.IsPointerOverHUD(screenPos) ||
+                BuildBarHUD.IsPointerOverHUD(screenPos) ||
+                TechTreeHUD.IsPointerOverHUD(screenPos))
             {
+                return;
+            }
+
+            if (IsDraggableWall(ActiveBuilding) && _hasValidGroundPoint)
+            {
+                BeginWallDrag();
+                UpdateWallDragPreview(screenPos);
                 return;
             }
 
@@ -204,19 +264,254 @@ public class BuildingPlacer : MonoBehaviour
             }
             else if (_hasValidGroundPoint)
             {
-                if (_isBlockedByOverlap)
-                {
-                    InventoryHUD.ShowStatusMessage("Blocked by another object", 1.8f);
-                }
-                else if (!_canAffordCurrent)
-                {
-                    InventoryHUD.ShowStatusMessage("Not enough resources!", 1.8f);
-                }
-                else if (!_isWithinBounds)
-                {
-                    InventoryHUD.ShowStatusMessage("Out of buildable area", 1.8f);
-                }
+                ShowPlacementFailureReason();
             }
+        }
+    }
+
+    private void ShowPlacementFailureReason()
+    {
+        if (_isBlockedByOverlap)
+        {
+            InventoryHUD.ShowStatusMessage("Blocked by another object", 1.8f);
+        }
+        else if (_isInvalidWaterPlacement)
+        {
+            string waterMsg = ActiveBuilding != null && ActiveBuilding.requiresWaterCrossing
+                ? "Bridge must span across the river!"
+                : "Cannot build in water!";
+            InventoryHUD.ShowStatusMessage(waterMsg, 1.8f);
+        }
+        else if (_isTooSteep)
+        {
+            InventoryHUD.ShowStatusMessage("Terrain too steep!", 1.8f);
+        }
+        else if (!_canAffordCurrent)
+        {
+            InventoryHUD.ShowStatusMessage("Not enough resources!", 1.8f);
+        }
+        else if (!_isWithinBounds)
+        {
+            InventoryHUD.ShowStatusMessage("Out of buildable area", 1.8f);
+        }
+    }
+
+    private static bool IsDraggableWall(BuildingDefinition def)
+    {
+        if (def == null || def.prefab == null || def.category != BuildingCategory.Defense)
+        {
+            return false;
+        }
+
+        DefensiveStructure ds = def.prefab.GetComponent<DefensiveStructure>();
+        return ds != null && ds.defenseType == DefenseType.Wall;
+    }
+
+    private void BeginWallDrag()
+    {
+        if (_ghostInstance == null) return;
+        _isDraggingWall = true;
+        _dragStartPos = _ghostInstance.transform.position;
+        _dragStartYaw = _ghostInstance.transform.eulerAngles.y;
+        _dragSegments.Clear();
+        DragValidSegmentCount = 0;
+
+        if (_ghostInstance != null)
+        {
+            _ghostInstance.SetActive(false);
+        }
+    }
+
+    private void UpdateWallDragPreview(Vector2 screenPos)
+    {
+        _dragSegments.Clear();
+        DragValidSegmentCount = 0;
+
+        if (ActiveBuilding == null || !TryGetGroundPoint(screenPos, out Vector3 cursorPos))
+        {
+            HideAllDragGhosts();
+            return;
+        }
+
+        float segmentLen = Mathf.Max(1.0f, ActiveBuilding.footprintSize.x);
+        Vector3 delta = cursorPos - _dragStartPos;
+        delta.y = 0f;
+        float dist = delta.magnitude;
+
+        Vector3 dir;
+        float yaw;
+        int count;
+
+        if (dist < segmentLen * 0.45f)
+        {
+            yaw = _dragStartYaw;
+            dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            count = 1;
+        }
+        else
+        {
+            dir = delta.normalized;
+            yaw = Mathf.Repeat(Mathf.Atan2(-dir.z, dir.x) * Mathf.Rad2Deg, 360f);
+            count = Mathf.Clamp(Mathf.FloorToInt(dist / segmentLen) + 1, 1, Mathf.Max(1, maxDragWallSegments));
+        }
+
+        Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+        int availWood = stockpileInventory != null ? stockpileInventory.GetAmount(ResourceType.Wood) : 0;
+        int availStone = stockpileInventory != null ? stockpileInventory.GetAmount(ResourceType.Stone) : 0;
+        int availIron = stockpileInventory != null ? stockpileInventory.GetAmount(ResourceType.Iron) : 0;
+        int usedWood = 0;
+        int usedStone = 0;
+        int usedIron = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 segPos = _dragStartPos + dir * (i * segmentLen);
+            segPos.y = TerrainUtility.SampleHeight(segPos);
+
+            bool withinBounds = Mathf.Abs(segPos.x) <= mapHalfExtent && Mathf.Abs(segPos.z) <= mapHalfExtent;
+            bool invalidWater = IsInvalidWaterPlacement(segPos, rot, ActiveBuilding);
+            bool tooSteep = IsTerrainTooSteep(segPos, rot, ActiveBuilding);
+            bool overlap = HasFootprintOverlap(segPos, rot, ActiveBuilding.footprintSize);
+
+            bool canAffordNext =
+                (usedWood + ActiveBuilding.woodCost <= availWood) &&
+                (usedStone + ActiveBuilding.stoneCost <= availStone) &&
+                (usedIron + ActiveBuilding.ironCost <= availIron);
+
+            bool valid = withinBounds && !invalidWater && !tooSteep && !overlap && canAffordNext;
+            if (valid)
+            {
+                usedWood += ActiveBuilding.woodCost;
+                usedStone += ActiveBuilding.stoneCost;
+                usedIron += ActiveBuilding.ironCost;
+                DragValidSegmentCount++;
+            }
+
+            _dragSegments.Add(new DragWallSegment
+            {
+                position = segPos,
+                rotation = rot,
+                isValid = valid
+            });
+        }
+
+        // Sync pooled ghost meshes to match the current drag segments.
+        EnsureDragGhostPoolSize(_dragSegments.Count);
+        for (int i = 0; i < _dragGhostPool.Count; i++)
+        {
+            GameObject g = _dragGhostPool[i];
+            if (g == null) continue;
+
+            if (i < _dragSegments.Count)
+            {
+                DragWallSegment seg = _dragSegments[i];
+                g.SetActive(true);
+                g.transform.SetPositionAndRotation(seg.position, seg.rotation);
+                ApplyMaterialToGhost(g, seg.isValid ? _ghostValidMat : _ghostInvalidMat);
+            }
+            else
+            {
+                g.SetActive(false);
+            }
+        }
+    }
+
+    private void ConfirmWallDragPlacement()
+    {
+        _isDraggingWall = false;
+        HideAllDragGhosts();
+
+        if (_ghostInstance != null)
+        {
+            _ghostInstance.SetActive(true);
+        }
+
+        if (ActiveBuilding == null || _dragSegments.Count == 0)
+        {
+            return;
+        }
+
+        int placedCount = 0;
+        float lastYaw = _currentYaw;
+
+        for (int i = 0; i < _dragSegments.Count; i++)
+        {
+            DragWallSegment seg = _dragSegments[i];
+            if (!seg.isValid) continue;
+            if (!ActiveBuilding.ConsumeCost(stockpileInventory)) break;
+
+            SpawnPlacedBuildingAt(seg.position, seg.rotation, dispatchIdleBuilder: placedCount < 2);
+            lastYaw = seg.rotation.eulerAngles.y;
+            placedCount++;
+        }
+
+        _dragSegments.Clear();
+        DragValidSegmentCount = 0;
+
+        if (placedCount > 0)
+        {
+            _currentYaw = Mathf.Repeat(lastYaw, 360f);
+            if (placedCount > 1)
+            {
+                InventoryHUD.ShowStatusMessage($"Placed {placedCount} {ActiveBuilding.buildingName} segments!", 2.2f);
+            }
+
+            if (!ActiveBuilding.CanAfford(stockpileInventory))
+            {
+                CancelPlacement();
+            }
+        }
+        else
+        {
+            InventoryHUD.ShowStatusMessage("Cannot place wall line here (blocked or insufficient resources).", 2.0f);
+        }
+    }
+
+    private void EnsureDragGhostPoolSize(int required)
+    {
+        while (_dragGhostPool.Count < required && ActiveBuilding != null && ActiveBuilding.prefab != null)
+        {
+            GameObject g = Instantiate(ActiveBuilding.prefab);
+            g.name = $"{ActiveBuilding.buildingName}_DragGhost_{_dragGhostPool.Count}";
+            PrepareGhostInstance(g);
+            g.SetActive(false);
+            _dragGhostPool.Add(g);
+        }
+    }
+
+    private void HideAllDragGhosts()
+    {
+        for (int i = 0; i < _dragGhostPool.Count; i++)
+        {
+            if (_dragGhostPool[i] != null) _dragGhostPool[i].SetActive(false);
+        }
+    }
+
+    private void DestroyAllDragGhosts()
+    {
+        for (int i = 0; i < _dragGhostPool.Count; i++)
+        {
+            if (_dragGhostPool[i] != null) Destroy(_dragGhostPool[i]);
+        }
+        _dragGhostPool.Clear();
+        _dragSegments.Clear();
+        _isDraggingWall = false;
+        DragValidSegmentCount = 0;
+    }
+
+    private static void ApplyMaterialToGhost(GameObject ghost, Material mat)
+    {
+        if (ghost == null || mat == null) return;
+        Renderer[] renderers = ghost.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r == null) continue;
+            Material[] mats = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
+            for (int m = 0; m < mats.Length; m++) mats[m] = mat;
+            r.sharedMaterials = mats;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
         }
     }
 
@@ -232,6 +527,8 @@ public class BuildingPlacer : MonoBehaviour
             _hasValidGroundPoint = false;
             _isCurrentPlacementValid = false;
             _isBlockedByOverlap = false;
+            _isTooSteep = false;
+            _isInvalidWaterPlacement = false;
             _canAffordCurrent = false;
             _isWithinBounds = false;
             ApplyGhostTint(false);
@@ -243,29 +540,61 @@ public class BuildingPlacer : MonoBehaviour
         Vector3 targetPos = groundPoint;
         float targetYaw = _currentYaw;
 
-        if (ActiveBuilding.category == BuildingCategory.Defense)
+        if (ActiveBuilding.requiresWaterCrossing)
         {
-            if (TrySnapDefensivePiece(groundPoint, _currentYaw, shiftHeld, out Vector3 snappedPos, out float snappedYaw))
+            // Auto-snap X gently onto river centerline & orient perpendicular to current unless player rotated manually.
+            if (!shiftHeld)
             {
-                targetPos = snappedPos;
-                targetYaw = snappedYaw;
+                float riverX = TerrainUtility.GetRiverCenterX(targetPos.z);
+                if (Mathf.Abs(targetPos.x - riverX) <= 5.5f)
+                {
+                    targetPos.x = riverX;
+                }
+
+                if (!_hasManualBridgeRotation)
+                {
+                    targetYaw = TerrainUtility.GetRiverCrossingYaw(targetPos.z);
+                    _currentYaw = targetYaw;
+                }
             }
+
+            // Seat bridge cleanly above the water surface, matching bank height.
+            Quaternion previewRot = Quaternion.Euler(0f, targetYaw, 0f);
+            float halfSpan = Mathf.Max(4.0f, ActiveBuilding.footprintSize.x * 0.5f);
+            float bankAY = TerrainUtility.SampleHeight(targetPos - previewRot * Vector3.right * halfSpan);
+            float bankBY = TerrainUtility.SampleHeight(targetPos + previewRot * Vector3.right * halfSpan);
+            float bankDeckY = Mathf.Max(bankAY, bankBY) + 0.08f;
+            targetPos.y = Mathf.Max(TerrainUtility.WaterSurfaceY + 0.52f, bankDeckY);
         }
-        else if (!shiftHeld && normalGridSnapStep > 0.01f)
+        else
         {
-            targetPos.x = Mathf.Round(targetPos.x / normalGridSnapStep) * normalGridSnapStep;
-            targetPos.z = Mathf.Round(targetPos.z / normalGridSnapStep) * normalGridSnapStep;
+            if (ActiveBuilding.category == BuildingCategory.Defense)
+            {
+                if (TrySnapDefensivePiece(groundPoint, _currentYaw, shiftHeld, out Vector3 snappedPos, out float snappedYaw))
+                {
+                    targetPos = snappedPos;
+                    targetYaw = snappedYaw;
+                }
+            }
+            else if (!shiftHeld && normalGridSnapStep > 0.01f)
+            {
+                targetPos.x = Mathf.Round(targetPos.x / normalGridSnapStep) * normalGridSnapStep;
+                targetPos.z = Mathf.Round(targetPos.z / normalGridSnapStep) * normalGridSnapStep;
+            }
+
+            targetPos.y = TerrainUtility.SampleHeight(targetPos);
         }
 
-        targetPos.y = 0f;
         Quaternion rotation = Quaternion.Euler(0f, targetYaw, 0f);
         _ghostInstance.transform.SetPositionAndRotation(targetPos, rotation);
 
         _isWithinBounds = Mathf.Abs(targetPos.x) <= mapHalfExtent && Mathf.Abs(targetPos.z) <= mapHalfExtent;
         _canAffordCurrent = ActiveBuilding.CanAfford(stockpileInventory);
+        _isInvalidWaterPlacement = IsInvalidWaterPlacement(targetPos, rotation, ActiveBuilding);
+        _isTooSteep = ActiveBuilding.requiresWaterCrossing ? false : IsTerrainTooSteep(targetPos, rotation, ActiveBuilding);
         _isBlockedByOverlap = HasFootprintOverlap(targetPos, rotation, ActiveBuilding.footprintSize);
 
-        _isCurrentPlacementValid = _isWithinBounds && _canAffordCurrent && !_isBlockedByOverlap;
+        _isCurrentPlacementValid = _isWithinBounds && _canAffordCurrent && !_isInvalidWaterPlacement && !_isTooSteep && !_isBlockedByOverlap;
         ApplyGhostTint(_isCurrentPlacementValid);
     }
 
@@ -409,6 +738,46 @@ public class BuildingPlacer : MonoBehaviour
         Vector3 spawnPos = _ghostInstance.transform.position;
         Quaternion spawnRot = _ghostInstance.transform.rotation;
 
+        // Special case: plantable forestry sapling goes under [Environment]/ResourceNodes/Trees without building components.
+        if (ActiveBuilding.prefab.GetComponent<PlantableTreeGrowth>() != null)
+        {
+            Transform treesParent = FindTreesParent();
+            GameObject sapling = Instantiate(ActiveBuilding.prefab, spawnPos, spawnRot, treesParent);
+            sapling.name = $"PlantedTree_{UnityEngine.Random.Range(100, 999)}";
+
+            SaveableEntity saplingSave = sapling.GetComponent<SaveableEntity>();
+            if (saplingSave == null) saplingSave = sapling.AddComponent<SaveableEntity>();
+            saplingSave.EnsureId();
+
+            foreach (Collider col in sapling.GetComponentsInChildren<Collider>(true))
+            {
+                col.enabled = true;
+            }
+
+            _currentYaw = Mathf.Repeat(spawnRot.eulerAngles.y + 47f, 360f);
+            if (!ActiveBuilding.CanAfford(stockpileInventory))
+            {
+                CancelPlacement();
+            }
+            return;
+        }
+
+        SpawnPlacedBuildingAt(spawnPos, spawnRot, dispatchIdleBuilder: true);
+
+        // Preserve chosen yaw (including snapped orientation) for consecutive placements.
+        _currentYaw = Mathf.Repeat(spawnRot.eulerAngles.y, 360f);
+
+        // Keep placement active for consecutive defensive pieces while affordable; single-place normal buildings.
+        bool continueChain = ActiveBuilding.category == BuildingCategory.Defense && ActiveBuilding.CanAfford(stockpileInventory);
+        if (!continueChain)
+        {
+            CancelPlacement();
+        }
+    }
+
+    private void SpawnPlacedBuildingAt(Vector3 spawnPos, Quaternion spawnRot, bool dispatchIdleBuilder)
+    {
+        EnsureBuildingsParent();
         GameObject placed = Instantiate(ActiveBuilding.prefab, spawnPos, spawnRot, buildingsParent);
         placed.name = ActiveBuilding.buildingName;
 
@@ -465,14 +834,24 @@ public class BuildingPlacer : MonoBehaviour
             obs.carving = true;
         }
 
-        // Preserve chosen yaw (including snapped orientation) for consecutive placements.
-        _currentYaw = Mathf.Repeat(spawnRot.eulerAngles.y, 360f);
-
-        // Keep placement active for consecutive defensive pieces while affordable; single-place normal buildings.
-        bool continueChain = ActiveBuilding.category == BuildingCategory.Defense && ActiveBuilding.CanAfford(stockpileInventory);
-        if (!continueChain)
+        BridgeStructure bridge = placed.GetComponent<BridgeStructure>();
+        if (bridge != null)
         {
-            CancelPlacement();
+            bridge.RefreshBridgeLink();
+        }
+
+        // Start newly placed buildings as scaffolded ConstructionSites and auto-dispatch 1 nearest idle builder.
+        ConstructionSite site = placed.GetComponent<ConstructionSite>();
+        if (site == null)
+        {
+            site = placed.AddComponent<ConstructionSite>();
+        }
+        int totalCost = ActiveBuilding.woodCost + ActiveBuilding.stoneCost + ActiveBuilding.ironCost;
+        float buildDuration = Mathf.Clamp(5f + totalCost * 0.45f, 5f, 18f);
+        site.InitializeSite(ActiveBuilding.footprintSize, buildDuration, 0f);
+        if (dispatchIdleBuilder)
+        {
+            TryDispatchNearestIdleBuilder(site);
         }
     }
 
@@ -481,26 +860,135 @@ public class BuildingPlacer : MonoBehaviour
         Ray ray = targetCamera.ScreenPointToRay(screenPos);
         RaycastHit[] hits = Physics.RaycastAll(ray, maxRayDistance);
 
+        float closestDist = float.MaxValue;
+        bool foundHit = false;
+        Vector3 bestPoint = Vector3.zero;
+
         for (int i = 0; i < hits.Length; i++)
         {
-            if (hits[i].collider != null && hits[i].collider.gameObject.name == "Ground")
+            if (TerrainUtility.IsGroundCollider(hits[i].collider) && hits[i].distance < closestDist)
             {
-                point = hits[i].point;
-                point.y = 0f;
-                return true;
+                closestDist = hits[i].distance;
+                bestPoint = hits[i].point;
+                foundHit = true;
             }
+        }
+
+        if (foundHit)
+        {
+            point = bestPoint;
+            return true;
         }
 
         Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
         if (groundPlane.Raycast(ray, out float enter) && enter <= maxRayDistance)
         {
             point = ray.GetPoint(enter);
-            point.y = 0f;
+            point.y = TerrainUtility.SampleHeight(point);
             return true;
         }
 
         point = Vector3.zero;
         return false;
+    }
+
+    private bool IsInvalidWaterPlacement(Vector3 position, Quaternion rotation, BuildingDefinition definition)
+    {
+        if (definition == null)
+        {
+            return false;
+        }
+
+        if (definition.requiresWaterCrossing)
+        {
+            // Bridge center must sit over the river water, and both abutment ends must reach dry banks.
+            bool centerOverWater = TerrainUtility.IsUnderwater(position, 0.05f);
+            float endDist = Mathf.Max(3.6f, definition.footprintSize.x * 0.45f);
+            Vector3 right = rotation * Vector3.right;
+            Vector3 endA = position - right * endDist;
+            Vector3 endB = position + right * endDist;
+
+            bool bankADry = !TerrainUtility.IsUnderwater(endA, -0.05f);
+            bool bankBDry = !TerrainUtility.IsUnderwater(endB, -0.05f);
+
+            return !(centerOverWater && bankADry && bankBDry);
+        }
+
+        // Normal land buildings cannot sit in water or on wet riverbed banks.
+        if (TerrainUtility.IsUnderwater(position, TerrainUtility.ShorelineMargin))
+        {
+            return true;
+        }
+
+        float halfW = Mathf.Max(0.25f, definition.footprintSize.x * 0.42f);
+        float halfD = Mathf.Max(0.25f, definition.footprintSize.z * 0.42f);
+        Vector3[] corners =
+        {
+            new Vector3(-halfW, 0f, -halfD),
+            new Vector3( halfW, 0f, -halfD),
+            new Vector3(-halfW, 0f,  halfD),
+            new Vector3( halfW, 0f,  halfD)
+        };
+
+        for (int i = 0; i < corners.Length; i++)
+        {
+            if (TerrainUtility.IsUnderwater(position + rotation * corners[i], TerrainUtility.ShorelineMargin * 0.5f))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsTerrainTooSteep(Vector3 position, Quaternion rotation, BuildingDefinition definition)
+    {
+        if (definition == null || Terrain.activeTerrain == null)
+        {
+            return false;
+        }
+
+        float maxSlope = definition.category == BuildingCategory.Defense
+            ? maxDefenseBuildSlopeDegrees
+            : maxNormalBuildSlopeDegrees;
+
+        if (TerrainUtility.SampleSlopeDegrees(position) > maxSlope)
+        {
+            return true;
+        }
+
+        float halfW = Mathf.Max(0.25f, definition.footprintSize.x * 0.45f);
+        float halfD = Mathf.Max(0.25f, definition.footprintSize.z * 0.45f);
+
+        Vector3[] cornerOffsets =
+        {
+            new Vector3(-halfW, 0f, -halfD),
+            new Vector3( halfW, 0f, -halfD),
+            new Vector3(-halfW, 0f,  halfD),
+            new Vector3( halfW, 0f,  halfD)
+        };
+
+        float minY = position.y;
+        float maxY = position.y;
+
+        for (int i = 0; i < cornerOffsets.Length; i++)
+        {
+            Vector3 worldCorner = position + rotation * cornerOffsets[i];
+            if (TerrainUtility.SampleSlopeDegrees(worldCorner) > maxSlope)
+            {
+                return true;
+            }
+
+            float h = TerrainUtility.SampleHeight(worldCorner);
+            if (h < minY) minY = h;
+            if (h > maxY) maxY = h;
+        }
+
+        float allowedDelta = definition.category == BuildingCategory.Defense
+            ? maxFootprintHeightDelta * 1.25f
+            : maxFootprintHeightDelta;
+
+        return (maxY - minY) > allowedDelta;
     }
 
     private bool HasFootprintOverlap(Vector3 position, Quaternion rotation, Vector3 footprintSize)
@@ -519,7 +1007,7 @@ public class BuildingPlacer : MonoBehaviour
         for (int i = 0; i < hits.Length; i++)
         {
             Collider col = hits[i];
-            if (col == null || col.isTrigger || col.gameObject.name == "Ground")
+            if (col == null || col.isTrigger || TerrainUtility.IsGroundCollider(col) || col.gameObject.name == "RiverNavBlocker")
             {
                 continue;
             }
@@ -547,6 +1035,35 @@ public class BuildingPlacer : MonoBehaviour
             Destroy(obs);
         }
 
+        foreach (BridgeStructure bs in ghost.GetComponentsInChildren<BridgeStructure>(true))
+        {
+            Destroy(bs);
+        }
+
+        foreach (Unity.AI.Navigation.NavMeshLink link in ghost.GetComponentsInChildren<Unity.AI.Navigation.NavMeshLink>(true))
+        {
+            Destroy(link);
+        }
+
+        foreach (PlantableTreeGrowth ptg in ghost.GetComponentsInChildren<PlantableTreeGrowth>(true))
+        {
+            if (ptg.visualRoot != null)
+            {
+                ptg.visualRoot.localScale *= Mathf.Clamp(ptg.saplingScale, 0.15f, 0.5f);
+            }
+            Destroy(ptg);
+        }
+
+        foreach (HarvestableNode hn in ghost.GetComponentsInChildren<HarvestableNode>(true))
+        {
+            Destroy(hn);
+        }
+
+        foreach (FarmFieldPlot ffp in ghost.GetComponentsInChildren<FarmFieldPlot>(true))
+        {
+            Destroy(ffp);
+        }
+
         foreach (LandmarkInfo lm in ghost.GetComponentsInChildren<LandmarkInfo>(true))
         {
             Destroy(lm);
@@ -570,6 +1087,26 @@ public class BuildingPlacer : MonoBehaviour
         foreach (MilitaryTrainingBuilding mtb in ghost.GetComponentsInChildren<MilitaryTrainingBuilding>(true))
         {
             Destroy(mtb);
+        }
+
+        foreach (ResearchHallBuilding rhb in ghost.GetComponentsInChildren<ResearchHallBuilding>(true))
+        {
+            Destroy(rhb);
+        }
+
+        foreach (BlacksmithProduction bp in ghost.GetComponentsInChildren<BlacksmithProduction>(true))
+        {
+            Destroy(bp);
+        }
+
+        foreach (SmelterBuilding sb in ghost.GetComponentsInChildren<SmelterBuilding>(true))
+        {
+            Destroy(sb);
+        }
+
+        foreach (ConstructionSite cs in ghost.GetComponentsInChildren<ConstructionSite>(true))
+        {
+            Destroy(cs);
         }
 
         foreach (DefensiveStructure ds in ghost.GetComponentsInChildren<DefensiveStructure>(true))
@@ -633,8 +1170,39 @@ public class BuildingPlacer : MonoBehaviour
         }
     }
 
+    private static void TryDispatchNearestIdleBuilder(ConstructionSite site)
+    {
+        if (site == null || site.IsComplete) return;
+
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
+        RTSVillager best = null;
+        float bestDistSq = float.MaxValue;
+        Vector3 sitePos = site.transform.position;
+
+        for (int i = 0; i < villagers.Length; i++)
+        {
+            RTSVillager v = villagers[i];
+            if (v == null || !v.IsAlive || v.IsMustered) continue;
+            if (v.CurrentState != RTSVillager.VillagerState.Idle) continue;
+
+            float dSq = (v.transform.position - sitePos).sqrMagnitude;
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                best = v;
+            }
+        }
+
+        if (best != null)
+        {
+            best.CommandBuild(site);
+        }
+    }
+
     private void ClearGhost()
     {
+        DestroyAllDragGhosts();
+
         if (_ghostInstance != null)
         {
             Destroy(_ghostInstance);
@@ -688,6 +1256,24 @@ public class BuildingPlacer : MonoBehaviour
 
         GameObject parentGo = new GameObject("PlacedBuildings");
         buildingsParent = parentGo.transform;
+    }
+
+    private static Transform FindTreesParent()
+    {
+        GameObject existing = GameObject.Find("Trees");
+        if (existing != null)
+        {
+            return existing.transform;
+        }
+
+        GameObject env = GameObject.Find("[Environment]");
+        GameObject trees = new GameObject("Trees");
+        if (env != null)
+        {
+            trees.transform.SetParent(env.transform, false);
+        }
+
+        return trees.transform;
     }
 
     private void ResolveReferences()

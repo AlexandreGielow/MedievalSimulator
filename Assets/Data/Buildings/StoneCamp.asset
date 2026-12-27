@@ -14,10 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Stone Camp
   category: 0
+  icon: {fileID: 2800000, guid: e9a369ee01363e44e813a2576230c541, type: 3}
+  description: Quarry camp near rocky outcrops acting as a local Stone drop-off buffer.
   woodCost: 5
   stoneCost: 0
+  ironCost: 0
   footprintSize: {x: 3.6, y: 2.4, z: 3.2}
   prefab: {fileID: 7986433925176207457, guid: f4080a27de2e9c246988cbb73b67ace3, type: 3}
+  requiresWaterCrossing: 0
   hasInventory: 1
   baseStorageCapacity: 25
   maxLevel: 3
+  requiredTechId: 

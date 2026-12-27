@@ -16,10 +16,26 @@ public class HarvestableNode : MonoBehaviour
     [SerializeField] protected float shrinkDuration = 0.4f;
 
     protected bool _isDepleting;
-    private Vector3 _initialScale = Vector3.one;
-    private bool _capturedScale;
+    protected Vector3 _initialScale = Vector3.one;
+    protected bool _capturedScale;
 
     public bool IsDepleted => _isDepleting || remainingYield <= 0 || !gameObject.activeInHierarchy;
+
+    /// <summary>
+    /// True if this node is ready to be harvested (planted saplings must reach Mature stage first).
+    /// </summary>
+    public bool CanHarvest
+    {
+        get
+        {
+            if (IsDepleted) return false;
+            PlantableTreeGrowth growth = GetComponent<PlantableTreeGrowth>();
+            if (growth != null && !growth.IsMature) return false;
+            FarmFieldPlot farm = GetComponent<FarmFieldPlot>();
+            if (farm != null && !farm.IsRipe) return false;
+            return true;
+        }
+    }
 
     protected virtual void Awake()
     {
@@ -28,7 +44,17 @@ public class HarvestableNode : MonoBehaviour
 
     public virtual bool HarvestOne()
     {
-        if (IsDepleted)
+        return HarvestOne(Vector3.zero, false);
+    }
+
+    public virtual bool HarvestOne(Vector3 harvesterWorldPosition)
+    {
+        return HarvestOne(harvesterWorldPosition, true);
+    }
+
+    protected virtual bool HarvestOne(Vector3 harvesterWorldPosition, bool hasHarvesterPosition)
+    {
+        if (!CanHarvest)
         {
             return false;
         }
@@ -37,24 +63,42 @@ public class HarvestableNode : MonoBehaviour
 
         if (remainingYield <= 0)
         {
+            // Renewable Farm Fields and Berry Bushes stay in the scene and regrow automatically.
+            if (GetComponent<FarmFieldPlot>() != null || GetComponent<BerryBushRegrowth>() != null)
+            {
+                return true;
+            }
+
             _isDepleting = true;
-
-            NavMeshObstacle obstacle = GetComponent<NavMeshObstacle>();
-            if (obstacle != null)
-            {
-                obstacle.enabled = false;
-            }
-
-            Collider[] colliders = GetComponentsInChildren<Collider>();
-            for (int i = 0; i < colliders.Length; i++)
-            {
-                colliders[i].enabled = false;
-            }
-
-            StartCoroutine(ShrinkAndHideRoutine());
+            OnDepleted(harvesterWorldPosition, hasHarvesterPosition);
+        }
+        else
+        {
+            OnHarvestHit(harvesterWorldPosition, hasHarvesterPosition);
         }
 
         return true;
+    }
+
+    protected virtual void OnHarvestHit(Vector3 harvesterWorldPosition, bool hasHarvesterPosition)
+    {
+    }
+
+    protected virtual void OnDepleted(Vector3 harvesterWorldPosition, bool hasHarvesterPosition)
+    {
+        NavMeshObstacle obstacle = GetComponent<NavMeshObstacle>();
+        if (obstacle != null)
+        {
+            obstacle.enabled = false;
+        }
+
+        Collider[] colliders = GetComponentsInChildren<Collider>();
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            colliders[i].enabled = false;
+        }
+
+        StartCoroutine(ShrinkAndHideRoutine());
     }
 
     public virtual void RestoreState(int yieldAmount, bool active)
@@ -83,7 +127,7 @@ public class HarvestableNode : MonoBehaviour
         gameObject.SetActive(shouldBeActive);
     }
 
-    private void CaptureInitialScale()
+    protected void CaptureInitialScale()
     {
         if (!_capturedScale)
         {

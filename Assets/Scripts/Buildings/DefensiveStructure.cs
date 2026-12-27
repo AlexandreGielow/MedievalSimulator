@@ -87,6 +87,12 @@ public class DefensiveStructure : MonoBehaviour
             entityLevel.OnLevelChanged += HandleLevelChanged;
         }
 
+        if (TechManager.Instance != null)
+        {
+            TechManager.Instance.OnTechUnlocked -= HandleTechUnlocked;
+            TechManager.Instance.OnTechUnlocked += HandleTechUnlocked;
+        }
+
         if (!_initialized)
         {
             SyncStatsFromLevel(false);
@@ -100,6 +106,11 @@ public class DefensiveStructure : MonoBehaviour
         if (entityLevel != null)
         {
             entityLevel.OnLevelChanged -= HandleLevelChanged;
+        }
+
+        if (TechManager.Instance != null)
+        {
+            TechManager.Instance.OnTechUnlocked -= HandleTechUnlocked;
         }
     }
 
@@ -134,6 +145,12 @@ public class DefensiveStructure : MonoBehaviour
         {
             currentHealth = next;
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
+
+            if (currentHealth <= 0)
+            {
+                InventoryHUD.ShowStatusMessage($"{name} was breached!", 3f);
+                Destroy(gameObject);
+            }
         }
     }
 
@@ -202,11 +219,20 @@ public class DefensiveStructure : MonoBehaviour
         SyncStatsFromLevel(true);
     }
 
+    private void HandleTechUnlocked(TechDefinition tech)
+    {
+        if (tech != null && tech.wallHpBonus > 0.001f)
+        {
+            SyncStatsFromLevel(true);
+        }
+    }
+
     private void SyncStatsFromLevel(bool addHealthDelta)
     {
         int lvl = entityLevel != null ? entityLevel.level : 1;
         int prevMax = maxHealth;
-        int newMax = GetHealthForLevel(lvl);
+        float wallMult = TechManager.Instance != null ? TechManager.Instance.GetWallHpMultiplier() : 1f;
+        int newMax = Mathf.Max(1, Mathf.RoundToInt(GetHealthForLevel(lvl) * wallMult));
 
         maxHealth = newMax;
         if (addHealthDelta && newMax > prevMax)

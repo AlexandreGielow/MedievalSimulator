@@ -16,10 +16,12 @@ public class GrassSpawner : MonoBehaviour
     public Material grassMaterial;
 
     [Header("Field Coverage")]
-    public float areaHalfSize = 46f;
-    [Range(500, 12000)] public int meadowTuftCount = 4800;
+    public float areaHalfSize = 58f;
+    [Range(500, 12000)] public int meadowTuftCount = 6200;
     [Range(0, 300)] public int extraTuftsPerTree = 140;
     public int randomSeed = 1337;
+    [Range(5f, 60f)] public float maxGrassSlopeDegrees = 28f;
+    [Range(0f, 1f)] public float terrainNormalAlignment = 0.45f;
 
     [Header("Tuft Scale")]
     public Vector2 widthRange = new Vector2(0.85f, 1.35f);
@@ -31,10 +33,21 @@ public class GrassSpawner : MonoBehaviour
     public float treeClearRadius = 1.15f;
     public float treeClusterRadius = 5.2f;
 
+    [Header("Dirt Road Clearing")]
+    public int dirtRoadLayerIndex = 3;
+    [Range(0.05f, 0.9f)] public float dirtRoadClearThreshold = 0.28f;
+
     private Mesh _tuftMesh;
     private Material _runtimeFallbackMaterial;
     private readonly List<Matrix4x4[]> _batches = new List<Matrix4x4[]>();
     private bool _isBuilt;
+
+    private float[,,] _cachedAlphaMap;
+    private int _cachedAlphaW;
+    private int _cachedAlphaH;
+    private int _cachedAlphaLayers;
+    private Vector3 _cachedTerrainOrigin;
+    private Vector3 _cachedTerrainSize;
 
     private void OnEnable()
     {
@@ -101,6 +114,7 @@ public class GrassSpawner : MonoBehaviour
     private void BuildInstanceBatches()
     {
         _batches.Clear();
+        CacheTerrainAlphamap();
 
         List<Vector3> landmarkPositions = CollectLandmarkPositions();
         List<Vector3> treePositions = CollectTreePositions();
@@ -109,12 +123,23 @@ public class GrassSpawner : MonoBehaviour
         System.Random rng = new System.Random(randomSeed);
         List<Matrix4x4> matrices = new List<Matrix4x4>(meadowTuftCount + treePositions.Count * extraTuftsPerTree);
 
-        // 1. General meadow scatter across the 100x100 valley.
+        // 1. General meadow scatter across the rolling valley terrain.
         for (int i = 0; i < meadowTuftCount; i++)
         {
             float x = NextRange(rng, -areaHalfSize, areaHalfSize);
             float z = NextRange(rng, -areaHalfSize, areaHalfSize);
             Vector3 pos = new Vector3(x, 0f, z);
+            pos.y = TerrainUtility.SampleHeight(pos);
+
+            if (pos.y < TerrainUtility.WaterSurfaceY + TerrainUtility.ShorelineMargin)
+            {
+                continue;
+            }
+
+            if (TerrainUtility.SampleSlopeDegrees(pos) > maxGrassSlopeDegrees)
+            {
+                continue;
+            }
 
             float densityScale = EvaluateLocationScale(pos, landmarkPositions, blockedNodePositions, rng);
             if (densityScale <= 0f)
@@ -147,6 +172,17 @@ public class GrassSpawner : MonoBehaviour
                     continue;
                 }
 
+                pos.y = TerrainUtility.SampleHeight(pos);
+                if (pos.y < TerrainUtility.WaterSurfaceY + TerrainUtility.ShorelineMargin)
+                {
+                    continue;
+                }
+
+                if (TerrainUtility.SampleSlopeDegrees(pos) > maxGrassSlopeDegrees)
+                {
+                    continue;
+                }
+
                 float densityScale = EvaluateLocationScale(pos, landmarkPositions, blockedNodePositions, rng);
                 if (densityScale <= 0f)
                 {
@@ -167,6 +203,42 @@ public class GrassSpawner : MonoBehaviour
             matrices.CopyTo(offset, batch, 0, count);
             _batches.Add(batch);
         }
+        // Clear cached alphamap after building batches so we don't hold extra memory in RAM.
+        _cachedAlphaMap = null;
+    }
+
+    private void CacheTerrainAlphamap()
+    {
+        _cachedAlphaMap = null;
+        Terrain terrain = Terrain.activeTerrain;
+        if (terrain == null) terrain = FindAnyObjectByType<Terrain>();
+        if (terrain == null || terrain.terrainData == null) return;
+
+        TerrainData td = terrain.terrainData;
+        if (dirtRoadLayerIndex < 0 || dirtRoadLayerIndex >= td.alphamapLayers) return;
+
+        _cachedAlphaW = td.alphamapWidth;
+        _cachedAlphaH = td.alphamapHeight;
+        _cachedAlphaLayers = td.alphamapLayers;
+        _cachedTerrainOrigin = terrain.transform.position;
+        _cachedTerrainSize = td.size;
+        _cachedAlphaMap = td.GetAlphamaps(0, 0, _cachedAlphaW, _cachedAlphaH);
+    }
+
+    private float SampleCachedDirtRoadWeight(Vector3 worldPos)
+    {
+        if (_cachedAlphaMap == null || dirtRoadLayerIndex < 0 || dirtRoadLayerIndex >= _cachedAlphaLayers)
+        {
+            return 0f;
+        }
+
+        float nx = (worldPos.x - _cachedTerrainOrigin.x) / Mathf.Max(0.001f, _cachedTerrainSize.x);
+        float nz = (worldPos.z - _cachedTerrainOrigin.z) / Mathf.Max(0.001f, _cachedTerrainSize.z);
+        if (nx < 0f || nx > 1f || nz < 0f || nz > 1f) return 0f;
+
+        int ax = Mathf.Clamp(Mathf.RoundToInt(nx * (_cachedAlphaW - 1)), 0, _cachedAlphaW - 1);
+        int az = Mathf.Clamp(Mathf.RoundToInt(nz * (_cachedAlphaH - 1)), 0, _cachedAlphaH - 1);
+        return _cachedAlphaMap[az, ax, dirtRoadLayerIndex];
     }
 
     private float EvaluateLocationScale(
@@ -175,6 +247,24 @@ public class GrassSpawner : MonoBehaviour
         List<Vector3> trees,
         System.Random rng)
     {
+        // Keep packed dirt roads free of grass tufts, with feathered thinning along road shoulders.
+        float roadWeight = SampleCachedDirtRoadWeight(pos);
+        if (roadWeight >= dirtRoadClearThreshold)
+        {
+            return 0f;
+        }
+
+        float scaleMultiplier = 1f;
+        if (roadWeight > 0.08f)
+        {
+            float shoulderT = Mathf.InverseLerp(dirtRoadClearThreshold, 0.08f, roadWeight);
+            if (rng.NextDouble() > shoulderT * 0.85f)
+            {
+                return 0f;
+            }
+            scaleMultiplier = Mathf.Min(scaleMultiplier, Mathf.Lerp(0.45f, 1.0f, shoulderT));
+        }
+
         // Keep clear of tree trunks.
         float treeClearSq = treeClearRadius * treeClearRadius;
         for (int i = 0; i < trees.Count; i++)
@@ -187,7 +277,6 @@ public class GrassSpawner : MonoBehaviour
         }
 
         // Naturally sparse & trampled around Campfire, Well, and Woodpile.
-        float scaleMultiplier = 1f;
         for (int i = 0; i < landmarks.Count; i++)
         {
             Vector2 d = new Vector2(pos.x - landmarks[i].x, pos.z - landmarks[i].z);
@@ -219,7 +308,18 @@ public class GrassSpawner : MonoBehaviour
         float yaw = NextRange(rng, 0f, 360f);
         float w = NextRange(rng, widthRange.x, widthRange.y);
         float h = NextRange(rng, heightRange.x, heightRange.y) * heightMultiplier;
-        return Matrix4x4.TRS(pos, Quaternion.Euler(0f, yaw, 0f), new Vector3(w, h, w));
+
+        Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+        if (terrainNormalAlignment > 0.001f)
+        {
+            Vector3 surfaceNormal = TerrainUtility.SampleNormal(pos);
+            Vector3 blendedNormal = Vector3.Slerp(Vector3.up, surfaceNormal, terrainNormalAlignment);
+            rot = Quaternion.FromToRotation(Vector3.up, blendedNormal) * rot;
+        }
+
+        // Sink root slightly (-0.03m) so blades never float on curved slopes.
+        Vector3 groundedPos = new Vector3(pos.x, pos.y - 0.03f, pos.z);
+        return Matrix4x4.TRS(groundedPos, rot, new Vector3(w, h, w));
     }
 
     private List<Vector3> CollectLandmarkPositions()

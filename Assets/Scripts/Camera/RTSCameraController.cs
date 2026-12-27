@@ -13,6 +13,8 @@ public class RTSCameraController : MonoBehaviour
     [Header("Panning (WASD / Arrow Keys)")]
     [SerializeField] private float panSpeed = 25f;
     [SerializeField] private float panSmoothing = 10f;
+    [SerializeField] private float panBoundsHalfExtent = 64f;
+    [SerializeField] private float heightFollowSmoothing = 6f;
 
     [Header("Zoom (Mouse Scroll Wheel)")]
     [SerializeField] private float zoomSpeed = 6f;
@@ -107,6 +109,8 @@ public class RTSCameraController : MonoBehaviour
         }
 
         _targetPosition += moveDirection * (panSpeed * Time.deltaTime);
+        _targetPosition.x = Mathf.Clamp(_targetPosition.x, -panBoundsHalfExtent, panBoundsHalfExtent);
+        _targetPosition.z = Mathf.Clamp(_targetPosition.z, -panBoundsHalfExtent, panBoundsHalfExtent);
     }
 
     private void HandleRotationInput()
@@ -159,6 +163,9 @@ public class RTSCameraController : MonoBehaviour
     private void ApplySmoothing()
     {
         float dt = Time.deltaTime;
+
+        float groundY = TerrainUtility.SampleHeight(_targetPosition);
+        _targetPosition.y = Mathf.Lerp(_targetPosition.y, groundY, Mathf.Clamp01(heightFollowSmoothing * dt));
 
         transform.position = Vector3.Lerp(transform.position, _targetPosition, Mathf.Clamp01(panSmoothing * dt));
 

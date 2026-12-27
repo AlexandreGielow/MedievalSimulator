@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: ResearchHall
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Research Hall
+  category: 0
+  icon: {fileID: 2800000, guid: 599aff04678dff64fae00f9394755124, type: 3}
+  description: Center of medieval scholarship. Click to open the Technology Tree [T] and research upgrades; right-click with villagers to assign Scholars (+50% speed each).
+  woodCost: 12
+  stoneCost: 8
+  ironCost: 0
+  footprintSize: {x: 5.4, y: 4.8, z: 5.2}
+  prefab: {fileID: 7450352929062822911, guid: 8826d041e0b9681439627988d65ebfd3, type: 3}
+  requiresWaterCrossing: 0
+  hasInventory: 0
+  baseStorageCapacity: 0
+  maxLevel: 3
+  requiredTechId: 

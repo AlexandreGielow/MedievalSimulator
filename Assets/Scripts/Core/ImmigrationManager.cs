@@ -182,6 +182,15 @@ public class ImmigrationManager : MonoBehaviour
     {
         ResolveReferences();
 
+        if (VillageFoodManager.Instance != null && VillageFoodManager.Instance.IsStarving)
+        {
+            if (showToastWhenFull)
+            {
+                InventoryHUD.ShowStatusMessage("Cannot attract immigrants while starving!", 2.5f);
+            }
+            return false;
+        }
+
         HouseBuilding targetHouse = FindFirstHouseWithOpenSlot();
         if (targetHouse == null)
         {
@@ -288,7 +297,19 @@ public class ImmigrationManager : MonoBehaviour
 
     public void ApplyTunicMaterial(GameObject villagerGo, int index)
     {
-        if (villagerGo == null || tunicMaterials == null || tunicMaterials.Length == 0)
+        if (villagerGo == null)
+        {
+            return;
+        }
+
+        VillagerAppearance appearance = villagerGo.GetComponent<VillagerAppearance>();
+        if (appearance != null)
+        {
+            appearance.ApplyPresetAndTint(index);
+            return;
+        }
+
+        if (tunicMaterials == null || tunicMaterials.Length == 0)
         {
             return;
         }

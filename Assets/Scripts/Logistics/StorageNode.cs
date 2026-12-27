@@ -27,6 +27,10 @@ public class StorageNode : MonoBehaviour
     [Min(1)] public int minPickupItems = 2;
     [Range(0.1f, 1f)] public float pickupFillRatio = 0.5f;
 
+    [Header("Handcart Hauling")]
+    public bool supportsHandcartHauling = true;
+    [Min(0)] public int handcartBonusCapacity = 4;
+
     private void Awake()
     {
         if (inventory == null)

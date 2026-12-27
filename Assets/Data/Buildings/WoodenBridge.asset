@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: WoodenBridge
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Wooden Bridge
+  category: 5
+  icon: {fileID: 2800000, guid: 4506eda423064ae43ad66f81404087d2, type: 3}
+  description: Timber-and-stone bridge spanning the river to create a defensible choke point.
+  woodCost: 6
+  stoneCost: 2
+  ironCost: 0
+  footprintSize: {x: 11.4, y: 2.2, z: 3.8}
+  prefab: {fileID: 1813599999822040961, guid: 32eb161da2b75174da13a74d17d465d7, type: 3}
+  requiresWaterCrossing: 1
+  hasInventory: 0
+  baseStorageCapacity: 0
+  maxLevel: 3
+  requiredTechId: 

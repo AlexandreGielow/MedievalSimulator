@@ -14,10 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Watchtower
   category: 4
+  icon: {fileID: 2800000, guid: ce87f7967daec0549b79d5fda45129ad, type: 3}
+  description: Elevated defensive tower overlooking walls, gates, and river crossings.
   woodCost: 6
   stoneCost: 2
+  ironCost: 0
   footprintSize: {x: 3.2, y: 5.8, z: 3.2}
   prefab: {fileID: 2359757515942521451, guid: 258e69001500f2c47b5d29e993bb28c8, type: 3}
+  requiresWaterCrossing: 0
   hasInventory: 0
   baseStorageCapacity: 0
   maxLevel: 3
+  requiredTechId: 

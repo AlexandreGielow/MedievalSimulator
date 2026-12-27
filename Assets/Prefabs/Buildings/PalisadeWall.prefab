@@ -1245,6 +1245,9 @@ MonoBehaviour:
   currentXp: 0
   xpToNextLevel: 30
   efficiencyStepPerLevel: 0.25
+  upgradeRequiredTechIds:
+  - stone_masonry
+  - 
 --- !u!114 &4988610845066427534
 MonoBehaviour:
   m_ObjectHideFlags: 0

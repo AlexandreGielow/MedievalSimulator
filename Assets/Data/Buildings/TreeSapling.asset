@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: TreeSapling
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Tree Sapling
+  category: 0
+  icon: {fileID: 2800000, guid: efcab8f3989765f43b335a16a5a40a59, type: 3}
+  description: Plant a young European tree sapling. Grows over 2 days (Sapling -> Young -> Mature) before it can be harvested for Wood.
+  woodCost: 1
+  stoneCost: 0
+  ironCost: 0
+  footprintSize: {x: 1.6, y: 2.2, z: 1.6}
+  prefab: {fileID: 2540339645629418490, guid: 8e1092c645ac65d45880c10047356976, type: 3}
+  requiresWaterCrossing: 0
+  hasInventory: 0
+  baseStorageCapacity: 0
+  maxLevel: 1
+  requiredTechId: 

@@ -13,8 +13,12 @@ public class SaveData
     public int nextVillagerNumber = 4;
     public List<ResourceEntryData> globalResources = new List<ResourceEntryData>();
     public List<TreeSaveData> trees = new List<TreeSaveData>();
+    public List<PlantedTreeSaveData> plantedTrees = new List<PlantedTreeSaveData>();
     public List<BuildingSaveData> buildings = new List<BuildingSaveData>();
     public List<VillagerSaveData> villagers = new List<VillagerSaveData>();
+    public List<string> unlockedTechIds = new List<string>();
+    public string activeTechId = string.Empty;
+    public float activeTechProgress = 0f;
 }
 
 [Serializable]
@@ -22,6 +26,17 @@ public class TreeSaveData
 {
     public string id;
     public int remainingLogs;
+    public bool isActive;
+}
+
+[Serializable]
+public class PlantedTreeSaveData
+{
+    public string id;
+    public Vector3 position;
+    public Quaternion rotation;
+    public float growthDaysElapsed;
+    public int remainingYield;
     public bool isActive;
 }
 
@@ -38,6 +53,16 @@ public class BuildingSaveData
     public bool hasDefenseState;
     public int currentHealth;
     public bool isGateOpen;
+    public bool hasFarmState;
+    public float farmGrowthProgress;
+    public int farmYield;
+    public bool hasBlacksmithState;
+    public int blacksmithRecipe;
+    public bool blacksmithCraftingActive;
+    public float blacksmithProgress;
+    public bool isUnderConstruction;
+    public float constructionProgress;
+    public float constructionRequiredSeconds;
 }
 
 [Serializable]
@@ -50,6 +75,12 @@ public class VillagerSaveData
     public int tunicMaterialIndex = -1;
     public Vector3 position;
     public Quaternion rotation;
+    public bool hasHealthState;
+    public int currentHealth;
+    public int maxHealth;
+    public bool isMustered;
+    public int committedBranch;
+    public bool isMounted;
     public List<ResourceEntryData> carryingInventory = new List<ResourceEntryData>();
     public List<SkillSaveData> skills = new List<SkillSaveData>();
 }

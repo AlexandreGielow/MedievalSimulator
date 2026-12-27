@@ -17,8 +17,9 @@ public class LandmarkInfo : MonoBehaviour
     public Inventory landmarkInventory;
     public Inventory stockpileInventory;
 
-    [Header("Upgrade Costs (Wood)")]
+    [Header("Upgrade Costs (Wood & Optional Gold)")]
     public int[] upgradeWoodCosts = new int[] { 5, 12 };
+    public int[] upgradeGoldCosts = new int[0];
 
     [Header("Storage Capacity Per Level (When Inventory Present)")]
     public int[] storageCapacityPerLevel = new int[] { 20, 50, 100 };
@@ -88,9 +89,47 @@ public class LandmarkInfo : MonoBehaviour
         return upgradeWoodCosts[index];
     }
 
+    public int GetNextUpgradeGoldCost()
+    {
+        if (entityLevel == null || entityLevel.IsMaxLevel || upgradeGoldCosts == null || upgradeGoldCosts.Length == 0)
+        {
+            return 0;
+        }
+
+        int index = Mathf.Clamp(entityLevel.level - 1, 0, upgradeGoldCosts.Length - 1);
+        return Mathf.Max(0, upgradeGoldCosts[index]);
+    }
+
+    public string GetNextUpgradeCostLabel()
+    {
+        int wood = GetNextUpgradeCost();
+        int gold = GetNextUpgradeGoldCost();
+        if (gold > 0)
+        {
+            return $"{wood}W {gold}G";
+        }
+
+        return $"{wood} Wood";
+    }
+
+    public string GetUpgradeTechLockReason()
+    {
+        if (entityLevel == null || entityLevel.IsMaxLevel)
+        {
+            return string.Empty;
+        }
+
+        return entityLevel.GetNextLevelLockReason();
+    }
+
     public bool CanUpgrade()
     {
         if (entityLevel == null || entityLevel.IsMaxLevel)
+        {
+            return false;
+        }
+
+        if (!entityLevel.IsNextLevelTechUnlocked())
         {
             return false;
         }
@@ -102,7 +141,18 @@ public class LandmarkInfo : MonoBehaviour
         }
 
         int cost = GetNextUpgradeCost();
-        return cost > 0 && stockpileInventory.HasAmount(ResourceType.Wood, cost);
+        int goldCost = GetNextUpgradeGoldCost();
+        if (cost > 0 && !stockpileInventory.HasAmount(ResourceType.Wood, cost))
+        {
+            return false;
+        }
+
+        if (goldCost > 0 && !stockpileInventory.HasAmount(ResourceType.Gold, goldCost))
+        {
+            return false;
+        }
+
+        return cost > 0 || goldCost > 0;
     }
 
     public bool UpgradeLandmark()
@@ -113,20 +163,27 @@ public class LandmarkInfo : MonoBehaviour
         }
 
         int cost = GetNextUpgradeCost();
-        int removed = stockpileInventory.Remove(ResourceType.Wood, cost);
-        if (removed < cost)
-        {
-            if (removed > 0)
-            {
-                stockpileInventory.Add(ResourceType.Wood, removed);
-            }
+        int goldCost = GetNextUpgradeGoldCost();
 
+        int removedWood = cost > 0 ? stockpileInventory.Remove(ResourceType.Wood, cost) : 0;
+        if (removedWood < cost)
+        {
+            if (removedWood > 0) stockpileInventory.Add(ResourceType.Wood, removedWood);
+            return false;
+        }
+
+        int removedGold = goldCost > 0 ? stockpileInventory.Remove(ResourceType.Gold, goldCost) : 0;
+        if (removedGold < goldCost)
+        {
+            if (removedWood > 0) stockpileInventory.Add(ResourceType.Wood, removedWood);
+            if (removedGold > 0) stockpileInventory.Add(ResourceType.Gold, removedGold);
             return false;
         }
 
         if (!entityLevel.TryLevelUp())
         {
-            stockpileInventory.Add(ResourceType.Wood, removed);
+            if (removedWood > 0) stockpileInventory.Add(ResourceType.Wood, removedWood);
+            if (removedGold > 0) stockpileInventory.Add(ResourceType.Gold, removedGold);
             return false;
         }
 
@@ -154,7 +211,7 @@ public class LandmarkInfo : MonoBehaviour
             landmarkInventory.maxCapacity = storageCapacityPerLevel[idx];
         }
 
-        // Woodpile acts as the village's starting Storehouse Deposit accepting all core resources.
+        // Woodpile acts as the village's starting Storehouse Deposit accepting all core resources & crafted weapons.
         StorageNode storageNode = GetComponent<StorageNode>();
         if (storageNode != null && gameObject.name == "Woodpile")
         {
@@ -163,7 +220,12 @@ public class LandmarkInfo : MonoBehaviour
                 ResourceType.Wood,
                 ResourceType.Stone,
                 ResourceType.Iron,
-                ResourceType.Food
+                ResourceType.Food,
+                ResourceType.Gold,
+                ResourceType.Sword,
+                ResourceType.Bow,
+                ResourceType.Spear,
+                ResourceType.Crossbow
             };
         }
 

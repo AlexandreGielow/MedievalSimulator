@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: Smelter
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Ore Smelter
+  category: 0
+  icon: {fileID: 2800000, guid: efdee7c41c899e34ebcdd2d59c167375, type: 3}
+  description: Forward ore drop-off & smelter (+25% village Gold/Iron/Stone mining speed per smelter, scaling with level).
+  woodCost: 8
+  stoneCost: 6
+  ironCost: 0
+  footprintSize: {x: 4.6, y: 3.6, z: 4.2}
+  prefab: {fileID: 770283029135013375, guid: de19d154b0f6c6742a623a9972048a97, type: 3}
+  requiresWaterCrossing: 0
+  hasInventory: 1
+  baseStorageCapacity: 16
+  maxLevel: 3
+  requiredTechId: 

@@ -53,7 +53,21 @@ public class LogisticsManager : MonoBehaviour
     /// </summary>
     public bool TryFindBestDeposit(ResourceType type, Vector3 fromPosition, out StorageNode deposit)
     {
-        deposit = null;
+        return TryFindBestStorage(type, fromPosition, allowProducerBuffers: false, out deposit);
+    }
+
+    /// <summary>
+    /// Finds the nearest active StorageNode (ProducerBuffer like Woodcutter/Stone Camp OR Deposit like Woodpile/Granary)
+    /// that accepts the gathered ResourceType and has remaining space.
+    /// </summary>
+    public bool TryFindBestGatherDropoff(ResourceType type, Vector3 fromPosition, out StorageNode dropoff)
+    {
+        return TryFindBestStorage(type, fromPosition, allowProducerBuffers: true, out dropoff);
+    }
+
+    private bool TryFindBestStorage(ResourceType type, Vector3 fromPosition, bool allowProducerBuffers, out StorageNode bestNode)
+    {
+        bestNode = null;
         float bestDistSq = float.MaxValue;
 
         for (int i = RegisteredNodesList.Count - 1; i >= 0; i--)
@@ -65,7 +79,12 @@ public class LogisticsManager : MonoBehaviour
                 continue;
             }
 
-            if (!node.isActiveAndEnabled || node.role != StorageRole.Deposit)
+            if (!node.isActiveAndEnabled)
+            {
+                continue;
+            }
+
+            if (!allowProducerBuffers && node.role != StorageRole.Deposit)
             {
                 continue;
             }
@@ -79,11 +98,11 @@ public class LogisticsManager : MonoBehaviour
             if (distSq < bestDistSq)
             {
                 bestDistSq = distSq;
-                deposit = node;
+                bestNode = node;
             }
         }
 
-        return deposit != null;
+        return bestNode != null;
     }
 
     /// <summary>

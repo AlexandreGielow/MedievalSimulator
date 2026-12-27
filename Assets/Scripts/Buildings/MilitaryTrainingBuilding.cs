@@ -14,9 +14,19 @@ public class MilitaryTrainingBuilding : MonoBehaviour
     [Header("Training Configuration")]
     public SkillType trainedSkill = SkillType.Combat;
     public ToolType trainingTool = ToolType.Sword;
+    public bool requiresWeaponToCommit = true;
+    [Tooltip("Archery Range only: when true, new recruits commit as Crossbowman (1 Crossbow) instead of Archer (1 Bow).")]
+    public bool trainCrossbowman = false;
+    [Header("Treasury Gold Costs")]
+    [Min(0)] public int commitGoldCost = 0;
+    [Min(0)] public int crossbowGoldCost = 2;
+    [Min(0)] public int mountGoldCost = 2;
     public int maxTrainees = 2;
     public float xpPerCycle = 15f;
     public float cycleDuration = 4f;
+
+    public bool IsStable => trainedSkill == SkillType.Riding;
+    public bool IsArcheryRange => trainedSkill == SkillType.Archery;
 
     [Header("Trainee Slots")]
     public Transform[] trainingSpots;
@@ -123,6 +133,156 @@ public class MilitaryTrainingBuilding : MonoBehaviour
 
         activeTrainees.Remove(villager);
         _spotAssignments.Remove(villager);
+    }
+
+    public bool SetTrainCrossbowman(bool enable)
+    {
+        if (!IsArcheryRange) return false;
+
+        if (enable && !TechManager.CheckRequirement(BlacksmithProduction.CrossbowsTechId))
+        {
+            string reqName = TechManager.FormatRequirementName(BlacksmithProduction.CrossbowsTechId);
+            InventoryHUD.ShowStatusMessage($"Requires {reqName} technology to train Crossbowmen!", 2.8f);
+            return false;
+        }
+
+        trainCrossbowman = enable;
+        trainingTool = enable ? ToolType.Crossbow : ToolType.Bow;
+        return true;
+    }
+
+    public MilitaryBranch GetMilitaryBranch()
+    {
+        switch (trainedSkill)
+        {
+            case SkillType.Archery:
+                return trainCrossbowman ? MilitaryBranch.Crossbowman : MilitaryBranch.Archer;
+            case SkillType.Riding:
+                return MilitaryBranch.Spearman;
+            default:
+                return MilitaryBranch.Swordsman;
+        }
+    }
+
+    public ResourceType GetRequiredWeapon()
+    {
+        switch (trainedSkill)
+        {
+            case SkillType.Archery:
+                return trainCrossbowman ? ResourceType.Crossbow : ResourceType.Bow;
+            case SkillType.Riding:
+                return ResourceType.Spear;
+            default:
+                return ResourceType.Sword;
+        }
+    }
+
+    public ToolType GetBranchWeaponTool()
+    {
+        switch (trainedSkill)
+        {
+            case SkillType.Archery:
+                return trainCrossbowman ? ToolType.Crossbow : ToolType.Bow;
+            case SkillType.Riding:
+                return ToolType.Spear;
+            default:
+                return ToolType.Sword;
+        }
+    }
+
+    public bool CanAcceptBranch(MilitaryBranch currentBranch)
+    {
+        if (currentBranch == MilitaryBranch.None)
+        {
+            return true;
+        }
+
+        if (IsStable)
+        {
+            // Hybrid Cavalry: any weapon branch can mount up and train Riding at the Stable.
+            return true;
+        }
+
+        if (IsArcheryRange)
+        {
+            return currentBranch == MilitaryBranch.Archer || currentBranch == MilitaryBranch.Crossbowman;
+        }
+
+        // Barracks trains melee combat for Swordsmen and Spearmen without changing their weapon branch.
+        return currentBranch == MilitaryBranch.Swordsman || currentBranch == MilitaryBranch.Spearman;
+    }
+
+    public int GetRequiredGoldToCommit()
+    {
+        if (IsStable) return Mathf.Max(0, mountGoldCost);
+        if (IsArcheryRange && trainCrossbowman) return Mathf.Max(0, crossbowGoldCost);
+        return Mathf.Max(0, commitGoldCost);
+    }
+
+    public static int GetTreasuryGoldCount()
+    {
+        GameObject wp = GameObject.Find("Woodpile");
+        Inventory inv = wp != null ? wp.GetComponent<Inventory>() : null;
+        return inv != null ? inv.GetAmount(ResourceType.Gold) : 0;
+    }
+
+    public static bool HasTreasuryGold(int amount)
+    {
+        return amount <= 0 || GetTreasuryGoldCount() >= amount;
+    }
+
+    public static bool TryConsumeTreasuryGold(int amount)
+    {
+        if (amount <= 0) return true;
+        GameObject wp = GameObject.Find("Woodpile");
+        Inventory inv = wp != null ? wp.GetComponent<Inventory>() : null;
+        if (inv == null || !inv.HasAmount(ResourceType.Gold, amount))
+        {
+            return false;
+        }
+
+        return inv.Remove(ResourceType.Gold, amount) >= amount;
+    }
+
+    public bool TryConsumeRequiredWeapon()
+    {
+        if (!requiresWeaponToCommit)
+        {
+            return true;
+        }
+
+        return BlacksmithProduction.TryConsumeVillageWeapon(GetRequiredWeapon());
+    }
+
+    /// <summary>
+    /// For uncommitted villagers sent to the Stable: arms them with a Spear (Spearman) or Sword (Swordsman)
+    /// while mounting them up.
+    /// </summary>
+    public bool TryConsumeStableStarterWeapon(out MilitaryBranch grantedBranch, out ResourceType consumedWeapon)
+    {
+        grantedBranch = MilitaryBranch.Spearman;
+        consumedWeapon = ResourceType.Spear;
+
+        if (!requiresWeaponToCommit)
+        {
+            return true;
+        }
+
+        if (BlacksmithProduction.TryConsumeVillageWeapon(ResourceType.Spear))
+        {
+            grantedBranch = MilitaryBranch.Spearman;
+            consumedWeapon = ResourceType.Spear;
+            return true;
+        }
+
+        if (BlacksmithProduction.TryConsumeVillageWeapon(ResourceType.Sword))
+        {
+            grantedBranch = MilitaryBranch.Swordsman;
+            consumedWeapon = ResourceType.Sword;
+            return true;
+        }
+
+        return false;
     }
 
     public int GetEffectiveXpPerCycle()
