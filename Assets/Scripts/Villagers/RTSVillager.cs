@@ -3240,7 +3240,7 @@ public class RTSVillager : MonoBehaviour
         }
 
         transform.position = _garrisonSlotPos;
-        if (_handcartVisual != null) _handcartVisual.SetVisible(false);
+        if (_handcartVisual != null) _handcartVisual.SetHandcartState(false, false, ResourceType.Wood);
         ToolType rangedTool = committedBranch == MilitaryBranch.Crossbowman ? ToolType.Crossbow : ToolType.Bow;
         EquipTool(rangedTool, false);
         SetState(VillagerState.Garrisoned, SkillType.Archery);
@@ -3257,7 +3257,7 @@ public class RTSVillager : MonoBehaviour
         }
 
         transform.position = _garrisonSlotPos;
-        if (_handcartVisual != null) _handcartVisual.SetVisible(false);
+        if (_handcartVisual != null) _handcartVisual.SetHandcartState(false, false, ResourceType.Wood);
 
         float baseRange = combatStats != null ? combatStats.AttackRange : 12f;
         float towerRange = _garrisonedTower.GetEffectiveTowerRange(baseRange);
@@ -4403,7 +4403,7 @@ public class RTSVillager : MonoBehaviour
         SetWorkingIndoors(newState == VillagerState.Smithing);
         if (newState == VillagerState.Garrisoned && _handcartVisual != null)
         {
-            _handcartVisual.SetVisible(false);
+            _handcartVisual.SetHandcartState(false, false, ResourceType.Wood);
         }
         if (newState == VillagerState.Idle || newState == VillagerState.Moving)
         {
@@ -4474,7 +4474,7 @@ public class RTSVillager : MonoBehaviour
             _handcartVisual = GetComponent<VillagerHandcartVisual>();
         }
 
-        if (villagerInventory == null || _isMustered)
+        if (villagerInventory == null || _isMustered || currentState == VillagerState.Garrisoned || _garrisonedTower != null)
         {
             if (carriedLog != null) carriedLog.SetActive(false);
             if (carriedOre != null) carriedOre.SetActive(false);
