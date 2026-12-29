@@ -18,6 +18,8 @@ public class GamePacingProfile : ScriptableObject
     [Header("Economy & Production Speed Multipliers")]
     [Min(0.1f)] public float gatherSpeedMultiplier = 1.0f;
     [Min(0.1f)] public float refiningSpeedMultiplier = 1.0f;
+    [Tooltip("Extra multiplier on Blacksmith & Iron Melter crafting/smelting speed (0.62 = slower ~4h SP pace, 1.0 = full PvP pace).")]
+    [Min(0.1f)] public float metalForgeSpeedMultiplier = 0.62f;
     [Min(0.1f)] public float constructionSpeedMultiplier = 1.0f;
 
     [Header("Research & Military Pacing")]
@@ -29,7 +31,8 @@ public class GamePacingProfile : ScriptableObject
     [Min(0.1f)] public float trainingTimeMultiplier = 1.0f;
 
     [Header("Population & Match Rules")]
-    [Min(1f)] public float immigrationIntervalDays = 15f;
+    [Min(1f)] public float immigrationIntervalDays = 7f;
+    [Min(1)] public int maxImmigrantsPerWave = 5;
     public bool enableScheduledRaids = true;
     [Tooltip("When true (SP), House Lv.2/3 upgrades require Clothing; when false (PvP), Clothing is a soft Approval/Winter bonus.")]
     public bool strictHousingNeeds = true;

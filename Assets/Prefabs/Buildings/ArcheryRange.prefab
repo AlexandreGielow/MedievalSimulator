@@ -195,6 +195,7 @@ GameObject:
   - component: {fileID: 8607580467700629697}
   - component: {fileID: 3797192462030149379}
   - component: {fileID: 6738794813449102420}
+  - component: {fileID: 7828236778733330213}
   m_Layer: 0
   m_Name: ArcheryRange
   m_TagString: Untagged
@@ -262,6 +263,7 @@ MonoBehaviour:
   trainingTool: 4
   requiresWeaponToCommit: 1
   trainCrossbowman: 0
+  trainSpearman: 0
   commitGoldCost: 0
   crossbowGoldCost: 2
   mountGoldCost: 2
@@ -351,6 +353,22 @@ MonoBehaviour:
   upgradeGoldCosts: 0400000008000000i
   storageCapacityPerLevel: 140000003200000064000000i
   scaleBoostPerLevel: 0.12
+--- !u!114 &7828236778733330213
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 102819852952428911}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70ef174544d6eda42a57b35d59877f35, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FactionTintHook
+  autoResolveFromParent: 1
+  factionId: 0
+  targetRenderers: []
+  tintStrength: 0.88
 --- !u!1 &123498639846580828
 GameObject:
   m_ObjectHideFlags: 0

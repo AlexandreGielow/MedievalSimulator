@@ -102,6 +102,7 @@ public class InventoryHUD : MonoBehaviour
     private ForesterLodgeBuilding _selectedLandmarkForesterLodge;
     private WoodcutterCampBuilding _selectedLandmarkWoodcutter;
     private StoneCampBuilding _selectedLandmarkStoneCamp;
+    private LivestockPastureBuilding _selectedLandmarkPasture;
     private SiegeWorkshopBuilding _selectedLandmarkSiegeWorkshop;
     private MiningPitBuilding _selectedLandmarkMiningPit;
     private SmelterBuilding _selectedLandmarkSmelter;
@@ -346,6 +347,7 @@ public class InventoryHUD : MonoBehaviour
         _selectedLandmarkForesterLodge = null;
         _selectedLandmarkWoodcutter = null;
         _selectedLandmarkStoneCamp = null;
+        _selectedLandmarkPasture = null;
         _selectedLandmarkSiegeWorkshop = null;
         _selectedLandmarkMiningPit = null;
         _selectedLandmarkSmelter = null;
@@ -371,7 +373,7 @@ public class InventoryHUD : MonoBehaviour
             imm.OnPopulationOrHousingChanged -= HandlePopOrHousingChanged;
             imm.OnPopulationOrHousingChanged += HandlePopOrHousingChanged;
             _currentPop = imm.CurrentPopulation;
-            _housingCap = imm.TotalHousingCapacity;
+            _housingCap = imm.EffectivePopulationCap;
         }
     }
 
@@ -400,7 +402,7 @@ public class InventoryHUD : MonoBehaviour
         if (imm != null)
         {
             _currentPop = imm.CurrentPopulation;
-            _housingCap = imm.TotalHousingCapacity;
+            _housingCap = imm.EffectivePopulationCap;
         }
     }
 
@@ -512,6 +514,7 @@ public class InventoryHUD : MonoBehaviour
         _selectedLandmarkForesterLodge = landmark.GetComponent<ForesterLodgeBuilding>();
         _selectedLandmarkWoodcutter = WoodcutterCampBuilding.ResolveOrAttach(landmark.gameObject);
         _selectedLandmarkStoneCamp = StoneCampBuilding.ResolveOrAttach(landmark.gameObject);
+        _selectedLandmarkPasture = landmark.GetComponent<LivestockPastureBuilding>();
         _selectedLandmarkSiegeWorkshop = landmark.GetComponent<SiegeWorkshopBuilding>();
         _selectedLandmarkMiningPit = landmark.GetComponent<MiningPitBuilding>();
         _selectedLandmarkSmelter = landmark.GetComponent<SmelterBuilding>();
@@ -1299,8 +1302,33 @@ public class InventoryHUD : MonoBehaviour
 
                 if (GUI.Button(new Rect(lx, ly, 138f, 22f), $"Weapon: {eq.weaponType}", _buttonStyle))
                 {
-                    int nextW = ((int)eq.weaponType + 1) % 5;
-                    DispatchCitizenLoadout(_selectedVillager, (CitizenWeaponType)nextW, eq.shieldType, eq.armorType, eq.isDrafted);
+                    // Cycle to the next weapon actually available in town storage (so missing Swords never block selecting Spear/Bow/Crossbow!).
+                    CitizenWeaponType nextW = eq.weaponType;
+                    for (int step = 1; step <= 5; step++)
+                    {
+                        CitizenWeaponType candidate = (CitizenWeaponType)(((int)eq.weaponType + step) % 5);
+                        if (candidate == CitizenWeaponType.None || candidate == eq.weaponType)
+                        {
+                            nextW = candidate;
+                            break;
+                        }
+                        ResourceType reqRes = candidate == CitizenWeaponType.Sword ? ResourceType.Sword
+                            : (candidate == CitizenWeaponType.Spear ? ResourceType.Spear
+                            : (candidate == CitizenWeaponType.Bow ? ResourceType.Bow : ResourceType.Crossbow));
+                        if (VillageStockpile.GetTotal(reqRes) > 0)
+                        {
+                            nextW = candidate;
+                            break;
+                        }
+                    }
+                    if (nextW == eq.weaponType && eq.weaponType == CitizenWeaponType.None)
+                    {
+                        InventoryHUD.ShowStatusMessage("No weapons available in town storage!", 2.0f);
+                    }
+                    else
+                    {
+                        DispatchCitizenLoadout(_selectedVillager, nextW, eq.shieldType, eq.armorType, eq.isDrafted);
+                    }
                 }
                 lx += 144f;
 
@@ -1314,8 +1342,31 @@ public class InventoryHUD : MonoBehaviour
 
                 if (GUI.Button(new Rect(lx, ly, 126f, 22f), $"Armor: {eq.armorType}", _buttonStyle))
                 {
-                    int nextA = ((int)eq.armorType + 1) % 4;
-                    DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, (CitizenArmorType)nextA, eq.isDrafted);
+                    // Cycle only through armor tiers actually present in town storage (or None).
+                    CitizenArmorType nextA = eq.armorType;
+                    for (int step = 1; step <= 3; step++)
+                    {
+                        CitizenArmorType candidate = (CitizenArmorType)(((int)eq.armorType + step) % 3);
+                        if (candidate == CitizenArmorType.None || candidate == eq.armorType)
+                        {
+                            nextA = candidate;
+                            break;
+                        }
+                        ResourceType reqArmor = candidate == CitizenArmorType.Leather ? ResourceType.LeatherArmor : ResourceType.MailArmor;
+                        if (VillageStockpile.GetTotal(reqArmor) > 0)
+                        {
+                            nextA = candidate;
+                            break;
+                        }
+                    }
+                    if (nextA == eq.armorType && eq.armorType == CitizenArmorType.None)
+                    {
+                        InventoryHUD.ShowStatusMessage("No Leather or Mail Armor in town storage!", 2.0f);
+                    }
+                    else
+                    {
+                        DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, nextA, eq.isDrafted);
+                    }
                 }
                 lx += 132f;
 
@@ -1348,6 +1399,7 @@ public class InventoryHUD : MonoBehaviour
             bool hasForesterLodge = !isUnderConstruction && _selectedLandmarkForesterLodge != null;
             bool hasWoodcutter = !isUnderConstruction && _selectedLandmarkWoodcutter != null;
             bool hasStoneCamp = !isUnderConstruction && _selectedLandmarkStoneCamp != null;
+            bool hasPasture = !isUnderConstruction && _selectedLandmarkPasture != null;
             bool hasSiegeWorkshop = !isUnderConstruction && _selectedLandmarkSiegeWorkshop != null;
             bool hasMiningPit = !isUnderConstruction && _selectedLandmarkMiningPit != null;
             bool hasSmelter = !isUnderConstruction && _selectedLandmarkSmelter != null;
@@ -1410,7 +1462,7 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasForesterLodge)
             {
-                panelHeight += 52f;
+                panelHeight += 76f;
             }
             if (hasWoodcutter)
             {
@@ -1419,6 +1471,10 @@ public class InventoryHUD : MonoBehaviour
             if (hasStoneCamp)
             {
                 panelHeight += 54f;
+            }
+            if (hasPasture)
+            {
+                panelHeight += 92f;
             }
 
             if (hasSiegeWorkshop)
@@ -2102,10 +2158,89 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasForesterLodge)
             {
-                GUI.Label(new Rect(28f, y, 296f, 20f), $"Foresters: {_selectedLandmarkForesterLodge.ActiveForesterCount} / {_selectedLandmarkForesterLodge.maxForesters} ({_selectedLandmarkForesterLodge.GetAssignedForestersLabel()})", _subLabelStyle);
+                GUI.Label(new Rect(28f, y + 2f, 202f, 20f), $"Foresters: {_selectedLandmarkForesterLodge.ActiveForesterCount} / {_selectedLandmarkForesterLodge.maxForesters}", _subLabelStyle);
+                bool prevFEn = GUI.enabled;
+                GUI.enabled = _selectedLandmarkForesterLodge.ActiveForesterCount > 0;
+                if (GUI.Button(new Rect(236f, y, 36f, 22f), "-", _buttonStyle))
+                {
+                    GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkForesterLodge),
+                        unassignOne = true,
+                        localForester = _selectedLandmarkForesterLodge
+                    });
+                }
+                GUI.enabled = _selectedLandmarkForesterLodge.ActiveForesterCount < _selectedLandmarkForesterLodge.maxForesters;
+                if (GUI.Button(new Rect(276f, y, 36f, 22f), "+", _buttonStyle))
+                {
+                    RTSVillager avail = RTSVillager.FindNearestAvailableWorker(_selectedLandmarkForesterLodge.transform.position, GameCommandDispatcher.LocalPlayerFactionId);
+                    if (avail != null)
+                    {
+                        GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            unitEntityIds = new[] { GameCommandDispatcher.GetEntityId(avail) },
+                            workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkForesterLodge),
+                            localUnits = new[] { avail },
+                            localForester = _selectedLandmarkForesterLodge
+                        });
+                    }
+                    else InventoryHUD.ShowStatusMessage("No idle unassigned villagers available!", 2.2f);
+                }
+                GUI.enabled = prevFEn;
+                y += 26f;
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Assigned: {_selectedLandmarkForesterLodge.GetAssignedForestersLabel()}", _skillsLabelStyle);
                 y += 22f;
                 GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkForesterLodge.GetStatusSummary(), _skillsLabelStyle);
                 y += 24f;
+            }
+
+            if (hasPasture)
+            {
+                GUI.Label(new Rect(28f, y + 2f, 202f, 20f), $"Herders: {_selectedLandmarkPasture.ActiveWorkerCount} / {_selectedLandmarkPasture.maxWorkers}", _subLabelStyle);
+                bool prevPEn = GUI.enabled;
+                GUI.enabled = _selectedLandmarkPasture.ActiveWorkerCount > 0;
+                if (GUI.Button(new Rect(236f, y, 36f, 22f), "-", _buttonStyle))
+                {
+                    GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkPasture),
+                        unassignOne = true,
+                        localPasture = _selectedLandmarkPasture
+                    });
+                }
+                GUI.enabled = _selectedLandmarkPasture.ActiveWorkerCount < _selectedLandmarkPasture.maxWorkers;
+                if (GUI.Button(new Rect(276f, y, 36f, 22f), "+", _buttonStyle))
+                {
+                    RTSVillager avail = RTSVillager.FindNearestAvailableWorker(_selectedLandmarkPasture.transform.position, GameCommandDispatcher.LocalPlayerFactionId);
+                    if (avail != null)
+                    {
+                        GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            unitEntityIds = new[] { GameCommandDispatcher.GetEntityId(avail) },
+                            workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkPasture),
+                            localUnits = new[] { avail },
+                            localPasture = _selectedLandmarkPasture
+                        });
+                    }
+                    else InventoryHUD.ShowStatusMessage("No idle unassigned villagers available!", 2.2f);
+                }
+                GUI.enabled = prevPEn;
+                y += 26f;
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Assigned: {_selectedLandmarkPasture.GetAssignedWorkersLabel()}", _skillsLabelStyle);
+                y += 20f;
+                Color prevPCol = GUI.contentColor;
+                if (_selectedLandmarkPasture.ActiveWorkerCount <= 0) GUI.contentColor = new Color(0.85f, 0.28f, 0.16f);
+                GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkPasture.GetStatusSummary(), _skillsLabelStyle);
+                GUI.contentColor = prevPCol;
+                y += 22f;
+                Rect pProgBg = new Rect(28f, y, 286f, 10f);
+                GUI.DrawTexture(pProgBg, _hpBgTexture);
+                GUI.DrawTexture(new Rect(pProgBg.x, pProgBg.y, pProgBg.width * _selectedLandmarkPasture.NormalizedProgress, pProgBg.height), _hpGreenTexture);
+                y += 18f;
             }
 
             if (hasWoodcutter)

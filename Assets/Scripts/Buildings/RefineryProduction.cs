@@ -208,7 +208,8 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
         float workerMult = 1f + Mathf.Max(0, workingCount - 1) * 0.55f;
         float rate = timeMult * levelMult * avgSkillMult * workerMult;
 
-        refiningProgress += Time.deltaTime * rate * GamePacingProfile.Active.refiningSpeedMultiplier;
+        float metalSlowdown = outputResource == ResourceType.IronIngot ? GamePacingProfile.Active.metalForgeSpeedMultiplier : 1f;
+        refiningProgress += Time.deltaTime * rate * GamePacingProfile.Active.refiningSpeedMultiplier * metalSlowdown;
 
         _sfxTimer += Time.deltaTime;
         if (_sfxTimer >= 2.2f)

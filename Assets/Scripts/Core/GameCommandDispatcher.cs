@@ -73,6 +73,7 @@ public struct AssignWorkplaceCmd : IGameCommand
     [NonSerialized] public ConstructionSite localConstructionSite;
     [NonSerialized] public WoodcutterCampBuilding localWoodcutter;
     [NonSerialized] public StoneCampBuilding localStoneCamp;
+    [NonSerialized] public LivestockPastureBuilding localPasture;
     [NonSerialized] public IProductionWorkshop localWorkshop;
     [NonSerialized] public FishermanHutBuilding localFisherman;
     [NonSerialized] public ForesterLodgeBuilding localForester;
@@ -301,6 +302,12 @@ public static class GameCommandDispatcher
             if (cmd.localWorkshop != null) cmd.localWorkshop.TryReleaseOneWorker();
             else if (cmd.localWoodcutter != null) cmd.localWoodcutter.UnassignAllWoodcutters();
             else if (cmd.localStoneCamp != null) cmd.localStoneCamp.TryReleaseOneMiner();
+            else if (cmd.localPasture != null) cmd.localPasture.TryReleaseOneWorker();
+            else if (cmd.localForester != null && cmd.localForester.activeForesters.Count > 0)
+            {
+                RTSVillager f = cmd.localForester.activeForesters[cmd.localForester.activeForesters.Count - 1];
+                if (f != null) f.ReleaseFromWorkplaceToIdle();
+            }
             else if (cmd.localStorage != null && cmd.localStorage.assignedHaulers.Count > 0)
             {
                 RTSVillager h = cmd.localStorage.assignedHaulers[cmd.localStorage.assignedHaulers.Count - 1];
@@ -314,10 +321,11 @@ public static class GameCommandDispatcher
             : (cmd.localWorkshop != null ? cmd.localWorkshop.WorkshopTransform
             : (cmd.localWoodcutter != null ? cmd.localWoodcutter.transform
             : (cmd.localStoneCamp != null ? cmd.localStoneCamp.transform
+            : (cmd.localPasture != null ? cmd.localPasture.transform
             : (cmd.localFisherman != null ? cmd.localFisherman.transform
             : (cmd.localForester != null ? cmd.localForester.transform
             : (cmd.localResearchHall != null ? cmd.localResearchHall.transform
-            : (cmd.localStorage != null ? cmd.localStorage.transform : null)))))));
+            : (cmd.localStorage != null ? cmd.localStorage.transform : null))))))));
         if (pulseT != null) CommandPulseFX.Spawn(pulseT.position, CommandPulseKind.Work);
         for (int i = 0; i < cmd.localUnits.Length; i++)
         {
@@ -343,6 +351,13 @@ public static class GameCommandDispatcher
             else if (cmd.localResearchHall != null)
             {
                 v.CommandResearch(cmd.localResearchHall);
+            }
+            else if (cmd.localPasture != null)
+            {
+                if (!cmd.localPasture.TryRegisterWorker(v))
+                {
+                    InventoryHUD.ShowStatusMessage("Livestock Pasture worker slots full!", 2.0f);
+                }
             }
             else if (cmd.localStoneCamp != null)
             {

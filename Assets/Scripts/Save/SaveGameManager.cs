@@ -1186,6 +1186,20 @@ public class SaveGameManager : MonoBehaviour
                 return;
             }
 
+            LivestockPastureBuilding pasture = se.GetComponent<LivestockPastureBuilding>();
+            if (pasture != null && pasture.isActiveAndEnabled)
+            {
+                pasture.TryRegisterWorker(villager);
+                return;
+            }
+
+            StoneCampBuilding stoneCamp = se.GetComponent<StoneCampBuilding>();
+            if (stoneCamp != null && stoneCamp.isActiveAndEnabled)
+            {
+                stoneCamp.TryRegisterMiner(villager);
+                return;
+            }
+
             ShieldmakerProduction shieldmaker = se.GetComponent<ShieldmakerProduction>();
             if (shieldmaker != null && shieldmaker.isActiveAndEnabled)
             {

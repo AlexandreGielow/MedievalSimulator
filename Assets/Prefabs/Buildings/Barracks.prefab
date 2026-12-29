@@ -171,6 +171,7 @@ GameObject:
   - component: {fileID: 4553512616835261136}
   - component: {fileID: 3051680788482039799}
   - component: {fileID: 471418156210871667}
+  - component: {fileID: 7124274321839172252}
   m_Layer: 0
   m_Name: Barracks
   m_TagString: Untagged
@@ -327,6 +328,22 @@ MonoBehaviour:
   upgradeGoldCosts: 0400000008000000i
   storageCapacityPerLevel: 140000003200000064000000i
   scaleBoostPerLevel: 0.12
+--- !u!114 &7124274321839172252
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7740814582219843909}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70ef174544d6eda42a57b35d59877f35, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FactionTintHook
+  autoResolveFromParent: 1
+  factionId: 0
+  targetRenderers: []
+  tintStrength: 0.88
 --- !u!1 &9148197643619251804
 GameObject:
   m_ObjectHideFlags: 0

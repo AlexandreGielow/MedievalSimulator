@@ -30,12 +30,16 @@ public class WeatherManager : MonoBehaviour
     [SerializeField] private float snowIntensity;
 
     private ParticleSystem _rainPs;
+    private ParticleSystem _rainSplashPs;
     private ParticleSystem _snowPs;
     private Transform _weatherRigRoot;
     private Material _rainMat;
     private Material _snowMat;
     private WindManager _cachedWind;
     private RTSCameraController _cachedRtsCam;
+    private float _groundWetness;
+    private float[] _originalLayerSmoothness;
+    private TerrainLayer[] _trackedTerrainLayers;
 
     public WeatherType CurrentWeather => currentWeather;
     public float WeatherTimerDays => weatherTimerDays;
@@ -85,6 +89,7 @@ public class WeatherManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        RestoreDryTerrainSmoothness();
         if (_weatherRigRoot != null) Destroy(_weatherRigRoot.gameObject);
         if (_rainMat != null) Destroy(_rainMat);
         if (_snowMat != null) Destroy(_snowMat);
@@ -122,7 +127,10 @@ public class WeatherManager : MonoBehaviour
         // 3. Keep particle rigs centered over the active camera viewport & sync TimeManager speed.
         UpdateParticleRigs(isPaused, speedMult);
 
-        // 4. Drive ambient rain audio loop on VillageAudioManager.
+        // 4. Smoothly blend terrain/ground wetness sheen during rain and dry back to matte when clear.
+        UpdateGroundWetness(isPaused, speedMult);
+
+        // 5. Drive ambient rain audio loop on VillageAudioManager.
         if (VillageAudioManager.Instance != null)
         {
             VillageAudioManager.Instance.SetRainAmbienceWeight(rainIntensity);
@@ -233,8 +241,8 @@ public class WeatherManager : MonoBehaviour
         rMain.maxParticles = 900;
         rMain.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.5f);
         rMain.startSpeed = new ParticleSystem.MinMaxCurve(22f, 28f);
-        rMain.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.10f);
-        rMain.startColor = new Color(0.78f, 0.87f, 0.96f, 0.45f);
+        rMain.startSize = new ParticleSystem.MinMaxCurve(0.065f, 0.11f);
+        rMain.startColor = new Color(0.84f, 0.91f, 0.98f, 0.52f);
 
         var rEmission = _rainPs.emission;
         rEmission.rateOverTime = 0f;
@@ -247,15 +255,44 @@ public class WeatherManager : MonoBehaviour
         var rVel = _rainPs.velocityOverLifetime;
         rVel.enabled = true;
         rVel.x = 2.4f;
-        rVel.y = -24f;
+        rVel.y = -26f;
         rVel.z = 0.8f;
 
         ParticleSystemRenderer rRend = rainGo.GetComponent<ParticleSystemRenderer>();
         rRend.renderMode = ParticleSystemRenderMode.Stretch;
-        rRend.lengthScale = 6.5f;
-        rRend.velocityScale = 0.06f;
+        rRend.lengthScale = 8.5f;
+        rRend.velocityScale = 0.065f;
         rRend.sharedMaterial = _rainMat;
         rRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        // 1b. Subtle ground rain splash ripples
+        GameObject splashGo = new GameObject("RainGroundSplashes");
+        splashGo.transform.SetParent(_weatherRigRoot, false);
+        splashGo.transform.localPosition = new Vector3(0f, -23.6f, 0f);
+        _rainSplashPs = splashGo.AddComponent<ParticleSystem>();
+        _rainSplashPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var spMain = _rainSplashPs.main;
+        spMain.loop = true;
+        spMain.playOnAwake = true;
+        spMain.simulationSpace = ParticleSystemSimulationSpace.World;
+        spMain.maxParticles = 180;
+        spMain.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.30f);
+        spMain.startSpeed = 0f;
+        spMain.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.28f);
+        spMain.startColor = new Color(0.82f, 0.90f, 0.98f, 0.42f);
+        var spEm = _rainSplashPs.emission;
+        spEm.rateOverTime = 0f;
+        var spShape = _rainSplashPs.shape;
+        spShape.shapeType = ParticleSystemShapeType.Box;
+        spShape.scale = new Vector3(48f, 0.4f, 48f);
+        var spSol = _rainSplashPs.sizeOverLifetime;
+        spSol.enabled = true;
+        spSol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.35f), new Keyframe(1f, 1.85f)));
+        ParticleSystemRenderer spRend = splashGo.GetComponent<ParticleSystemRenderer>();
+        spRend.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+        spRend.sharedMaterial = _rainMat;
+        spRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        _rainSplashPs.Play();
 
         // 2. Snow particle rig
         GameObject snowGo = new GameObject("SnowParticles");
@@ -326,6 +363,17 @@ public class WeatherManager : MonoBehaviour
             vel.z = windDir.y * 2.2f;
         }
 
+        if (_rainSplashPs != null)
+        {
+            var main = _rainSplashPs.main;
+            main.simulationSpeed = simSpeed;
+            var em = _rainSplashPs.emission;
+            em.rateOverTime = rainIntensity > 0.05f ? rainIntensity * 68f : 0f;
+            Vector3 rigPos = _weatherRigRoot.position;
+            float groundY = TerrainUtility.SampleHeight(new Vector3(rigPos.x, 0f, rigPos.z));
+            _rainSplashPs.transform.position = new Vector3(rigPos.x, groundY + 0.12f, rigPos.z);
+        }
+
         if (_snowPs != null)
         {
             var main = _snowPs.main;
@@ -335,6 +383,50 @@ public class WeatherManager : MonoBehaviour
             var vel = _snowPs.velocityOverLifetime;
             vel.x = windDir.x * 1.3f;
             vel.z = windDir.y * 1.3f;
+        }
+    }
+
+    private void UpdateGroundWetness(bool isPaused, float speedMult)
+    {
+        float targetWet = rainIntensity > 0.05f ? rainIntensity : 0f;
+        float rate = targetWet > _groundWetness ? 0.18f : 0.08f; // Wets faster than it dries
+        float nextWet = Mathf.MoveTowards(_groundWetness, targetWet, Time.deltaTime * rate * (isPaused ? 0.1f : Mathf.Clamp(speedMult, 0.5f, 3f)));
+        if (Mathf.Approximately(nextWet, _groundWetness)) return;
+        _groundWetness = nextWet;
+
+        Terrain terrain = Terrain.activeTerrain;
+        if (terrain == null || terrain.terrainData == null) return;
+
+        if (_trackedTerrainLayers == null)
+        {
+            _trackedTerrainLayers = terrain.terrainData.terrainLayers;
+            if (_trackedTerrainLayers == null || _trackedTerrainLayers.Length == 0) return;
+            _originalLayerSmoothness = new float[_trackedTerrainLayers.Length];
+            for (int i = 0; i < _trackedTerrainLayers.Length; i++)
+            {
+                _originalLayerSmoothness[i] = _trackedTerrainLayers[i] != null ? _trackedTerrainLayers[i].smoothness : 0.12f;
+            }
+        }
+
+        for (int i = 0; i < _trackedTerrainLayers.Length; i++)
+        {
+            TerrainLayer layer = _trackedTerrainLayers[i];
+            if (layer == null) continue;
+            // Dirt roads (layer 3) & packed stone catch stronger wet sky sheen than grassy slopes.
+            float wetPeak = (i == 3) ? 0.72f : 0.48f;
+            layer.smoothness = Mathf.Lerp(_originalLayerSmoothness[i], wetPeak, _groundWetness);
+        }
+    }
+
+    private void RestoreDryTerrainSmoothness()
+    {
+        if (_trackedTerrainLayers == null || _originalLayerSmoothness == null) return;
+        for (int i = 0; i < _trackedTerrainLayers.Length && i < _originalLayerSmoothness.Length; i++)
+        {
+            if (_trackedTerrainLayers[i] != null)
+            {
+                _trackedTerrainLayers[i].smoothness = _originalLayerSmoothness[i];
+            }
         }
     }
 }

@@ -15,11 +15,13 @@ MonoBehaviour:
   profileName: Single-Player
   gatherSpeedMultiplier: 1
   refiningSpeedMultiplier: 1
+  metalForgeSpeedMultiplier: 0.62
   constructionSpeedMultiplier: 1
   researchTimeMultiplier: 1
   researchCostMultiplier: 1
   trainingTimeMultiplier: 1
-  immigrationIntervalDays: 15
+  immigrationIntervalDays: 7
+  maxImmigrantsPerWave: 5
   enableScheduledRaids: 1
   strictHousingNeeds: 1
   startingWood: 20

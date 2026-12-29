@@ -15,11 +15,13 @@ MonoBehaviour:
   profileName: PvP 1v1
   gatherSpeedMultiplier: 3.25
   refiningSpeedMultiplier: 3.25
+  metalForgeSpeedMultiplier: 1
   constructionSpeedMultiplier: 3.25
   researchTimeMultiplier: 0.25
   researchCostMultiplier: 0.55
   trainingTimeMultiplier: 0.3
-  immigrationIntervalDays: 3
+  immigrationIntervalDays: 2
+  maxImmigrantsPerWave: 5
   enableScheduledRaids: 0
   strictHousingNeeds: 0
   startingWood: 60

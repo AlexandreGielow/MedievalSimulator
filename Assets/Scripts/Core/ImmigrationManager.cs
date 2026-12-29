@@ -25,6 +25,8 @@ public class ImmigrationManager : MonoBehaviour
     [SerializeField] private float navMeshSampleRadius = 6.0f;
 
     [Header("Immigration Cycle")]
+    public const int MaxPopulationPerPlayer = 100;
+    [Min(1)] public int maxPopulationPerPlayer = MaxPopulationPerPlayer;
     [Min(1)] public int daysBetweenImmigrants = 15;
     [Tooltip("When enabled, idle civilians gather near Campfire/Tavern at dusk and walk toward their home at night.")]
     public bool enableDailyRoutine = true;
@@ -33,6 +35,7 @@ public class ImmigrationManager : MonoBehaviour
     [SerializeField] private int nextVillagerNumber = 4;
     [SerializeField] private int monthsSinceLastImmigrant = 0;
     [SerializeField] private int daysSinceLastImmigrant = 0;
+    private TimeManager _boundTimeManager;
 
     public event Action OnPopulationOrHousingChanged;
 
@@ -54,19 +57,29 @@ public class ImmigrationManager : MonoBehaviour
         set => daysSinceLastImmigrant = Mathf.Max(0, value);
     }
 
-    public int CurrentPopulation
+    public int CurrentPopulation => GetFactionPopulation(GameCommandDispatcher.LocalPlayerFactionId);
+
+    public int EffectivePopulationCap => Mathf.Min(TotalHousingCapacity, Mathf.Max(1, maxPopulationPerPlayer));
+
+    public int GetFactionPopulation(int factionId)
     {
-        get
+        int count = 0;
+        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        for (int i = 0; i < all.Length; i++)
         {
-            RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
-            return all.Length;
+            if (all[i] != null && all[i].IsAlive && all[i].factionId == factionId)
+            {
+                count++;
+            }
         }
+        return count;
     }
 
     public int TotalHousingCapacity
     {
         get
         {
+            SyncRegisteredHousesFromScene();
             int cap = 0;
             for (int i = RegisteredHouses.Count - 1; i >= 0; i--)
             {
@@ -91,6 +104,7 @@ public class ImmigrationManager : MonoBehaviour
     {
         get
         {
+            SyncRegisteredHousesFromScene();
             int free = 0;
             for (int i = RegisteredHouses.Count - 1; i >= 0; i--)
             {
@@ -108,6 +122,19 @@ public class ImmigrationManager : MonoBehaviour
             }
 
             return free;
+        }
+    }
+
+    private static void SyncRegisteredHousesFromScene()
+    {
+        HouseBuilding[] sceneHouses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+        for (int i = 0; i < sceneHouses.Length; i++)
+        {
+            HouseBuilding h = sceneHouses[i];
+            if (h != null && h.isActiveAndEnabled && !RegisteredHouses.Contains(h))
+            {
+                RegisteredHouses.Add(h);
+            }
         }
     }
 
@@ -182,6 +209,12 @@ public class ImmigrationManager : MonoBehaviour
 
     private void Update()
     {
+        // Re-bind TimeManager automatically if it initialized after ImmigrationManager.
+        if (_boundTimeManager == null && TimeManager.Instance != null)
+        {
+            BindTimeManager();
+        }
+
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed) && keyboard.iKey.wasPressedThisFrame)
         {
@@ -216,11 +249,33 @@ public class ImmigrationManager : MonoBehaviour
             return;
         }
 
-        // Spawn 1 villager at a time only when a built HouseBuilding has a vacant slot.
-        if (TrySpawnImmigrant(false))
+        // Spawn a group of up to maxImmigrantsPerWave (default 5) villagers, capped by open HouseBuilding slots & per-player 100-pop limit.
+        int maxGroup = Mathf.Max(1, GamePacingProfile.Active.maxImmigrantsPerWave);
+        int freeSlots = TotalFreeSlots;
+        int remainingPopCap = Mathf.Max(0, maxPopulationPerPlayer - CurrentPopulation);
+        int toSpawn = Mathf.Min(maxGroup, Mathf.Min(freeSlots, remainingPopCap));
+        int spawnedCount = 0;
+
+        for (int s = 0; s < toSpawn; s++)
+        {
+            if (TrySpawnImmigrant(false))
+            {
+                spawnedCount++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        if (spawnedCount > 0)
         {
             daysSinceLastImmigrant = 0;
             monthsSinceLastImmigrant = 0;
+            if (spawnedCount > 1)
+            {
+                InventoryHUD.ShowStatusMessage($"{spawnedCount} new settlers arrived!", 3.2f);
+            }
         }
     }
 
@@ -232,6 +287,15 @@ public class ImmigrationManager : MonoBehaviour
     public bool TrySpawnImmigrant(bool showToastWhenFull)
     {
         ResolveReferences();
+
+        if (CurrentPopulation >= maxPopulationPerPlayer)
+        {
+            if (showToastWhenFull)
+            {
+                InventoryHUD.ShowStatusMessage($"Population cap reached ({maxPopulationPerPlayer}/{maxPopulationPerPlayer})!", 2.5f);
+            }
+            return false;
+        }
 
         // Hunger disabled for current pass
         // if (VillageFoodManager.Instance != null && VillageFoodManager.Instance.IsStarving) ...
@@ -450,6 +514,7 @@ public class ImmigrationManager : MonoBehaviour
 
     private HouseBuilding FindFirstHouseWithOpenSlot()
     {
+        SyncRegisteredHousesFromScene();
         for (int i = RegisteredHouses.Count - 1; i >= 0; i--)
         {
             HouseBuilding h = RegisteredHouses[i];
@@ -509,10 +574,16 @@ public class ImmigrationManager : MonoBehaviour
         TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
         if (tm != null)
         {
+            if (_boundTimeManager != null && _boundTimeManager != tm)
+            {
+                _boundTimeManager.OnNewMonth -= HandleNewMonth;
+                _boundTimeManager.OnDayChanged -= HandleDayChanged;
+            }
             tm.OnNewMonth -= HandleNewMonth;
             tm.OnNewMonth += HandleNewMonth;
             tm.OnDayChanged -= HandleDayChanged;
             tm.OnDayChanged += HandleDayChanged;
+            _boundTimeManager = tm;
         }
     }
 

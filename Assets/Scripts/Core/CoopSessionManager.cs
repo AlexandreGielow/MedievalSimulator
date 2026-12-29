@@ -586,6 +586,7 @@ public class CoopSessionManager : MonoBehaviour
                 cmd.localConstructionSite = ResolveEntity<ConstructionSite>(cmd.workplaceEntityId);
                 cmd.localWoodcutter = ResolveEntity<WoodcutterCampBuilding>(cmd.workplaceEntityId);
                 cmd.localStoneCamp = ResolveEntity<StoneCampBuilding>(cmd.workplaceEntityId);
+                cmd.localPasture = ResolveEntity<LivestockPastureBuilding>(cmd.workplaceEntityId);
                 cmd.localStorage = ResolveEntity<StorageNode>(cmd.workplaceEntityId);
                 cmd.localFisherman = ResolveEntity<FishermanHutBuilding>(cmd.workplaceEntityId);
                 cmd.localForester = ResolveEntity<ForesterLodgeBuilding>(cmd.workplaceEntityId);

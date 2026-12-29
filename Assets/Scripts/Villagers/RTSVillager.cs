@@ -210,6 +210,7 @@ public class RTSVillager : MonoBehaviour
     public float currentStamina = 100f;
     private bool _wasFatigued;
     private bool _isWorkingIndoors;
+    private GameObject _outdoorToolProp;
 
     public float StaminaNormalized => maxStamina > 0.01f ? Mathf.Clamp01(currentStamina / maxStamina) : 1f;
     public bool IsFatigued => StaminaNormalized < 0.30f;
@@ -247,6 +248,61 @@ public class RTSVillager : MonoBehaviour
         {
             selectionRing.SetActive(!indoors && IsSelected);
         }
+
+        UpdateOutdoorToolProp(indoors);
+    }
+
+    /// <summary>
+    /// Leaves a lightweight static tool prop resting outside the workplace door while the worker
+    /// is actively producing indoors, and hides it when they step back out.
+    /// </summary>
+    private void UpdateOutdoorToolProp(bool show)
+    {
+        if (!show)
+        {
+            if (_outdoorToolProp != null) _outdoorToolProp.SetActive(false);
+            return;
+        }
+
+        if (_outdoorToolProp == null)
+        {
+            _outdoorToolProp = new GameObject("OutdoorToolProp");
+            _outdoorToolProp.transform.SetParent(transform, false);
+            _outdoorToolProp.transform.localPosition = new Vector3(0.32f, -0.55f, 0.25f);
+            _outdoorToolProp.transform.localRotation = Quaternion.Euler(14f, 25f, -18f);
+
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material woodMat = new Material(lit);
+            woodMat.SetColor("_BaseColor", new Color(0.46f, 0.30f, 0.16f, 1f));
+            woodMat.SetFloat("_Smoothness", 0.14f);
+            woodMat.enableInstancing = true;
+
+            Material ironMat = new Material(lit);
+            ironMat.SetColor("_BaseColor", new Color(0.44f, 0.47f, 0.52f, 1f));
+            ironMat.SetFloat("_Metallic", 0.55f);
+            ironMat.SetFloat("_Smoothness", 0.22f);
+            ironMat.enableInstancing = true;
+
+            // Wooden handle leaning outside the door
+            GameObject handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            handle.name = "ToolHandle";
+            handle.transform.SetParent(_outdoorToolProp.transform, false);
+            handle.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+            handle.transform.localScale = new Vector3(0.055f, 0.44f, 0.055f);
+            Destroy(handle.GetComponent<Collider>());
+            handle.GetComponent<Renderer>().sharedMaterial = woodMat;
+
+            // Iron hammer / axe head
+            GameObject head = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            head.name = "ToolHead";
+            head.transform.SetParent(_outdoorToolProp.transform, false);
+            head.transform.localPosition = new Vector3(0.06f, 0.80f, 0f);
+            head.transform.localScale = new Vector3(0.24f, 0.14f, 0.09f);
+            Destroy(head.GetComponent<Collider>());
+            head.GetComponent<Renderer>().sharedMaterial = ironMat;
+        }
+
+        _outdoorToolProp.SetActive(true);
     }
 
     public void ReleaseFromWorkplaceToIdle()
@@ -596,8 +652,28 @@ public class RTSVillager : MonoBehaviour
             hasShield = false;
         }
 
-        // 3. Armor tier selection.
-        armorTier = Mathf.Clamp((int)armor, 0, 3);
+        // 3. Armor tier selection (must exist in town storage unless unequipping or already worn).
+        int desiredArmor = Mathf.Clamp((int)armor, 0, 3);
+        if (desiredArmor != armorTier)
+        {
+            if (desiredArmor == 0)
+            {
+                armorTier = 0;
+            }
+            else
+            {
+                ResourceType armorRes = desiredArmor == 1 ? ResourceType.LeatherArmor : ResourceType.MailArmor;
+                if (VillageStockpile.GetTotal(armorRes) > 0 && VillageStockpile.Remove(armorRes, 1) > 0)
+                {
+                    armorTier = desiredArmor;
+                }
+                else
+                {
+                    InventoryHUD.ShowStatusMessage($"No {armorRes} in town storage for {name}!", 2.2f);
+                    desiredArmor = armorTier;
+                }
+            }
+        }
         equipment.weaponType = weapon;
         equipment.shieldType = hasShield ? CitizenShieldType.WoodenShield : CitizenShieldType.None;
         equipment.armorType = (CitizenArmorType)armorTier;
@@ -3164,6 +3240,7 @@ public class RTSVillager : MonoBehaviour
         }
 
         transform.position = _garrisonSlotPos;
+        if (_handcartVisual != null) _handcartVisual.SetVisible(false);
         ToolType rangedTool = committedBranch == MilitaryBranch.Crossbowman ? ToolType.Crossbow : ToolType.Bow;
         EquipTool(rangedTool, false);
         SetState(VillagerState.Garrisoned, SkillType.Archery);
@@ -3180,6 +3257,7 @@ public class RTSVillager : MonoBehaviour
         }
 
         transform.position = _garrisonSlotPos;
+        if (_handcartVisual != null) _handcartVisual.SetVisible(false);
 
         float baseRange = combatStats != null ? combatStats.AttackRange : 12f;
         float towerRange = _garrisonedTower.GetEffectiveTowerRange(baseRange);
@@ -3401,6 +3479,15 @@ public class RTSVillager : MonoBehaviour
         if (_constructionSite == null || _constructionSite.IsComplete || !_constructionSite.isActiveAndEnabled)
         {
             LeaveConstructionSite();
+
+            // Chain-build: automatically move to the next incomplete construction site nearby!
+            ConstructionSite nextSite = FindNearestIncompleteConstructionSite(75f);
+            if (nextSite != null)
+            {
+                CommandBuild(nextSite);
+                return;
+            }
+
             UnequipTool();
             SetState(VillagerState.Idle, null);
             return;
@@ -3411,6 +3498,26 @@ public class RTSVillager : MonoBehaviour
         {
             toolController.SetSwinging(true);
         }
+    }
+
+    private ConstructionSite FindNearestIncompleteConstructionSite(float maxRadius)
+    {
+        ConstructionSite[] sites = FindObjectsByType<ConstructionSite>(FindObjectsSortMode.None);
+        ConstructionSite best = null;
+        float bestDistSq = maxRadius * maxRadius;
+        for (int i = 0; i < sites.Length; i++)
+        {
+            ConstructionSite s = sites[i];
+            if (s == null || !s.isActiveAndEnabled || s.IsComplete) continue;
+            if (FactionUtility.IsHostile(factionId, FactionUtility.GetFactionId(s.gameObject))) continue;
+            float dSq = (s.transform.position - transform.position).sqrMagnitude;
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                best = s;
+            }
+        }
+        return best;
     }
 
     private void LeaveBlacksmith()
@@ -4294,6 +4401,10 @@ public class RTSVillager : MonoBehaviour
     {
         currentState = newState;
         SetWorkingIndoors(newState == VillagerState.Smithing);
+        if (newState == VillagerState.Garrisoned && _handcartVisual != null)
+        {
+            _handcartVisual.SetVisible(false);
+        }
         if (newState == VillagerState.Idle || newState == VillagerState.Moving)
         {
             UnequipTool();

@@ -100,6 +100,14 @@ git checkout -b feat/your-feature-name
 - **Keep `SampleScene.unity` clean:** Scene YAML files are hard to merge when two people edit them at once. Prefer editing prefabs, ScriptableObjects, or writing an idempotent `[MenuItem("Tools/...")]` script rather than making uncoordinated changes to `SampleScene.unity`.
 - **Always commit `.meta` files:** Whenever you add, rename, or move an asset or script in Unity, include its `.meta` file in the same commit.
 
+### Art Direction & Meshy Style Anchor
+Our visual direction is **stylized medieval fantasy** (*Age of Empires* readability meets *Manor Lords* warmth): matte low-gloss materials (`Smoothness 0.10–0.22`), GPU-instanced `URP/Lit`, warm golden daylight with cool sky fill, and crisp faction banners (**P1 Royal Blue** vs. **P2/Enemy Crimson**).
+
+When generating new 3D building assets in Meshy, use this style anchor prompt:
+> *"stylized medieval fantasy RTS building, Age of Empires meets Manor Lords aesthetic, chunky hand-painted timber beams, weathered stone base, steep shingled roof, slightly exaggerated silhouette, warm inviting earthy colors, clean low-poly topology, neutral flat base, isometric 3/4 view, isolated on white background"*
+
+Run **`Tools → Graphics → Apply Stylized Fantasy Polish`** after importing new building models to automatically normalize material smoothness, GPU instancing, and accent lighting.
+
 ### 3. Verify & Open a Pull Request
 1. Confirm **0 Console errors** in Unity and test your feature in Play Mode.
 2. Check `git status` to make sure no stray temporary files or accidental `SampleScene.unity` diffs are included.

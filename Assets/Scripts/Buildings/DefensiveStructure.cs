@@ -356,8 +356,10 @@ public class DefensiveStructure : MonoBehaviour
     public float GetEffectiveTowerRange(float unitBaseRange)
     {
         int lvl = entityLevel != null ? Mathf.Max(1, entityLevel.level) : 1;
-        float bonus = towerRangeBonus + (lvl - 1) * 2.0f;
-        return Mathf.Max(towerBaseRange + (lvl - 1) * 2.0f, unitBaseRange + bonus);
+        // Garrisoned archers atop Watchtowers / battlements gain +20% range (+2m per tower level).
+        float scaledRange = unitBaseRange * 1.20f + (lvl - 1) * 2.0f;
+        float minTowerRange = towerBaseRange * 1.20f + (lvl - 1) * 2.0f;
+        return Mathf.Max(minTowerRange, scaledRange);
     }
 
     public string GetGarrisonedNamesLabel()

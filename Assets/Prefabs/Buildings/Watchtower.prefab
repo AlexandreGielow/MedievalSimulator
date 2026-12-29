@@ -48,6 +48,7 @@ GameObject:
   - component: {fileID: 1618847208934884523}
   - component: {fileID: 3374630439823526854}
   - component: {fileID: 5285593651512943095}
+  - component: {fileID: 7080984741009786613}
   m_Layer: 0
   m_Name: Watchtower
   m_TagString: Untagged
@@ -199,6 +200,22 @@ MonoBehaviour:
   upgradeGoldCosts: 
   storageCapacityPerLevel: 140000003200000064000000i
   scaleBoostPerLevel: 0.12
+--- !u!114 &7080984741009786613
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2359757515942521451}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70ef174544d6eda42a57b35d59877f35, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FactionTintHook
+  autoResolveFromParent: 1
+  factionId: 0
+  targetRenderers: []
+  tintStrength: 0.88
 --- !u!1 &2654920089638696600
 GameObject:
   m_ObjectHideFlags: 0

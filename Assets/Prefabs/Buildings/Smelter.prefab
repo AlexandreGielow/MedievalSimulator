@@ -43,6 +43,7 @@ Transform:
   - {fileID: 39617601717380986}
   - {fileID: 6017467593055942553}
   - {fileID: 6754282936420470863}
+  - {fileID: 4861076649253700556}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &1829374735733740863
@@ -431,6 +432,100 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!1 &7863846756836458091
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4861076649253700556}
+  m_Layer: 0
+  m_Name: ChimneyAnchor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4861076649253700556
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7863846756836458091}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 5.1, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6597902427396772393}
+  m_Father: {fileID: 8818898274587995687}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &452048154287364336
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 4861076649253700556}
+    m_Modifications:
+    - target: {fileID: 3808212437187280090, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_Name
+      value: ForgeSmoke
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+--- !u!4 &6597902427396772393 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
+  m_PrefabInstance: {fileID: 452048154287364336}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &8514638699934014050
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -214,7 +214,7 @@ public class BlacksmithProduction : MonoBehaviour, IProductionWorkshop
         float smithCountMult = 1f + Mathf.Max(0, workingSmiths - 1) * 0.55f;
         float rate = timeMult * levelMult * avgSkillMult * smithCountMult;
 
-        craftingProgress += Time.deltaTime * rate * GamePacingProfile.Active.refiningSpeedMultiplier;
+        craftingProgress += Time.deltaTime * rate * GamePacingProfile.Active.refiningSpeedMultiplier * GamePacingProfile.Active.metalForgeSpeedMultiplier;
 
         _anvilSfxTimer += Time.deltaTime;
         if (_anvilSfxTimer >= 2.4f)
