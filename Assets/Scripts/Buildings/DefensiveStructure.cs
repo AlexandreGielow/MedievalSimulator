@@ -391,12 +391,13 @@ public class DefensiveStructure : MonoBehaviour
             return center;
         }
 
+        // Place archers at the 4 open railing midpoints (clear of the 4 corner roof support posts!).
         Vector3[] offsets =
         {
-            new Vector3(-0.55f, 0f,  0.55f),
-            new Vector3( 0.55f, 0f,  0.55f),
-            new Vector3(-0.55f, 0f, -0.55f),
-            new Vector3( 0.55f, 0f, -0.55f)
+            new Vector3( 0.00f, 0f,  0.42f),
+            new Vector3( 0.00f, 0f, -0.42f),
+            new Vector3(-0.42f, 0f,  0.00f),
+            new Vector3( 0.42f, 0f,  0.00f)
         };
         Vector3 localOff = offsets[Mathf.Abs(index) % offsets.Length];
         return center + transform.rotation * localOff;

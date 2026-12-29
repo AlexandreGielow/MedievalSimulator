@@ -67,10 +67,16 @@ public struct AssignWorkplaceCmd : IGameCommand
     public int senderFactionId;
     public string[] unitEntityIds;
     public string workplaceEntityId;
+    public bool unassignOne;
     [NonSerialized] public RTSVillager[] localUnits;
     [NonSerialized] public StorageNode localStorage;
     [NonSerialized] public ConstructionSite localConstructionSite;
     [NonSerialized] public WoodcutterCampBuilding localWoodcutter;
+    [NonSerialized] public StoneCampBuilding localStoneCamp;
+    [NonSerialized] public IProductionWorkshop localWorkshop;
+    [NonSerialized] public FishermanHutBuilding localFisherman;
+    [NonSerialized] public ForesterLodgeBuilding localForester;
+    [NonSerialized] public ResearchHallBuilding localResearchHall;
 
     public GameCommandType CommandType => GameCommandType.AssignWorkplace;
     public int SenderFactionId => senderFactionId;
@@ -138,8 +144,12 @@ public struct SetWorkshopConfigCmd : IGameCommand
     public string workshopEntityId;
     public int recipeIndex;
     public int productionLimit;
+    public int minSourceStock;
     public bool changeRecipe;
     public bool changeLimit;
+    public bool changeMinSource;
+    [NonSerialized] public BlacksmithProduction localBlacksmith;
+    [NonSerialized] public ArmorerProduction localArmorer;
     [NonSerialized] public ShieldmakerProduction localShieldmaker;
     [NonSerialized] public RefineryProduction localRefinery;
 
@@ -286,10 +296,28 @@ public static class GameCommandDispatcher
 
     public static void ExecuteLocal(AssignWorkplaceCmd cmd)
     {
+        if (cmd.unassignOne)
+        {
+            if (cmd.localWorkshop != null) cmd.localWorkshop.TryReleaseOneWorker();
+            else if (cmd.localWoodcutter != null) cmd.localWoodcutter.UnassignAllWoodcutters();
+            else if (cmd.localStoneCamp != null) cmd.localStoneCamp.TryReleaseOneMiner();
+            else if (cmd.localStorage != null && cmd.localStorage.assignedHaulers.Count > 0)
+            {
+                RTSVillager h = cmd.localStorage.assignedHaulers[cmd.localStorage.assignedHaulers.Count - 1];
+                if (h != null) h.ReleaseFromWorkplaceToIdle();
+            }
+            return;
+        }
+
         if (cmd.localUnits == null) return;
         Transform pulseT = cmd.localConstructionSite != null ? cmd.localConstructionSite.transform
+            : (cmd.localWorkshop != null ? cmd.localWorkshop.WorkshopTransform
             : (cmd.localWoodcutter != null ? cmd.localWoodcutter.transform
-            : (cmd.localStorage != null ? cmd.localStorage.transform : null));
+            : (cmd.localStoneCamp != null ? cmd.localStoneCamp.transform
+            : (cmd.localFisherman != null ? cmd.localFisherman.transform
+            : (cmd.localForester != null ? cmd.localForester.transform
+            : (cmd.localResearchHall != null ? cmd.localResearchHall.transform
+            : (cmd.localStorage != null ? cmd.localStorage.transform : null)))))));
         if (pulseT != null) CommandPulseFX.Spawn(pulseT.position, CommandPulseKind.Work);
         for (int i = 0; i < cmd.localUnits.Length; i++)
         {
@@ -299,6 +327,42 @@ public static class GameCommandDispatcher
             if (cmd.localConstructionSite != null)
             {
                 v.CommandBuild(cmd.localConstructionSite);
+            }
+            else if (cmd.localWorkshop != null)
+            {
+                v.CommandWorkAtWorkshop(cmd.localWorkshop);
+            }
+            else if (cmd.localFisherman != null)
+            {
+                v.CommandWorkAtFishermanHut(cmd.localFisherman);
+            }
+            else if (cmd.localForester != null)
+            {
+                v.CommandWorkAtForesterLodge(cmd.localForester);
+            }
+            else if (cmd.localResearchHall != null)
+            {
+                v.CommandResearch(cmd.localResearchHall);
+            }
+            else if (cmd.localStoneCamp != null)
+            {
+                if (cmd.localStoneCamp.TryRegisterMiner(v))
+                {
+                    HarvestableNode node = cmd.localStoneCamp.FindNearestMineralNode();
+                    if (node != null)
+                    {
+                        v.CommandGather(node);
+                    }
+                    else
+                    {
+                        v.CommandMoveTo(cmd.localStoneCamp.transform.position + cmd.localStoneCamp.transform.forward * 2.5f);
+                        InventoryHUD.ShowStatusMessage($"{v.name} assigned to Stone Camp (no nearby Stone/Ore node).", 2.2f);
+                    }
+                }
+                else
+                {
+                    InventoryHUD.ShowStatusMessage("Stone Camp worker slots full!", 2.0f);
+                }
             }
             else if (cmd.localWoodcutter != null)
             {
@@ -377,14 +441,29 @@ public static class GameCommandDispatcher
 
     public static void ExecuteLocal(SetWorkshopConfigCmd cmd)
     {
+        if (cmd.localBlacksmith != null)
+        {
+            if (cmd.changeRecipe) cmd.localBlacksmith.SetRecipe((WeaponRecipeType)Mathf.Clamp(cmd.recipeIndex, 0, 3));
+            if (cmd.changeLimit) cmd.localBlacksmith.MaxOutputStock = cmd.productionLimit;
+            if (cmd.changeMinSource) cmd.localBlacksmith.MinSourceStock = cmd.minSourceStock;
+        }
+        if (cmd.localArmorer != null)
+        {
+            if (cmd.changeRecipe) cmd.localArmorer.SelectRecipe((ArmorRecipeType)Mathf.Clamp(cmd.recipeIndex, 0, 1));
+            if (cmd.changeLimit) cmd.localArmorer.SetProductionLimit(cmd.productionLimit);
+            if (cmd.changeMinSource) cmd.localArmorer.MinSourceStock = cmd.minSourceStock;
+        }
         if (cmd.localShieldmaker != null)
         {
             if (cmd.changeRecipe) cmd.localShieldmaker.SelectRecipe((ShieldRecipeType)Mathf.Clamp(cmd.recipeIndex, 0, 1));
             if (cmd.changeLimit) cmd.localShieldmaker.SetProductionLimit(cmd.productionLimit);
+            if (cmd.changeMinSource) cmd.localShieldmaker.MinSourceStock = cmd.minSourceStock;
         }
-        if (cmd.localRefinery != null && cmd.changeRecipe)
+        if (cmd.localRefinery != null)
         {
-            cmd.localRefinery.SetTailorClothingMode(cmd.recipeIndex == 1);
+            if (cmd.changeRecipe) cmd.localRefinery.SetTailorClothingMode(cmd.recipeIndex == 1);
+            if (cmd.changeLimit) cmd.localRefinery.MaxOutputStock = cmd.productionLimit;
+            if (cmd.changeMinSource) cmd.localRefinery.MinSourceStock = cmd.minSourceStock;
         }
     }
 

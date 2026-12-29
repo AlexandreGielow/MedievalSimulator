@@ -93,6 +93,7 @@ MonoBehaviour:
   woodenShieldSeconds: 8.5
   reinforcedShieldSeconds: 11
   xpPerBatchCrafted: 14
+  minSourceStock: 0
   productionLimit: 0
   maxWorkers: 2
   workSpots: []

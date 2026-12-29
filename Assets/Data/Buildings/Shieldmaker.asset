@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Shieldmaker
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Shieldmaker
-  category: 0
+  category: 7
   icon: {fileID: 2800000, guid: 83795d88d37644647b7afeff9dfe8f6d, type: 3}
   description: Joiner workshop crafting Wooden Shields (2 Planks) and Lv. 2 Reinforced Shield batches (2 Planks + 1 Iron Ingot -> 2 Shields).
   woodCost: 6
@@ -31,4 +31,5 @@ MonoBehaviour:
   hasInventory: 0
   baseStorageCapacity: 20
   maxLevel: 3
+  requiredKeepLevel: 1
   requiredTechId: 

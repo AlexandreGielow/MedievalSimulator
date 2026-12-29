@@ -205,13 +205,13 @@ public class ImmigrationManager : MonoBehaviour
             return;
         }
 
-        // Respect existing approval pause (<25%) and starvation gates.
+        // Gate immigration strictly on Approval >= 50% (and open housing in TrySpawnImmigrant).
         VillageApprovalManager approvalMgr = VillageApprovalManager.Instance;
-        if (approvalMgr != null && approvalMgr.Approval < 25)
+        if (approvalMgr != null && approvalMgr.Approval < 50)
         {
             if (TotalFreeSlots > 0)
             {
-                InventoryHUD.ShowStatusMessage($"Immigration paused due to low approval ({approvalMgr.Approval}%)!", 3.0f);
+                InventoryHUD.ShowStatusMessage($"Immigration requires >= 50% Approval (currently {approvalMgr.Approval}%).", 3.0f);
             }
             return;
         }
@@ -233,14 +233,8 @@ public class ImmigrationManager : MonoBehaviour
     {
         ResolveReferences();
 
-        if (VillageFoodManager.Instance != null && VillageFoodManager.Instance.IsStarving)
-        {
-            if (showToastWhenFull)
-            {
-                InventoryHUD.ShowStatusMessage("Cannot attract immigrants while starving!", 2.5f);
-            }
-            return false;
-        }
+        // Hunger disabled for current pass
+        // if (VillageFoodManager.Instance != null && VillageFoodManager.Instance.IsStarving) ...
 
         HouseBuilding targetHouse = FindFirstHouseWithOpenSlot();
         if (targetHouse == null)

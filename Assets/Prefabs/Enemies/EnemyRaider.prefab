@@ -9400,6 +9400,8 @@ MonoBehaviour:
   maxHealth: 90
   currentHealth: 90
   defense: 2
+  meleeArmor: 1
+  pierceArmor: 1
   enablePassiveRegen: 0
   regenDelayAfterDamage: 10
   regenPerSecond: 1.5
@@ -9421,6 +9423,13 @@ MonoBehaviour:
   pickaxePrefab: {fileID: 0}
   swordPrefab: {fileID: 5575297083405437059, guid: 33c45f1f6107b0342b1a9c4800c20abc, type: 3}
   bowPrefab: {fileID: 0}
+  spearPrefab: {fileID: 0}
+  crossbowPrefab: {fileID: 0}
+  ironAxeTechId: iron_axes
+  steelSwordTechId: forged_blades
+  warBowTechId: fletching
+  upgradedMetalMaterial: {fileID: 0}
+  upgradedBowMaterial: {fileID: 0}
   swingSpeed: 10
   swingBackAngle: -42
   swingForwardAngle: 62
@@ -9463,12 +9472,25 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyUnit
   health: {fileID: 3967545406322479643}
   toolController: {fileID: 131820324844567828}
+  factionId: 1
+  unitTier: 1
   attackDamage: 12
   attackRange: 1.95
   attackCooldown: 1.35
   aggroRadius: 15
   defenseBreachRadius: 4.2
   weaponType: 3
+  raiderRole: 0
+  isMounted: 0
+  hasShield: 0
+  meleeArmor: 2
+  pierceArmor: 2
+  isSiegeRam: 0
+  structureDamage: 48
+  ramBeamVisual: {fileID: 0}
+  ramWheels: []
+  maxStamina: 100
+  currentStamina: 100
   currentState: 0
 --- !u!1 &5933361540490910350
 GameObject:
@@ -11833,7 +11855,7 @@ Transform:
   m_GameObject: {fileID: 7172567872984619636}
   serializedVersion: 2
   m_LocalRotation: {x: 0.12186935, y: 0, z: 0, w: 0.99254614}
-  m_LocalPosition: {x: 0.38, y: -0.05, z: 0.28}
+  m_LocalPosition: {x: 0.34, y: -0.1, z: 0.25}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -13752,8 +13774,8 @@ Transform:
   m_GameObject: {fileID: 8295268587963063185}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.90196145, z: 0}
-  m_LocalScale: {x: 0.95481884, y: 0.95481884, z: 0.95481884}
+  m_LocalPosition: {x: 0, y: -0.93026125, z: 0}
+  m_LocalScale: {x: 0.679201, y: 0.679201, z: 0.679201}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2537439072584989227}

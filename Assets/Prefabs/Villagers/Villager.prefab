@@ -251,7 +251,7 @@ Transform:
   m_GameObject: {fileID: 175052315419005747}
   serializedVersion: 2
   m_LocalRotation: {x: 0.12186935, y: 0, z: 0, w: 0.99254614}
-  m_LocalPosition: {x: 0.36, y: -0.05, z: 0.28}
+  m_LocalPosition: {x: 0.34, y: -0.1, z: 0.25}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -8910,8 +8910,8 @@ Transform:
   m_GameObject: {fileID: 4841614414156808571}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.91206855, z: 0}
-  m_LocalScale: {x: 0.8563839, y: 0.8563839, z: 0.8563839}
+  m_LocalPosition: {x: 0, y: -0.93329334, z: 0}
+  m_LocalScale: {x: 0.64967054, y: 0.64967054, z: 0.64967054}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2227248950474909688}
@@ -9970,7 +9970,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: -0.96, z: 0}
-  m_LocalScale: {x: 1.5, y: 0.02, z: 1.5}
+  m_LocalScale: {x: 1.05, y: 0.03, z: 1.05}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2963755651423046654}
@@ -13762,6 +13762,8 @@ MonoBehaviour:
   chopRockAngle: 14
   chopRockSpeed: 10
   chopBobHeight: 0.08
+  maxStamina: 100
+  currentStamina: 100
 --- !u!114 &1512108182919366093
 MonoBehaviour:
   m_ObjectHideFlags: 0

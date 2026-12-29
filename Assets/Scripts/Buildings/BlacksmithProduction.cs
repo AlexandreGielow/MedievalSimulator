@@ -72,23 +72,50 @@ public class BlacksmithProduction : MonoBehaviour, IProductionWorkshop
     // IProductionWorkshop implementation
     public Transform WorkshopTransform => transform;
     public string WorkshopName => gameObject.name;
+    public string RoleDescription => "Forges melee & ranged weapons (Swords, Bows, Spears, Crossbows).";
     public bool IsWorkshopActive => isActiveAndEnabled;
     public bool IsProducing => isCraftingActive;
     public int ActiveWorkerCount => ActiveSmithCount;
     public int MaxWorkers => maxSmiths;
     public StorageNode OutputStorageNode => storageNode;
     public ToolType PreferredWorkTool => ToolType.Pickaxe;
+    public int MinSourceStock { get => minSourceStock; set { minSourceStock = Mathf.Max(0, value); OnProductionChanged?.Invoke(); } }
+    public int MaxOutputStock { get => productionLimit; set { productionLimit = Mathf.Max(0, value); OnProductionChanged?.Invoke(); } }
+    public ResourceType PrimaryInputResource
+    {
+        get
+        {
+            GetRecipeInputs(activeRecipe, out ResourceType metalType, out int metalCost, out ResourceType timberType, out _);
+            return metalCost > 0 ? metalType : timberType;
+        }
+    }
+    public ResourceType PrimaryOutputResource => GetOutputResource(activeRecipe);
     public bool TryRegisterWorker(RTSVillager villager, out Vector3 standPosition, out Vector3 lookTarget) => TryRegisterSmith(villager, out standPosition, out lookTarget);
     public void UnregisterWorker(RTSVillager villager) => UnregisterSmith(villager);
     public string GetAssignedWorkersLabel() => GetAssignedSmithsLabel();
 
-    [Header("Production Limit (0 = Unlimited)")]
+    public bool TryReleaseOneWorker()
+    {
+        PruneNullSmiths();
+        if (activeSmiths.Count == 0) return false;
+        RTSVillager v = activeSmiths[activeSmiths.Count - 1];
+        if (v != null)
+        {
+            v.ReleaseFromWorkplaceToIdle();
+            return true;
+        }
+        return false;
+    }
+
+    [Header("Stock Thresholds (0 = Unlimited / No Reserve)")]
+    [Min(0)] public int minSourceStock = 0;
     [Min(0)] public int productionLimit = 0;
 
     private WeaponRecipeType? _queuedNextRecipe;
 
     public WeaponRecipeType? QueuedNextRecipe => _queuedNextRecipe;
     public bool IsAtProductionLimit => productionLimit > 0 && GetTotalVillageWeaponCount(GetOutputResource(activeRecipe)) >= productionLimit;
+    public bool IsBelowMinSourceReserve => minSourceStock > 0 && VillageStockpile.GetTotal(PrimaryInputResource) <= minSourceStock;
 
     public event Action OnProductionChanged;
 
@@ -137,10 +164,16 @@ public class BlacksmithProduction : MonoBehaviour, IProductionWorkshop
 
         ResourceType outputWeapon = GetOutputResource(activeRecipe);
 
-        // Start a new batch if idle, under production limit, output buffer has room, and inputs are available.
+        // Start a new batch if idle, under production limit, above source reserve, output buffer has room, and inputs are available.
         if (!isCraftingActive)
         {
-            if (IsAtProductionLimit)
+            if (activeRecipe == WeaponRecipeType.MailArmor)
+            {
+                // Armor crafting moved to the dedicated Armorer workshop.
+                activeRecipe = WeaponRecipeType.Sword;
+            }
+
+            if (IsAtProductionLimit || IsBelowMinSourceReserve)
             {
                 return;
             }

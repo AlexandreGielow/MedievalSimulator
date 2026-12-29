@@ -101,7 +101,7 @@ public static class ShieldmakerSetupTool
         }
 
         def.buildingName = "Shieldmaker";
-        def.category = BuildingCategory.Economy;
+        def.category = BuildingCategory.Industry;
         def.description = "Joiner workshop crafting Wooden Shields (2 Planks) and Lv. 2 Reinforced Shield batches (2 Planks + 1 Iron Ingot -> 2 Shields).";
         def.prefab = savedPrefab;
         def.woodCost = 6;

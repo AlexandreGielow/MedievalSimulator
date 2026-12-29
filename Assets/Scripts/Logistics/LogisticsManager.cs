@@ -155,6 +155,9 @@ public class LogisticsManager : MonoBehaviour
         ShieldmakerProduction[] shieldmakers = FindObjectsByType<ShieldmakerProduction>(FindObjectsSortMode.None);
         EvaluateWorkshopSupplyDemand(shieldmakers, homeStorage, worker, origin, ref bestDistSq, ref source, ref targetWorkshop, ref neededType, ref neededAmount);
 
+        ArmorerProduction[] armorers = FindObjectsByType<ArmorerProduction>(FindObjectsSortMode.None);
+        EvaluateWorkshopSupplyDemand(armorers, homeStorage, worker, origin, ref bestDistSq, ref source, ref targetWorkshop, ref neededType, ref neededAmount);
+
         return source != null && targetWorkshop != null && neededAmount > 0;
     }
 

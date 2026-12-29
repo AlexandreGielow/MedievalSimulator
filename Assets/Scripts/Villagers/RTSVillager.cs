@@ -204,6 +204,131 @@ public class RTSVillager : MonoBehaviour
     public bool IsMustered => _isMustered;
     public bool IsGarrisoned => currentState == VillagerState.Garrisoned && _garrisonedTower != null;
     public DefensiveStructure GarrisonedTower => _garrisonedTower;
+
+    [Header("Stamina")]
+    public float maxStamina = 100f;
+    public float currentStamina = 100f;
+    private bool _wasFatigued;
+    private bool _isWorkingIndoors;
+
+    public float StaminaNormalized => maxStamina > 0.01f ? Mathf.Clamp01(currentStamina / maxStamina) : 1f;
+    public bool IsFatigued => StaminaNormalized < 0.30f;
+    public float StaminaAttackMultiplier => IsFatigued ? 0.70f : 1f;
+    public float StaminaSpeedMultiplier => IsFatigued ? 0.85f : 1f;
+    public bool IsWorkingIndoors => _isWorkingIndoors;
+
+    public void RestoreStamina(float saved)
+    {
+        currentStamina = Mathf.Clamp(saved, 0f, maxStamina);
+        _wasFatigued = IsFatigued;
+        SyncAgentMoveSpeed();
+    }
+
+    public void SetWorkingIndoors(bool indoors)
+    {
+        if (_isWorkingIndoors == indoors) return;
+        _isWorkingIndoors = indoors;
+
+        Transform charVis = transform.Find("CharacterVisual");
+        if (charVis != null)
+        {
+            charVis.gameObject.SetActive(!indoors);
+        }
+        else
+        {
+            Renderer[] rends = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+            {
+                if (rends[i] != null) rends[i].enabled = !indoors;
+            }
+        }
+
+        if (selectionRing != null)
+        {
+            selectionRing.SetActive(!indoors && IsSelected);
+        }
+    }
+
+    public void ReleaseFromWorkplaceToIdle()
+    {
+        LeaveBlacksmith();
+        LeaveAssignedStorage();
+        LeaveFishermanHut();
+        LeaveForesterLodge();
+        LeaveResearchHall();
+        assignedWorkplaceId = string.Empty;
+        SetWorkingIndoors(false);
+        UnequipTool();
+        SetState(VillagerState.Idle, null);
+    }
+
+    /// <summary>
+    /// Finds the nearest available (unassigned, non-mustered, alive) friendly villager for Manor Lords-style '+' worker allocation.
+    /// </summary>
+    public static RTSVillager FindNearestAvailableWorker(Vector3 nearPos, int requiredFactionId)
+    {
+        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager best = null;
+        float bestDistSq = float.MaxValue;
+
+        for (int i = 0; i < all.Length; i++)
+        {
+            RTSVillager v = all[i];
+            if (v == null || !v.IsAlive || !v.gameObject.activeInHierarchy) continue;
+            if (v.factionId != requiredFactionId) continue;
+            if (v.IsMustered || v.IsGarrisoned) continue;
+            if (!string.IsNullOrEmpty(v.assignedWorkplaceId)) continue;
+            if (v.CurrentState != VillagerState.Idle && v.CurrentState != VillagerState.Moving) continue;
+
+            float dSq = (v.transform.position - nearPos).sqrMagnitude;
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                best = v;
+            }
+        }
+
+        return best;
+    }
+
+    private void TickStamina(float dt)
+    {
+        if (dt <= 0f) return;
+
+        bool draining = false;
+        float delta = 0f;
+
+        if (currentState == VillagerState.AttackingEnemy || currentState == VillagerState.ChasingEnemy)
+        {
+            draining = true;
+            delta = -4.2f * dt;
+        }
+        else if (_isMustered && _agent != null && _agent.velocity.sqrMagnitude > 0.35f)
+        {
+            draining = true;
+            delta = -2.2f * dt;
+        }
+        else if ((currentState == VillagerState.HaulingToDeposit || currentState == VillagerState.HaulingSupplyToWorkshop) && hasCartUpgrade)
+        {
+            draining = true;
+            delta = -1.4f * dt;
+        }
+
+        if (!draining)
+        {
+            float regenRate = (currentState == VillagerState.Garrisoned || _isWorkingIndoors || currentState == VillagerState.Idle) ? 7.5f : 4.0f;
+            delta = regenRate * dt;
+        }
+
+        currentStamina = Mathf.Clamp(currentStamina + delta, 0f, maxStamina);
+        bool nowFatigued = IsFatigued;
+        if (nowFatigued != _wasFatigued)
+        {
+            _wasFatigued = nowFatigued;
+            SyncAgentMoveSpeed();
+            OnStatusChanged?.Invoke();
+        }
+    }
     public MilitaryBranch CommittedBranch => committedBranch;
     public bool IsMounted => isMounted;
     public bool HasShield => hasShield;
@@ -1899,6 +2024,8 @@ public class RTSVillager : MonoBehaviour
 
         // Garrisoned archers/crossbowmen disable NavMeshAgent to stand atop Watchtowers & Stone Walls,
         // so UpdateGarrisoned MUST run before the _agent.isOnNavMesh guard!
+        TickStamina(Time.deltaTime);
+
         if (currentState == VillagerState.Garrisoned)
         {
             UpdateGarrisoned();
@@ -4166,6 +4293,7 @@ public class RTSVillager : MonoBehaviour
     private void SetState(VillagerState newState, SkillType? activeSkill)
     {
         currentState = newState;
+        SetWorkingIndoors(newState == VillagerState.Smithing);
         if (newState == VillagerState.Idle || newState == VillagerState.Moving)
         {
             UnequipTool();

@@ -14,11 +14,11 @@ public static class UnitScaleNormalizationTool
     private const string VillagerPrefabPath = "Assets/Prefabs/Villagers/Villager.prefab";
     private const string RaiderPrefabPath = "Assets/Prefabs/Enemies/EnemyRaider.prefab";
 
-    private const float TargetVillagerHeight = 1.74f;
-    private const float TargetRaiderHeight = 1.80f;
+    private const float TargetVillagerHeight = 1.32f;
+    private const float TargetRaiderHeight = 1.38f;
     private const float CapsuleFeetLocalY = -1.0f;
 
-    [MenuItem("Tools/MedievalSimulator/Normalize Unit-to-Building Scale (1.74m)")]
+    [MenuItem("Tools/MedievalSimulator/Normalize Unit-to-Building Scale (1.32m)")]
     public static void NormalizeAllUnitScales()
     {
         int sceneVillagersNormalized = 0;
@@ -50,9 +50,13 @@ public static class UnitScaleNormalizationTool
         bool raiderPrefabOk = NormalizePrefabAsset(RaiderPrefabPath, TargetRaiderHeight);
 
         AssetDatabase.SaveAssets();
-        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        if (!Application.isPlaying)
+        {
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
+        }
 
-        Debug.Log($"[UnitScaleNormalizationTool] Normalized {sceneVillagersNormalized} scene villager(s), {sceneRaidersNormalized} scene raider(s), Villager.prefab={villagerPrefabOk}, EnemyRaider.prefab={raiderPrefabOk} to ~1.74m / ~1.80m.");
+        Debug.Log($"[UnitScaleNormalizationTool] Normalized {sceneVillagersNormalized} scene villager(s), {sceneRaidersNormalized} scene raider(s), Villager.prefab={villagerPrefabOk}, EnemyRaider.prefab={raiderPrefabOk} to ~1.32m / ~1.38m.");
     }
 
     private static bool NormalizePrefabAsset(string prefabPath, float targetHeight)

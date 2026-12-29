@@ -30,6 +30,7 @@ public class VillagerCombatStats : MonoBehaviour
     [Header("References")]
     public VillagerSkills villagerSkills;
     public Health health;
+    private RTSVillager _villager;
 
     [Header("Base Stat Tuning")]
     [SerializeField] private int baseMaxHealth = 80;
@@ -90,16 +91,18 @@ public class VillagerCombatStats : MonoBehaviour
     public int DerivedMaxHealth => derivedMaxHealth;
     public int MeleeAttack => meleeAttack;
     public int RangedAttack => rangedAttack;
-    public int EffectiveAttack => effectiveAttack;
+    public int EffectiveAttack => _villager != null && _villager.IsFatigued
+        ? Mathf.Max(1, Mathf.RoundToInt(effectiveAttack * _villager.StaminaAttackMultiplier))
+        : effectiveAttack;
     public int EffectiveDefense => effectiveDefense;
     public int MeleeArmor => meleeArmor;
     public int PierceArmor => pierceArmor;
     public int ArmorPenetration => armorPenetration;
     public float AttackRange => attackRange;
     public float AttackCooldown => attackCooldown;
-    public float SpeedMultiplier => speedMultiplier;
+    public float SpeedMultiplier => speedMultiplier * (_villager != null ? _villager.StaminaSpeedMultiplier : 1f);
     public MilitiaTier CurrentMilitiaTier => (MilitiaTier)Mathf.Clamp(KeepBuilding.CurrentKeepLevel, 1, 3);
-    public int PowerScore => Mathf.RoundToInt(derivedMaxHealth * 0.35f + effectiveAttack * 3.5f + (meleeArmor + pierceArmor) * 2.5f + armorPenetration * 2f);
+    public int PowerScore => Mathf.RoundToInt(derivedMaxHealth * 0.35f + EffectiveAttack * 3.5f + (meleeArmor + pierceArmor) * 2.5f + armorPenetration * 2f);
     public bool IsRangedSpecialist => preferredRole == CombatRole.Archer || preferredRole == CombatRole.Crossbowman;
     public bool IsCrossbowSpecialist => preferredRole == CombatRole.Crossbowman;
 
@@ -108,6 +111,7 @@ public class VillagerCombatStats : MonoBehaviour
     private void Awake()
     {
         ResolveReferences();
+        if (_villager == null) _villager = GetComponent<RTSVillager>();
         RecalculateStats(healHealthDelta: false);
     }
 

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: Armorer
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Armorer
+  category: 7
+  icon: {fileID: 2800000, guid: ce60329c7a33d884f9ccd78b0502e1a6, type: 3}
+  description: Artisan armorer crafting Leather Armor (2 Leather) and Age II+ Mail Armor (2 Iron Ingots + 1 Leather).
+  woodCost: 8
+  stoneCost: 4
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 4.5, y: 3.2, z: 4.5}
+  prefab: {fileID: 7499472002867018361, guid: d1f88fc7910a07546b0e9ae91ebe868c, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 0
+  baseStorageCapacity: 20
+  maxLevel: 3
+  requiredKeepLevel: 1
+  requiredTechId: 

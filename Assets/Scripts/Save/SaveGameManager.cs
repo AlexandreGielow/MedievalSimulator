@@ -21,7 +21,15 @@ public class SaveGameManager : MonoBehaviour
     public Transform placedBuildingsParent;
     public GameObject plantedTreePrefab;
 
+    [Header("Auto-Save")]
+    public const string PrefAutoSaveEnabled = "MS_AutoSave_Enabled";
+    public const string PrefAutoSaveMinutes = "MS_AutoSave_Minutes";
+    public bool autoSaveEnabled = true;
+    [Min(1f)] public float autoSaveIntervalMinutes = 5f;
+    private float _autoSaveTimer;
+
     public string SaveFilePath => Path.Combine(Application.persistentDataPath, "savegame.json");
+    public string AutoSaveFilePath => Path.Combine(Application.persistentDataPath, "autosave.json");
 
     private void Awake()
     {
@@ -32,6 +40,8 @@ public class SaveGameManager : MonoBehaviour
         }
 
         Instance = this;
+        autoSaveEnabled = PlayerPrefs.GetInt(PrefAutoSaveEnabled, 1) != 0;
+        autoSaveIntervalMinutes = Mathf.Clamp(PlayerPrefs.GetFloat(PrefAutoSaveMinutes, 5f), 1f, 30f);
         ResolveReferences();
     }
 
@@ -51,18 +61,85 @@ public class SaveGameManager : MonoBehaviour
     private void Update()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null)
+        if (keyboard != null)
+        {
+            if (keyboard.f5Key.wasPressedThisFrame)
+            {
+                SaveGame();
+            }
+            else if (keyboard.f9Key.wasPressedThisFrame)
+            {
+                LoadGame();
+            }
+        }
+
+        TickPeriodicAutoSave();
+    }
+
+    public void SetAutoSaveConfig(bool enabled, float intervalMinutes, bool persist = true)
+    {
+        autoSaveEnabled = enabled;
+        autoSaveIntervalMinutes = Mathf.Clamp(intervalMinutes, 1f, 30f);
+        _autoSaveTimer = 0f;
+        if (persist)
+        {
+            PlayerPrefs.SetInt(PrefAutoSaveEnabled, autoSaveEnabled ? 1 : 0);
+            PlayerPrefs.SetFloat(PrefAutoSaveMinutes, autoSaveIntervalMinutes);
+            PlayerPrefs.Save();
+        }
+    }
+
+    private void TickPeriodicAutoSave()
+    {
+        if (!autoSaveEnabled) return;
+        if (TitleScreenHUD.IsTitleActive) return;
+
+        // Host-only in Co-op/LAN (never autosave while a guest client).
+        if (CoopSessionManager.Instance != null && CoopSessionManager.Instance.Role == CoopSessionRole.Client)
         {
             return;
         }
 
-        if (keyboard.f5Key.wasPressedThisFrame)
+        _autoSaveTimer += Time.unscaledDeltaTime;
+        float intervalSec = Mathf.Max(60f, autoSaveIntervalMinutes * 60f);
+        if (_autoSaveTimer < intervalSec) return;
+
+        // Defer gently if the player is currently mid-placement, painting roads, or in the pause menu.
+        if (BuildingPlacer.IsAnyPlacing || DirtRoadSystem.IsPaintingRoads || SettingsMenuHUD.IsMenuOpen)
         {
-            SaveGame();
+            return;
         }
-        else if (keyboard.f9Key.wasPressedThisFrame)
+
+        _autoSaveTimer = 0f;
+        SaveAutoSaveSlot();
+    }
+
+    public void SaveAutoSaveSlot()
+    {
+        SaveData data = CaptureSaveData();
+        if (data == null) return;
+
+        try
         {
-            LoadGame();
+            string json = JsonUtility.ToJson(data, false);
+            string dir = Path.GetDirectoryName(AutoSaveFilePath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            // Write atomically via temp file so autosave.json is never corrupted.
+            string tmpPath = AutoSaveFilePath + ".tmp";
+            File.WriteAllText(tmpPath, json);
+            if (File.Exists(AutoSaveFilePath)) File.Delete(AutoSaveFilePath);
+            File.Move(tmpPath, AutoSaveFilePath);
+
+            VillageToastHUD.Push("Game auto-saved", "Saved to autosave.json", ToastCategory.Info, duration: 3.5f, dedupeKey: "autosave_toast", dedupeCooldownSeconds: 10f);
+            Debug.Log($"[SaveGameManager] Auto-saved to: {AutoSaveFilePath}");
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[SaveGameManager] Auto-save failed: {ex.Message}");
         }
     }
 
@@ -200,6 +277,7 @@ public class SaveGameManager : MonoBehaviour
             FarmFieldPlot farm = landmark.GetComponent<FarmFieldPlot>();
             HarvestableNode farmNode = farm != null ? farm.GetComponent<HarvestableNode>() : null;
             BlacksmithProduction blacksmith = landmark.GetComponent<BlacksmithProduction>();
+            ArmorerProduction armorer = landmark.GetComponent<ArmorerProduction>();
             ShieldmakerProduction shieldmaker = landmark.GetComponent<ShieldmakerProduction>();
             RefineryProduction refinery = landmark.GetComponent<RefineryProduction>();
             FishermanHutBuilding fishermanHut = landmark.GetComponent<FishermanHutBuilding>();
@@ -228,16 +306,28 @@ public class SaveGameManager : MonoBehaviour
                 blacksmithRecipe = blacksmith != null ? (int)blacksmith.activeRecipe : 0,
                 blacksmithCraftingActive = blacksmith != null && blacksmith.IsCraftingActive,
                 blacksmithProgress = blacksmith != null ? blacksmith.CraftingProgress : 0f,
+                blacksmithLimit = blacksmith != null ? blacksmith.productionLimit : 0,
+                blacksmithMinSource = blacksmith != null ? blacksmith.minSourceStock : 0,
                 blacksmithInputStock = blacksmith != null ? blacksmith.CaptureLocalInputStock() : new List<ResourceEntryData>(),
+                hasArmorerState = armorer != null,
+                armorerRecipe = armorer != null ? (int)armorer.activeRecipe : 0,
+                armorerActive = armorer != null && armorer.IsCraftingActive,
+                armorerProgress = armorer != null ? armorer.CraftingProgress : 0f,
+                armorerLimit = armorer != null ? armorer.productionLimit : 0,
+                armorerMinSource = armorer != null ? armorer.minSourceStock : 0,
+                armorerInputStock = armorer != null ? armorer.GetLocalInputStockCopy() : new List<ResourceEntryData>(),
                 hasShieldmakerState = shieldmaker != null,
                 shieldmakerRecipe = shieldmaker != null ? (int)shieldmaker.activeRecipe : 0,
                 shieldmakerActive = shieldmaker != null && shieldmaker.IsCraftingActive,
                 shieldmakerProgress = shieldmaker != null ? shieldmaker.CraftingProgress : 0f,
                 shieldmakerLimit = shieldmaker != null ? shieldmaker.productionLimit : 0,
+                shieldmakerMinSource = shieldmaker != null ? shieldmaker.minSourceStock : 0,
                 shieldmakerInputStock = shieldmaker != null ? shieldmaker.CaptureInputStockEntries() : new List<ResourceEntryData>(),
                 hasRefineryState = refinery != null,
                 refineryActive = refinery != null && refinery.IsRefiningActive,
                 refineryProgress = refinery != null ? refinery.RefiningProgress : 0f,
+                refineryLimit = refinery != null ? refinery.productionLimit : 0,
+                refineryMinSource = refinery != null ? refinery.minSourceStock : 0,
                 refineryInputStock = refinery != null ? refinery.CaptureLocalInputStock() : new List<ResourceEntryData>(),
                 hasFishermanHutState = fishermanHut != null,
                 fishermanProgress = fishermanHut != null ? fishermanHut.FishingProgress : 0f,
@@ -300,6 +390,7 @@ public class SaveGameManager : MonoBehaviour
                 hasHealthState = vHealth != null,
                 currentHealth = vHealth != null ? vHealth.currentHealth : 0,
                 maxHealth = vHealth != null ? vHealth.maxHealth : 0,
+                stamina = villager.currentStamina,
                 isMustered = villager.IsMustered,
                 committedBranch = (int)villager.CommittedBranch,
                 isMounted = villager.IsMounted,
@@ -760,12 +851,21 @@ public class SaveGameManager : MonoBehaviour
         {
             blacksmith.RestoreProductionState(saved.blacksmithRecipe, saved.blacksmithCraftingActive, saved.blacksmithProgress);
             blacksmith.RestoreLocalInputStock(saved.blacksmithInputStock);
+            blacksmith.productionLimit = Mathf.Max(0, saved.blacksmithLimit);
+            blacksmith.minSourceStock = Mathf.Max(0, saved.blacksmithMinSource);
+        }
+
+        ArmorerProduction armorer = buildingObj.GetComponent<ArmorerProduction>();
+        if (armorer != null && saved.hasArmorerState)
+        {
+            armorer.RestoreArmorerState(saved.armorerRecipe, saved.armorerActive, saved.armorerProgress, saved.armorerLimit, saved.armorerMinSource, saved.armorerInputStock);
         }
 
         ShieldmakerProduction shieldmaker = buildingObj.GetComponent<ShieldmakerProduction>();
         if (shieldmaker != null && saved.hasShieldmakerState)
         {
             shieldmaker.RestoreShieldmakerState(saved.shieldmakerRecipe, saved.shieldmakerActive, saved.shieldmakerProgress, saved.shieldmakerLimit, saved.shieldmakerInputStock);
+            shieldmaker.minSourceStock = Mathf.Max(0, saved.shieldmakerMinSource);
         }
 
         RefineryProduction refinery = buildingObj.GetComponent<RefineryProduction>();
@@ -773,6 +873,8 @@ public class SaveGameManager : MonoBehaviour
         {
             refinery.RestoreRefineryState(saved.refineryActive, saved.refineryProgress);
             refinery.RestoreLocalInputStock(saved.refineryInputStock);
+            refinery.productionLimit = Mathf.Max(0, saved.refineryLimit);
+            refinery.minSourceStock = Mathf.Max(0, saved.refineryMinSource);
         }
 
         FishermanHutBuilding fishermanHut = buildingObj.GetComponent<FishermanHutBuilding>();
@@ -926,6 +1028,7 @@ public class SaveGameManager : MonoBehaviour
 
             villager.assignedHouseId = saved.assignedHouseId ?? string.Empty;
             villager.assignedExtensionId = saved.assignedExtensionId ?? string.Empty;
+            villager.RestoreStamina(saved.stamina > 0f ? saved.stamina : villager.maxStamina);
             villager.RestoreCitizenEquipment(saved.equipWeapon, saved.equipShield, saved.equipArmor, saved.isDrafted || saved.isMustered);
             if (!string.IsNullOrEmpty(villager.assignedHouseId) &&
                 housesById.TryGetValue(villager.assignedHouseId, out HouseBuilding house))
@@ -1073,6 +1176,13 @@ public class SaveGameManager : MonoBehaviour
             if (smithy != null && smithy.isActiveAndEnabled)
             {
                 villager.CommandWorkAtWorkshop(smithy);
+                return;
+            }
+
+            ArmorerProduction armorer = se.GetComponent<ArmorerProduction>();
+            if (armorer != null && armorer.isActiveAndEnabled)
+            {
+                villager.CommandWorkAtWorkshop(armorer);
                 return;
             }
 

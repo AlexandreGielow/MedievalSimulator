@@ -567,6 +567,21 @@ public class RTSUnitSelector : MonoBehaviour
             return;
         }
 
+        // Right-clicking a Stone Camp assigns selected villagers as Stone Miners (synced via CommandBus).
+        StoneCampBuilding stoneCamp = StoneCampBuilding.ResolveOrAttach(hit.collider.gameObject);
+        if (stoneCamp != null && hit.collider.GetComponentInParent<RTSVillager>() == null)
+        {
+            GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+            {
+                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                unitEntityIds = GameCommandDispatcher.CollectEntityIds(_selectedUnits),
+                workplaceEntityId = GameCommandDispatcher.GetEntityId(stoneCamp),
+                localUnits = _selectedUnits.ToArray(),
+                localStoneCamp = stoneCamp
+            });
+            return;
+        }
+
         // Right-clicking a StorageNode: deposit if villager carries an accepted resource and node has space,
         // otherwise haul from ProducerBuffers or walk/deposit to Deposits.
         StorageNode clickedStorage = hit.collider.GetComponentInParent<StorageNode>();

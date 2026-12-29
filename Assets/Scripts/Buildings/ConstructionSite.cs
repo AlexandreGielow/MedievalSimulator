@@ -537,6 +537,7 @@ public class ConstructionSite : MonoBehaviour
         fx.transform.position = center + Vector3.up * 0.25f;
 
         ParticleSystem ps = fx.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.loop = false;
         main.playOnAwake = false;

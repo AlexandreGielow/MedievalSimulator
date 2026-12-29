@@ -38,7 +38,8 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
     public Transform[] workerSpots;
     public List<RTSVillager> activeWorkers = new List<RTSVillager>();
 
-    [Header("Production Limit (0 = Unlimited)")]
+    [Header("Stock Thresholds (0 = Unlimited / No Reserve)")]
+    [Min(0)] public int minSourceStock = 0;
     [Min(0)] public int productionLimit = 0;
 
     [Header("Runtime State")]
@@ -46,6 +47,7 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
     [SerializeField] private float refiningProgress;
 
     public bool IsAtProductionLimit => productionLimit > 0 && VillageStockpile.GetTotal(outputResource) >= productionLimit;
+    public bool IsBelowMinSourceReserve => minSourceStock > 0 && VillageStockpile.GetTotal(inputResource) <= minSourceStock;
     public bool IsTailorWorkshop => outputResource == ResourceType.LeatherArmor || outputResource == ResourceType.Clothing || (workshopDisplayName != null && workshopDisplayName.ToLowerInvariant().Contains("tailor"));
 
     public void SetTailorClothingMode(bool produceClothing)
@@ -85,6 +87,7 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
     // IProductionWorkshop
     public Transform WorkshopTransform => transform;
     public string WorkshopName => string.IsNullOrEmpty(workshopDisplayName) ? gameObject.name : workshopDisplayName;
+    public string RoleDescription => $"Transforms {inputAmount} {inputResource} into {outputAmount} {outputResource}.";
     public bool IsWorkshopActive => isActiveAndEnabled;
     public bool IsProducing => isRefiningActive;
     public int ActiveWorkerCount
@@ -98,6 +101,23 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
     public int MaxWorkers => maxWorkers;
     public StorageNode OutputStorageNode => storageNode;
     public ToolType PreferredWorkTool => workTool;
+    public int MinSourceStock { get => minSourceStock; set { minSourceStock = Mathf.Max(0, value); OnProductionChanged?.Invoke(); } }
+    public int MaxOutputStock { get => productionLimit; set { productionLimit = Mathf.Max(0, value); OnProductionChanged?.Invoke(); } }
+    public ResourceType PrimaryInputResource => inputResource;
+    public ResourceType PrimaryOutputResource => outputResource;
+
+    public bool TryReleaseOneWorker()
+    {
+        PruneNullWorkers();
+        if (activeWorkers.Count == 0) return false;
+        RTSVillager v = activeWorkers[activeWorkers.Count - 1];
+        if (v != null)
+        {
+            v.ReleaseFromWorkplaceToIdle();
+            return true;
+        }
+        return false;
+    }
 
     public bool IsRefiningActive => isRefiningActive;
     public float RefiningProgress => refiningProgress;
@@ -150,7 +170,7 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
 
         if (!isRefiningActive)
         {
-            if (IsAtProductionLimit)
+            if (IsAtProductionLimit || IsBelowMinSourceReserve)
             {
                 return;
             }

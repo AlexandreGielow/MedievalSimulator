@@ -288,8 +288,10 @@ public class AmbientVillageLife : MonoBehaviour
         GameObject go = new GameObject("UnitDustKick");
         go.transform.position = worldPos + Vector3.up * 0.12f;
         ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.loop = false;
+        main.playOnAwake = false;
         main.duration = 0.45f;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.55f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.7f);

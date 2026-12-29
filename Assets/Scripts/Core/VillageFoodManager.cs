@@ -363,6 +363,15 @@ public class VillageFoodManager : MonoBehaviour
 
     public void ProcessDailyFoodUpkeep()
     {
+        // Hunger disabled for current pass
+        if (isStarving)
+        {
+            isStarving = false;
+            consecutiveStarvingDays = 0;
+            OnFoodStateChanged?.Invoke();
+        }
+        return;
+
         RTSVillager[] all = FindObjectsByType<RTSVillager>();
         List<RTSVillager> alive = new List<RTSVillager>(all.Length);
         for (int i = 0; i < all.Length; i++)

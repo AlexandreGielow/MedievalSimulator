@@ -578,7 +578,7 @@ public class BuildBarHUD : MonoBehaviour
         string n = (def.buildingName ?? string.Empty).ToLowerInvariant();
         if (n.Contains("storage") || n.Contains("storehouse") || n.Contains("granary") || n.Contains("farm") || n.Contains("pasture") || n.Contains("bakery") || n.Contains("mill"))
             return MenuTab.FoodStorage;
-        if (n.Contains("sawpit") || n.Contains("stonecutter") || n.Contains("smelter") || n.Contains("blacksmith") || n.Contains("tailor") || n.Contains("tannery"))
+        if (n.Contains("sawpit") || n.Contains("stonecutter") || n.Contains("smelter") || n.Contains("blacksmith") || n.Contains("tailor") || n.Contains("tannery") || n.Contains("shieldmaker") || n.Contains("joiner") || n.Contains("armorer") || n.Contains("armory"))
             return MenuTab.Industry;
         if (n.Contains("tavern") || n.Contains("research") || n.Contains("trading") || n.Contains("house") || n.Contains("keep"))
             return MenuTab.HousingCivic;

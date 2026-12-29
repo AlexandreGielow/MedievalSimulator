@@ -31,4 +31,5 @@ MonoBehaviour:
   hasInventory: 0
   baseStorageCapacity: 0
   maxLevel: 3
+  requiredKeepLevel: 1
   requiredTechId: 

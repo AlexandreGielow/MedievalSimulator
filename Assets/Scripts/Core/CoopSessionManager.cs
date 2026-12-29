@@ -585,7 +585,16 @@ public class CoopSessionManager : MonoBehaviour
                 cmd.localUnits = ResolveVillagers(cmd.unitEntityIds);
                 cmd.localConstructionSite = ResolveEntity<ConstructionSite>(cmd.workplaceEntityId);
                 cmd.localWoodcutter = ResolveEntity<WoodcutterCampBuilding>(cmd.workplaceEntityId);
+                cmd.localStoneCamp = ResolveEntity<StoneCampBuilding>(cmd.workplaceEntityId);
                 cmd.localStorage = ResolveEntity<StorageNode>(cmd.workplaceEntityId);
+                cmd.localFisherman = ResolveEntity<FishermanHutBuilding>(cmd.workplaceEntityId);
+                cmd.localForester = ResolveEntity<ForesterLodgeBuilding>(cmd.workplaceEntityId);
+                cmd.localResearchHall = ResolveEntity<ResearchHallBuilding>(cmd.workplaceEntityId);
+                BlacksmithProduction bs = ResolveEntity<BlacksmithProduction>(cmd.workplaceEntityId);
+                ArmorerProduction arm = bs == null ? ResolveEntity<ArmorerProduction>(cmd.workplaceEntityId) : null;
+                ShieldmakerProduction sm = (bs == null && arm == null) ? ResolveEntity<ShieldmakerProduction>(cmd.workplaceEntityId) : null;
+                RefineryProduction rf = (bs == null && arm == null && sm == null) ? ResolveEntity<RefineryProduction>(cmd.workplaceEntityId) : null;
+                cmd.localWorkshop = (IProductionWorkshop)bs ?? (IProductionWorkshop)arm ?? (IProductionWorkshop)sm ?? rf;
                 GameCommandDispatcher.ExecuteLocal(cmd);
                 break;
             }
@@ -633,6 +642,8 @@ public class CoopSessionManager : MonoBehaviour
             case GameCommandType.SetWorkshopConfig:
             {
                 SetWorkshopConfigCmd cmd = JsonUtility.FromJson<SetWorkshopConfigCmd>(payload);
+                cmd.localBlacksmith = ResolveEntity<BlacksmithProduction>(cmd.workshopEntityId);
+                cmd.localArmorer = ResolveEntity<ArmorerProduction>(cmd.workshopEntityId);
                 cmd.localShieldmaker = ResolveEntity<ShieldmakerProduction>(cmd.workshopEntityId);
                 cmd.localRefinery = ResolveEntity<RefineryProduction>(cmd.workshopEntityId);
                 GameCommandDispatcher.ExecuteLocal(cmd);

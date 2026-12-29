@@ -312,6 +312,11 @@ public class EnemyUnit : MonoBehaviour
     public Transform ramBeamVisual;
     public Transform[] ramWheels;
 
+    [Header("Stamina")]
+    public float maxStamina = 100f;
+    public float currentStamina = 100f;
+    public bool IsFatigued => maxStamina > 0.01f && (currentStamina / maxStamina) < 0.30f;
+
     [Header("State (Read Only)")]
     [SerializeField] private EnemyState currentState = EnemyState.Advancing;
 
@@ -398,6 +403,12 @@ public class EnemyUnit : MonoBehaviour
         {
             _attackTimer -= Time.deltaTime;
         }
+
+        // Stamina drain in sustained combat, recovery while advancing/idle.
+        float stamDelta = (currentState == EnemyState.AttackingVillager || currentState == EnemyState.AttackingDefense)
+            ? -3.5f * Time.deltaTime
+            : 3.0f * Time.deltaTime;
+        currentStamina = Mathf.Clamp(currentStamina + stamDelta, 0f, maxStamina);
 
         _scanTimer -= Time.deltaTime;
         _repathTimer -= Time.deltaTime;
@@ -579,10 +590,11 @@ public class EnemyUnit : MonoBehaviour
                 bool isArcher = IsRangedAttacker;
                 DamageType dmgType = isArcher ? DamageType.Pierce : DamageType.Melee;
                 SkillType atkSkill = isArcher ? SkillType.Archery : SkillType.Combat;
+                int baseAtk = IsFatigued ? Mathf.Max(1, Mathf.RoundToInt(attackDamage * 0.75f)) : attackDamage;
                 int finalDmg = CombatMath.CalculateDamage(
                     gameObject,
                     _targetVillager.gameObject,
-                    attackDamage,
+                    baseAtk,
                     dmgType,
                     atkSkill,
                     transform.position,

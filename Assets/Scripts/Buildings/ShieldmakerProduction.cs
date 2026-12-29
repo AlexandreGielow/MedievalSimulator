@@ -31,7 +31,8 @@ public class ShieldmakerProduction : MonoBehaviour, IProductionWorkshop
     public float reinforcedShieldSeconds = 11.0f;
     public int xpPerBatchCrafted = 14;
 
-    [Header("Production Limit (0 = Unlimited)")]
+    [Header("Stock Thresholds (0 = Unlimited / No Reserve)")]
+    [Min(0)] public int minSourceStock = 0;
     [Min(0)] public int productionLimit = 0;
 
     [Header("Worker Slots")]
@@ -55,16 +56,35 @@ public class ShieldmakerProduction : MonoBehaviour, IProductionWorkshop
     public float CurrentRecipeDuration => activeRecipe == ShieldRecipeType.ReinforcedShield ? reinforcedShieldSeconds : woodenShieldSeconds;
     public float NormalizedProgress => CurrentRecipeDuration > 0.01f ? Mathf.Clamp01(craftingProgress / CurrentRecipeDuration) : 0f;
     public bool IsAtProductionLimit => productionLimit > 0 && BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Shield) >= productionLimit;
+    public bool IsBelowMinSourceReserve => minSourceStock > 0 && VillageStockpile.GetTotal(ResourceType.Planks) <= minSourceStock;
 
     // IProductionWorkshop
     public Transform WorkshopTransform => transform;
     public string WorkshopName => gameObject.name;
+    public string RoleDescription => "Joiner workshop crafting Wooden & Reinforced Shields.";
     public bool IsWorkshopActive => isActiveAndEnabled;
     public bool IsProducing => isCraftingActive;
     public int ActiveWorkerCount { get { PruneNullWorkers(); return activeWorkers.Count; } }
     public int MaxWorkers => maxWorkers;
     public StorageNode OutputStorageNode => storageNode;
     public ToolType PreferredWorkTool => ToolType.Axe;
+    public int MinSourceStock { get => minSourceStock; set { minSourceStock = Mathf.Max(0, value); OnProductionChanged?.Invoke(); } }
+    public int MaxOutputStock { get => productionLimit; set { productionLimit = Mathf.Max(0, value); OnProductionChanged?.Invoke(); } }
+    public ResourceType PrimaryInputResource => ResourceType.Planks;
+    public ResourceType PrimaryOutputResource => ResourceType.Shield;
+
+    public bool TryReleaseOneWorker()
+    {
+        PruneNullWorkers();
+        if (activeWorkers.Count == 0) return false;
+        RTSVillager v = activeWorkers[activeWorkers.Count - 1];
+        if (v != null)
+        {
+            v.ReleaseFromWorkplaceToIdle();
+            return true;
+        }
+        return false;
+    }
 
     public event Action OnProductionChanged;
 
@@ -106,7 +126,7 @@ public class ShieldmakerProduction : MonoBehaviour, IProductionWorkshop
 
         if (!isCraftingActive)
         {
-            if (IsAtProductionLimit) return;
+            if (IsAtProductionLimit || IsBelowMinSourceReserve) return;
             if (!IsRecipeUnlocked(activeRecipe)) return;
             if (storageNode != null && !storageNode.HasSpaceFor(ResourceType.Shield, outputAmt)) return;
             if (!TryConsumeLocalInputs(activeRecipe)) return;

@@ -561,6 +561,26 @@ public class SettingsMenuHUD : MonoBehaviour
             {
                 fow.SetFogOfWarEnabled(nextFow);
             }
+            y += 24f;
+        }
+
+        SaveGameManager sgm = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
+        if (sgm != null)
+        {
+            bool nextAuto = GUI.Toggle(new Rect(px + 20f, y, 200f, 22f), sgm.autoSaveEnabled, "  Periodic Auto-Save");
+            if (nextAuto != sgm.autoSaveEnabled)
+            {
+                sgm.SetAutoSaveConfig(nextAuto, sgm.autoSaveIntervalMinutes, persist: true);
+            }
+
+            if (sgm.autoSaveEnabled)
+            {
+                if (GUI.Button(new Rect(px + 224f, y - 2f, panelW - 244f, 24f), $"Every {Mathf.RoundToInt(sgm.autoSaveIntervalMinutes)} min", _buttonStyle))
+                {
+                    float nextMins = sgm.autoSaveIntervalMinutes < 4f ? 5f : (sgm.autoSaveIntervalMinutes < 9f ? 10f : 2f);
+                    sgm.SetAutoSaveConfig(true, nextMins, persist: true);
+                }
+            }
         }
     }
 

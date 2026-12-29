@@ -28,7 +28,7 @@ public class LandmarkInfo : MonoBehaviour
     public int[] storageCapacityPerLevel = new int[] { 20, 50, 100 };
 
     [Header("Visual Feedback")]
-    [SerializeField] private float scaleBoostPerLevel = 0.12f;
+    [SerializeField] private float scaleBoostPerLevel = 0f;
 
     private Vector3 _baseScale;
     private Light _childLight;
@@ -37,6 +37,48 @@ public class LandmarkInfo : MonoBehaviour
     private bool _capturedBaseVisuals;
 
     public string DisplayName => string.IsNullOrEmpty(displayName) ? gameObject.name : displayName;
+
+    /// <summary>
+    /// Returns a concise one-line description of this building's role for the inspector panel.
+    /// </summary>
+    public string GetRoleDescription()
+    {
+        IProductionWorkshop ws = GetComponent<IProductionWorkshop>();
+        if (ws != null && !string.IsNullOrEmpty(ws.RoleDescription)) return ws.RoleDescription;
+
+        if (GetComponent<KeepBuilding>() != null) return "Town Center: unlocks Ages I-III, militia tiers, and village leadership.";
+        if (GetComponent<HouseBuilding>() != null) return "Houses villagers, collects monthly taxes, and hosts backyard food plots.";
+        if (GetComponent<TradingPostBuilding>() != null) return "Hosts traveling merchants to export goods for Gold and import supplies.";
+        if (GetComponent<ResearchHallBuilding>() != null) return "Assigned scholars research Economy, Military, Defense, and Civic techs.";
+        if (GetComponent<WoodcutterCampBuilding>() != null) return "Dispatches woodcutters to fell nearby trees and store raw Timber.";
+        if (GetComponent<ForesterLodgeBuilding>() != null) return "Automatically plants tree saplings to sustain nearby forests.";
+        if (GetComponent<FishermanHutBuilding>() != null) return "Catches fresh Fish along riverbanks and ponds for Food variety.";
+        if (GetComponent<LivestockPastureBuilding>() != null) return "Raises sheep & cattle for Wool, Meat, and Leather.";
+        if (GetComponent<SiegeWorkshopBuilding>() != null) return "Constructs Battering Rams and Catapults for assaulting fortifications.";
+        if (GetComponent<MiningPitBuilding>() != null) return "Deep mine shaft providing unlimited Stone, Iron, or Gold once activated.";
+        if (GetComponent<SmelterBuilding>() != null) return "Boosts village-wide ore mining and smelting efficiency.";
+
+        MilitaryTrainingBuilding tr = GetComponent<MilitaryTrainingBuilding>();
+        if (tr != null)
+        {
+            if (tr.IsBarracks) return "Trains Swordsmen and Spearmen from villagers using forged weapons.";
+            if (tr.IsArcheryRange) return "Trains Archers and Crossbowmen using Bows or Crossbows.";
+            return "Mounts trained militia onto warhorses for fast flanking cavalry.";
+        }
+
+        DefensiveStructure def = GetComponent<DefensiveStructure>();
+        if (def != null)
+        {
+            if (def.defenseType == DefenseType.Tower) return "Elevated watchtower garrisoning archers with extended high-ground range.";
+            if (def.defenseType == DefenseType.Gate) return "Fortified gate blocking raiders while letting friendly units pass.";
+            return def.IsStoneWall ? "Heavy stone wall with battlement garrison slot for an archer." : "Timber defensive wall blocking and delaying enemy raiders.";
+        }
+
+        StorageNode sn = GetComponent<StorageNode>();
+        if (sn != null && sn.role == StorageRole.Deposit) return "Central storage depot with dedicated haulers supplying workshops.";
+
+        return "Village landmark supporting settlement growth and logistics.";
+    }
 
     private void Awake()
     {
@@ -422,17 +464,8 @@ public class LandmarkInfo : MonoBehaviour
             };
         }
 
-        // Subtle visual growth cue per level (skipped for modular defensive walls with dedicated visual tiers).
-        DefensiveStructure def = GetComponent<DefensiveStructure>();
-        if (def != null && def.HasVisualTiers)
-        {
-            transform.localScale = _baseScale;
-        }
-        else
-        {
-            float scaleFactor = 1f + Mathf.Max(0, entityLevel.level - 1) * scaleBoostPerLevel;
-            transform.localScale = _baseScale * scaleFactor;
-        }
+        // Keep building scale constant across all levels (visual upgrades swap meshes/tiers instead of stretching).
+        transform.localScale = _baseScale;
 
         // If this landmark has a cozy light (e.g., Campfire), brighten its warmth slightly on upgrade.
         if (_childLight != null)

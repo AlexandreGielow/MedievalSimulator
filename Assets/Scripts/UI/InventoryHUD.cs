@@ -95,11 +95,13 @@ public class InventoryHUD : MonoBehaviour
     private DefensiveStructure _selectedLandmarkDefense;
     private ResearchHallBuilding _selectedLandmarkResearchHall;
     private BlacksmithProduction _selectedLandmarkBlacksmith;
+    private ArmorerProduction _selectedLandmarkArmorer;
     private ShieldmakerProduction _selectedLandmarkShieldmaker;
     private RefineryProduction _selectedLandmarkRefinery;
     private FishermanHutBuilding _selectedLandmarkFishermanHut;
     private ForesterLodgeBuilding _selectedLandmarkForesterLodge;
     private WoodcutterCampBuilding _selectedLandmarkWoodcutter;
+    private StoneCampBuilding _selectedLandmarkStoneCamp;
     private SiegeWorkshopBuilding _selectedLandmarkSiegeWorkshop;
     private MiningPitBuilding _selectedLandmarkMiningPit;
     private SmelterBuilding _selectedLandmarkSmelter;
@@ -337,11 +339,13 @@ public class InventoryHUD : MonoBehaviour
         _selectedLandmarkDefense = null;
         _selectedLandmarkResearchHall = null;
         _selectedLandmarkBlacksmith = null;
+        _selectedLandmarkArmorer = null;
         _selectedLandmarkShieldmaker = null;
         _selectedLandmarkRefinery = null;
         _selectedLandmarkFishermanHut = null;
         _selectedLandmarkForesterLodge = null;
         _selectedLandmarkWoodcutter = null;
+        _selectedLandmarkStoneCamp = null;
         _selectedLandmarkSiegeWorkshop = null;
         _selectedLandmarkMiningPit = null;
         _selectedLandmarkSmelter = null;
@@ -501,11 +505,13 @@ public class InventoryHUD : MonoBehaviour
         _selectedLandmarkDefense = landmark.GetComponent<DefensiveStructure>();
         _selectedLandmarkResearchHall = landmark.GetComponent<ResearchHallBuilding>();
         _selectedLandmarkBlacksmith = landmark.GetComponent<BlacksmithProduction>();
+        _selectedLandmarkArmorer = landmark.GetComponent<ArmorerProduction>();
         _selectedLandmarkShieldmaker = landmark.GetComponent<ShieldmakerProduction>();
         _selectedLandmarkRefinery = landmark.GetComponent<RefineryProduction>();
         _selectedLandmarkFishermanHut = landmark.GetComponent<FishermanHutBuilding>();
         _selectedLandmarkForesterLodge = landmark.GetComponent<ForesterLodgeBuilding>();
         _selectedLandmarkWoodcutter = WoodcutterCampBuilding.ResolveOrAttach(landmark.gameObject);
+        _selectedLandmarkStoneCamp = StoneCampBuilding.ResolveOrAttach(landmark.gameObject);
         _selectedLandmarkSiegeWorkshop = landmark.GetComponent<SiegeWorkshopBuilding>();
         _selectedLandmarkMiningPit = landmark.GetComponent<MiningPitBuilding>();
         _selectedLandmarkSmelter = landmark.GetComponent<SmelterBuilding>();
@@ -1016,17 +1022,6 @@ public class InventoryHUD : MonoBehaviour
             btnX += 112f;
         }
 
-        ImmigrationManager imm = ResolveManager(ref _cachedImmMgr, ImmigrationManager.Instance);
-        if (imm != null)
-        {
-            if (GUI.Button(new Rect(btnX, btnY, 94f, 28f), "+Join", _buttonStyle))
-            {
-                imm.DebugSpawnImmigrant();
-            }
-
-            btnX += 100f;
-        }
-
         if (approvalMgr != null)
         {
             int projNet = approvalMgr.ProjectedMonthlyNetGold;
@@ -1221,7 +1216,7 @@ public class InventoryHUD : MonoBehaviour
             float panelWidth = Mathf.Min(Screen.width - 32f, 760f);
             bool hasCombatRow = !string.IsNullOrEmpty(_selectedVillagerCombatLine);
             bool showLoadoutBar = _selectedVillager != null && _selectedVillager.IsAlive;
-            float panelHeight = (hasCombatRow ? 124f : 96f) + (showLoadoutBar ? 30f : 0f);
+            float panelHeight = (hasCombatRow ? 142f : 114f) + (showLoadoutBar ? 30f : 0f);
             Rect villagerRect = new Rect(16f, 166f, panelWidth, panelHeight);
             ActiveHudRects.Add(villagerRect);
 
@@ -1269,7 +1264,23 @@ public class InventoryHUD : MonoBehaviour
                     GUI.Label(new Rect(28f, rowY, panelWidth - 24f, 22f), _selectedVillagerCombatLine, _skillsLabelStyle);
                 }
 
-                rowY += 26f;
+                rowY += 24f;
+            }
+
+            // Compact Stamina bar below HP bar (shows Fatigued -30% ATK warning below 30%).
+            if (_selectedVillager != null && _selectedVillager.IsAlive)
+            {
+                float stamNorm = _selectedVillager.StaminaNormalized;
+                int stamPct = Mathf.RoundToInt(stamNorm * 100f);
+                DrawHealthBarRect(new Rect(28f, rowY + 3f, 110f, 10f), stamNorm, forceRed: _selectedVillager.IsFatigued);
+                string stamText = _selectedVillager.IsFatigued
+                    ? $"Stamina: {stamPct}%  [FATIGUED: -30% ATK, -15% SPD]"
+                    : $"Stamina: {stamPct}%";
+                Color prevStamC = GUI.contentColor;
+                if (_selectedVillager.IsFatigued) GUI.contentColor = new Color(1.0f, 0.45f, 0.35f);
+                GUI.Label(new Rect(146f, rowY - 1f, panelWidth - 158f, 18f), stamText, _skillsLabelStyle);
+                GUI.contentColor = prevStamC;
+                rowY += 20f;
             }
 
             GUI.Label(new Rect(28f, rowY, panelWidth - 24f, 22f), _selectedVillagerCivSkillsLine, _skillsLabelStyle);
@@ -1319,8 +1330,8 @@ public class InventoryHUD : MonoBehaviour
             return;
         }
 
-        // Selected landmark / building info panel (with House/Military/Defense/StorageNode details & Upgrade button).
-        if (_selectedLandmark != null && _selectedLandmarkLevel != null)
+        // Selected landmark / building info panel (hidden while the full Technology Tree window is open so they never overlap).
+        if (_selectedLandmark != null && _selectedLandmarkLevel != null && !(TechTreeHUD.Instance != null && TechTreeHUD.Instance.IsOpen))
         {
             bool isUnderConstruction = _selectedLandmarkConstruction != null && !_selectedLandmarkConstruction.IsComplete;
             bool hasHouse = !isUnderConstruction && _selectedLandmarkHouse != null;
@@ -1330,11 +1341,13 @@ public class InventoryHUD : MonoBehaviour
             bool hasDefense = !isUnderConstruction && _selectedLandmarkDefense != null;
             bool hasResearchHall = !isUnderConstruction && _selectedLandmarkResearchHall != null;
             bool hasBlacksmith = !isUnderConstruction && _selectedLandmarkBlacksmith != null;
+            bool hasArmorer = !isUnderConstruction && _selectedLandmarkArmorer != null;
             bool hasShieldmaker = !isUnderConstruction && _selectedLandmarkShieldmaker != null;
             bool hasRefinery = !isUnderConstruction && _selectedLandmarkRefinery != null;
             bool hasFishermanHut = !isUnderConstruction && _selectedLandmarkFishermanHut != null;
             bool hasForesterLodge = !isUnderConstruction && _selectedLandmarkForesterLodge != null;
             bool hasWoodcutter = !isUnderConstruction && _selectedLandmarkWoodcutter != null;
+            bool hasStoneCamp = !isUnderConstruction && _selectedLandmarkStoneCamp != null;
             bool hasSiegeWorkshop = !isUnderConstruction && _selectedLandmarkSiegeWorkshop != null;
             bool hasMiningPit = !isUnderConstruction && _selectedLandmarkMiningPit != null;
             bool hasSmelter = !isUnderConstruction && _selectedLandmarkSmelter != null;
@@ -1346,7 +1359,7 @@ public class InventoryHUD : MonoBehaviour
                 : string.Empty;
             bool hasUpgradeBenefits = !string.IsNullOrEmpty(upgradeBenefits);
 
-            float panelHeight = isUnderConstruction ? 112f : 84f;
+            float panelHeight = isUnderConstruction ? 136f : 108f;
             if (hasUpgradeBenefits)
             {
                 panelHeight += 36f;
@@ -1372,17 +1385,22 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasBlacksmith)
             {
-                panelHeight += 288f;
+                panelHeight += 286f;
+            }
+
+            if (hasArmorer)
+            {
+                panelHeight += 236f;
             }
 
             if (hasShieldmaker)
             {
-                panelHeight += 196f;
+                panelHeight += 236f;
             }
 
             if (hasRefinery)
             {
-                panelHeight += _selectedLandmarkRefinery.IsTailorWorkshop ? 172f : 136f;
+                panelHeight += _selectedLandmarkRefinery.IsTailorWorkshop ? 206f : 172f;
             }
 
             if (hasFishermanHut)
@@ -1398,6 +1416,11 @@ public class InventoryHUD : MonoBehaviour
             {
                 panelHeight += 74f;
             }
+            if (hasStoneCamp)
+            {
+                panelHeight += 54f;
+            }
+
             if (hasSiegeWorkshop)
             {
                 panelHeight += 116f;
@@ -1444,12 +1467,33 @@ public class InventoryHUD : MonoBehaviour
                 panelHeight += 26f;
             }
 
+            EnsureParchmentStyles();
+
+            string header = isUnderConstruction
+                ? $"{_selectedLandmark.DisplayName} (Building)"
+                : $"{_selectedLandmark.DisplayName}  |  Lv. {_selectedLandmarkLevel.level}/{_selectedLandmarkLevel.maxLevel}";
+            string roleDesc = _selectedLandmark.GetRoleDescription();
+
+            bool prevTitleWrap = _parchmentTitleStyle.wordWrap;
+            TextAnchor prevTitleAlign = _parchmentTitleStyle.alignment;
+            _parchmentTitleStyle.wordWrap = true;
+            _parchmentTitleStyle.alignment = TextAnchor.UpperLeft;
+            float headerH = Mathf.Max(22f, Mathf.Ceil(_parchmentTitleStyle.CalcHeight(new GUIContent(header), 276f)));
+
+            bool prevBodyWrap = _parchmentBodyStyle.wordWrap;
+            TextAnchor prevBodyAlign = _parchmentBodyStyle.alignment;
+            _parchmentBodyStyle.wordWrap = true;
+            _parchmentBodyStyle.alignment = TextAnchor.UpperLeft;
+            float roleH = Mathf.Max(18f, Mathf.Ceil(_parchmentBodyStyle.CalcHeight(new GUIContent(roleDesc), 288f)));
+
+            // Add any extra height beyond the baseline 48px reserved for header + role description.
+            float extraTopH = Mathf.Max(0f, (headerH + roleH + 10f) - 48f);
+
             const float panelW = 344f;
-            float panelH = Mathf.Max(panelHeight + 18f, 128f);
+            float panelH = Mathf.Max(panelHeight + extraTopH + 22f, 136f);
             float centerX = Mathf.Round((Screen.width - panelW) * 0.5f);
             float centerY = Mathf.Clamp(Mathf.Round((Screen.height - panelH) * 0.5f), 64f, Mathf.Max(64f, Screen.height - panelH - 96f));
 
-            EnsureParchmentStyles();
             Rect landmarkRect = new Rect(centerX, centerY, panelW, panelH);
             ActiveHudRects.Add(landmarkRect);
 
@@ -1458,6 +1502,10 @@ public class InventoryHUD : MonoBehaviour
             // Top-right [X] close button on the centered parchment sheet.
             if (GUI.Button(new Rect(centerX + panelW - 30f, centerY + 6f, 22f, 20f), "X", _parchmentBtnStyle))
             {
+                _parchmentTitleStyle.wordWrap = prevTitleWrap;
+                _parchmentTitleStyle.alignment = prevTitleAlign;
+                _parchmentBodyStyle.wordWrap = prevBodyWrap;
+                _parchmentBodyStyle.alignment = prevBodyAlign;
                 if (unitSelector != null) unitSelector.ClearAllSelections();
                 else UnbindSelectedLandmark();
                 return;
@@ -1479,11 +1527,18 @@ public class InventoryHUD : MonoBehaviour
             try
             {
             float y = 172f;
-            string header = isUnderConstruction
-                ? $"{_selectedLandmark.DisplayName}  (Under Construction)"
-                : $"{_selectedLandmark.DisplayName}  |  Lv. {_selectedLandmarkLevel.level}/{_selectedLandmarkLevel.maxLevel}";
-            GUI.Label(new Rect(28f, y, 276f, 24f), header, _labelStyle);
-            y += 26f;
+            GUI.Label(new Rect(28f, y, 276f, headerH), header, _labelStyle);
+            y += headerH + 4f;
+
+            // Concise building role description (dynamically sized so multi-line text never overlaps).
+            GUI.Label(new Rect(28f, y, 288f, roleH), roleDesc, _skillsLabelStyle);
+            y += roleH + 6f;
+
+            // Restore default single-line/middle-left alignment for subsequent body rows.
+            _parchmentTitleStyle.wordWrap = prevTitleWrap;
+            _parchmentTitleStyle.alignment = prevTitleAlign;
+            _parchmentBodyStyle.wordWrap = prevBodyWrap;
+            _parchmentBodyStyle.alignment = prevBodyAlign;
 
             if (isUnderConstruction)
             {
@@ -1673,8 +1728,7 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasBlacksmith)
             {
-                GUI.Label(new Rect(28f, y, 296f, 20f), $"Smiths: {_selectedLandmarkBlacksmith.ActiveSmithCount} / {_selectedLandmarkBlacksmith.maxSmiths} ({_selectedLandmarkBlacksmith.GetAssignedSmithsLabel()})", _subLabelStyle);
-                y += 22f;
+                DrawWorkshopWorkerRow(ref y, "Smiths", _selectedLandmarkBlacksmith);
 
                 BlacksmithProduction.GetRecipeInputs(_selectedLandmarkBlacksmith.activeRecipe, out ResourceType mType, out _, out ResourceType tType, out _);
                 int inMetal = _selectedLandmarkBlacksmith.GetLocalInputAmount(mType);
@@ -1682,10 +1736,10 @@ public class InventoryHUD : MonoBehaviour
                 GUI.Label(new Rect(28f, y, 296f, 18f), $"Forge Inputs: {inMetal} {mType}  |  {inTimber} {tType}", _skillsLabelStyle);
                 y += 22f;
 
-                // 5 Selectable weapon & armor recipe buttons (Shields moved to dedicated Shieldmaker/Joiner).
-                WeaponRecipeType[] recipes = { WeaponRecipeType.Sword, WeaponRecipeType.Bow, WeaponRecipeType.Spear, WeaponRecipeType.Crossbow, WeaponRecipeType.MailArmor };
+                // 4 Selectable Weapon recipes (Shields -> Shieldmaker, Armor -> Armorer).
+                WeaponRecipeType[] recipes = { WeaponRecipeType.Sword, WeaponRecipeType.Bow, WeaponRecipeType.Spear, WeaponRecipeType.Crossbow };
                 float btnW = 144f;
-                float btnH = 38f;
+                float btnH = 34f;
                 for (int r = 0; r < recipes.Length; r++)
                 {
                     WeaponRecipeType rec = recipes[r];
@@ -1708,21 +1762,52 @@ public class InventoryHUD : MonoBehaviour
 
                     if (GUI.Button(new Rect(28f + col * (btnW + 6f), y + row * (btnH + 4f), btnW, btnH), recLabel, _buttonStyle))
                     {
-                        _selectedLandmarkBlacksmith.SetRecipe(rec);
+                        GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkBlacksmith),
+                            recipeIndex = (int)rec,
+                            changeRecipe = true,
+                            localBlacksmith = _selectedLandmarkBlacksmith
+                        });
                     }
                     GUI.backgroundColor = prevBg;
                 }
                 int recipeRows = (recipes.Length + 1) / 2;
                 y += recipeRows * (btnH + 4f) + 4f;
 
-                int townShieldsStock = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Shield);
-                GUI.Label(new Rect(28f, y, 296f, 18f), $"Town Shields in Stock: {townShieldsStock} (Auto-equipped by Swordsmen/Spearmen)", _skillsLabelStyle);
-                y += 20f;
+                int bsMinSrc = _selectedLandmarkBlacksmith.minSourceStock;
+                int prevBsMin = bsMinSrc;
+                DrawMinSourceReserveRow(ref y, ref bsMinSrc, _selectedLandmarkBlacksmith.PrimaryInputResource,
+                    VillageStockpile.GetTotal(_selectedLandmarkBlacksmith.PrimaryInputResource), _selectedLandmarkBlacksmith.IsBelowMinSourceReserve);
+                if (bsMinSrc != prevBsMin)
+                {
+                    GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkBlacksmith),
+                        minSourceStock = bsMinSrc,
+                        changeMinSource = true,
+                        localBlacksmith = _selectedLandmarkBlacksmith
+                    });
+                }
 
-                // Production Limit control (0 = Unlimited) to prevent over-consuming raw materials.
-                DrawProductionLimitRow(ref y, ref _selectedLandmarkBlacksmith.productionLimit,
+                int bsLim = _selectedLandmarkBlacksmith.productionLimit;
+                int prevBsLim = bsLim;
+                DrawProductionLimitRow(ref y, ref bsLim,
                     BlacksmithProduction.GetTotalVillageWeaponCount(BlacksmithProduction.GetOutputResource(_selectedLandmarkBlacksmith.activeRecipe)),
                     _selectedLandmarkBlacksmith.IsAtProductionLimit);
+                if (bsLim != prevBsLim)
+                {
+                    GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkBlacksmith),
+                        productionLimit = bsLim,
+                        changeLimit = true,
+                        localBlacksmith = _selectedLandmarkBlacksmith
+                    });
+                }
 
                 // Active crafting progress bar & status line.
                 GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkBlacksmith.GetStatusSummary(), _skillsLabelStyle);
@@ -1734,10 +1819,90 @@ public class InventoryHUD : MonoBehaviour
                 y += 18f;
             }
 
+            if (hasArmorer)
+            {
+                DrawWorkshopWorkerRow(ref y, "Armorers", _selectedLandmarkArmorer);
+
+                int lIn = _selectedLandmarkArmorer.GetLocalInputAmount(ResourceType.Leather);
+                int iIn = _selectedLandmarkArmorer.GetLocalInputAmount(ResourceType.IronIngot);
+                GUI.Label(new Rect(28f, y, 296f, 18f), $"Workshop Inputs: {lIn} Leather  |  {iIn} IronIngots", _skillsLabelStyle);
+                y += 22f;
+
+                ArmorRecipeType[] aRecipes = { ArmorRecipeType.LeatherArmor, ArmorRecipeType.MailArmor };
+                for (int ar = 0; ar < aRecipes.Length; ar++)
+                {
+                    ArmorRecipeType rec = aRecipes[ar];
+                    bool isSel = _selectedLandmarkArmorer.activeRecipe == rec;
+                    bool isQ = _selectedLandmarkArmorer.QueuedNextRecipe.HasValue && _selectedLandmarkArmorer.QueuedNextRecipe.Value == rec;
+                    bool isUnl = _selectedLandmarkArmorer.IsRecipeUnlocked(rec);
+
+                    Color prevBg = GUI.backgroundColor;
+                    GUI.backgroundColor = isSel ? new Color(0.95f, 0.78f, 0.34f)
+                        : (isQ ? new Color(0.45f, 0.82f, 0.96f) : (isUnl ? Color.white : new Color(0.55f, 0.55f, 0.58f)));
+
+                    string lbl = !isUnl ? "Mail [Keep Lv.2]"
+                        : (isQ ? $"{rec} [NEXT]" : ArmorerProduction.GetRecipeLabel(rec));
+
+                    if (GUI.Button(new Rect(28f + ar * 150f, y, 144f, 34f), lbl, _buttonStyle))
+                    {
+                        GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkArmorer),
+                            recipeIndex = (int)rec,
+                            changeRecipe = true,
+                            localArmorer = _selectedLandmarkArmorer
+                        });
+                    }
+                    GUI.backgroundColor = prevBg;
+                }
+                y += 40f;
+
+                int armMin = _selectedLandmarkArmorer.minSourceStock;
+                int prevArmMin = armMin;
+                DrawMinSourceReserveRow(ref y, ref armMin, _selectedLandmarkArmorer.PrimaryInputResource,
+                    VillageStockpile.GetTotal(_selectedLandmarkArmorer.PrimaryInputResource), _selectedLandmarkArmorer.IsBelowMinSourceReserve);
+                if (armMin != prevArmMin)
+                {
+                    GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkArmorer),
+                        minSourceStock = armMin,
+                        changeMinSource = true,
+                        localArmorer = _selectedLandmarkArmorer
+                    });
+                }
+
+                int armLim = _selectedLandmarkArmorer.productionLimit;
+                int prevArmLim = armLim;
+                DrawProductionLimitRow(ref y, ref armLim,
+                    VillageStockpile.GetTotal(_selectedLandmarkArmorer.PrimaryOutputResource),
+                    _selectedLandmarkArmorer.IsAtProductionLimit);
+                if (armLim != prevArmLim)
+                {
+                    GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkArmorer),
+                        productionLimit = armLim,
+                        changeLimit = true,
+                        localArmorer = _selectedLandmarkArmorer
+                    });
+                }
+
+                GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkArmorer.GetStatusSummary(), _skillsLabelStyle);
+                y += 22f;
+
+                Rect armProgBg = new Rect(28f, y, 286f, 10f);
+                GUI.DrawTexture(armProgBg, _hpBgTexture);
+                GUI.DrawTexture(new Rect(armProgBg.x, armProgBg.y, armProgBg.width * _selectedLandmarkArmorer.NormalizedProgress, armProgBg.height), _hpAmberTexture);
+                y += 18f;
+            }
+
             if (hasShieldmaker)
             {
-                GUI.Label(new Rect(28f, y, 296f, 20f), $"Joiners: {_selectedLandmarkShieldmaker.ActiveWorkerCount} / {_selectedLandmarkShieldmaker.MaxWorkers} ({_selectedLandmarkShieldmaker.GetAssignedWorkersLabel()})", _subLabelStyle);
-                y += 22f;
+                DrawWorkshopWorkerRow(ref y, "Joiners", _selectedLandmarkShieldmaker);
 
                 int pIn = _selectedLandmarkShieldmaker.GetLocalInputAmount(ResourceType.Planks);
                 int iIn = _selectedLandmarkShieldmaker.GetLocalInputAmount(ResourceType.IronIngot);
@@ -1773,6 +1938,22 @@ public class InventoryHUD : MonoBehaviour
                     GUI.backgroundColor = prevBg;
                 }
                 y += 40f;
+
+                int smMin = _selectedLandmarkShieldmaker.minSourceStock;
+                int prevSmMin = smMin;
+                DrawMinSourceReserveRow(ref y, ref smMin, ResourceType.Planks,
+                    VillageStockpile.GetTotal(ResourceType.Planks), _selectedLandmarkShieldmaker.IsBelowMinSourceReserve);
+                if (smMin != prevSmMin)
+                {
+                    GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkShieldmaker),
+                        minSourceStock = smMin,
+                        changeMinSource = true,
+                        localShieldmaker = _selectedLandmarkShieldmaker
+                    });
+                }
 
                 int curLimit = _selectedLandmarkShieldmaker.productionLimit;
                 int prevLimit = curLimit;
@@ -1824,8 +2005,7 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasRefinery)
             {
-                GUI.Label(new Rect(28f, y, 296f, 20f), $"Workers: {_selectedLandmarkRefinery.ActiveWorkerCount} / {_selectedLandmarkRefinery.maxWorkers} ({_selectedLandmarkRefinery.GetAssignedWorkersLabel()})", _subLabelStyle);
-                y += 21f;
+                DrawWorkshopWorkerRow(ref y, "Workers", _selectedLandmarkRefinery);
 
                 int localIn = _selectedLandmarkRefinery.GetLocalInputAmount(_selectedLandmarkRefinery.inputResource);
                 GUI.Label(new Rect(28f, y, 296f, 19f), $"Recipe: {_selectedLandmarkRefinery.GetRecipeSummary()}  |  In: {localIn}", _skillsLabelStyle);
@@ -1864,9 +2044,38 @@ public class InventoryHUD : MonoBehaviour
                     y += 32f;
                 }
 
-                DrawProductionLimitRow(ref y, ref _selectedLandmarkRefinery.productionLimit,
+                int refMin = _selectedLandmarkRefinery.minSourceStock;
+                int prevRefMin = refMin;
+                DrawMinSourceReserveRow(ref y, ref refMin, _selectedLandmarkRefinery.inputResource,
+                    VillageStockpile.GetTotal(_selectedLandmarkRefinery.inputResource), _selectedLandmarkRefinery.IsBelowMinSourceReserve);
+                if (refMin != prevRefMin)
+                {
+                    GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkRefinery),
+                        minSourceStock = refMin,
+                        changeMinSource = true,
+                        localRefinery = _selectedLandmarkRefinery
+                    });
+                }
+
+                int refLim = _selectedLandmarkRefinery.productionLimit;
+                int prevRefLim = refLim;
+                DrawProductionLimitRow(ref y, ref refLim,
                     VillageStockpile.GetTotal(_selectedLandmarkRefinery.outputResource),
                     _selectedLandmarkRefinery.IsAtProductionLimit);
+                if (refLim != prevRefLim)
+                {
+                    GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkRefinery),
+                        productionLimit = refLim,
+                        changeLimit = true,
+                        localRefinery = _selectedLandmarkRefinery
+                    });
+                }
 
                 GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkRefinery.GetStatusSummary(), _skillsLabelStyle);
                 y += 21f;
@@ -1901,21 +2110,78 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasWoodcutter)
             {
-                GUI.Label(new Rect(28f, y, 296f, 20f), $"Woodcutters: {_selectedLandmarkWoodcutter.ActiveWoodcutterCount} / {_selectedLandmarkWoodcutter.maxWoodcutters} ({_selectedLandmarkWoodcutter.GetAssignedWoodcuttersLabel()})", _subLabelStyle);
-                y += 22f;
-                if (_selectedLandmarkWoodcutter.ActiveWoodcutterCount > 0)
+                GUI.Label(new Rect(28f, y + 2f, 202f, 20f), $"Woodcutters: {_selectedLandmarkWoodcutter.ActiveWoodcutterCount} / {_selectedLandmarkWoodcutter.maxWoodcutters}", _subLabelStyle);
+                bool prevWEn = GUI.enabled;
+                GUI.enabled = _selectedLandmarkWoodcutter.ActiveWoodcutterCount > 0;
+                if (GUI.Button(new Rect(236f, y, 36f, 22f), "-", _buttonStyle))
                 {
-                    if (GUI.Button(new Rect(28f, y, 130f, 22f), "Unassign All", _buttonStyle))
+                    GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
                     {
-                        _selectedLandmarkWoodcutter.UnassignAllWoodcutters();
-                    }
-                    y += 26f;
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkWoodcutter),
+                        unassignOne = true,
+                        localWoodcutter = _selectedLandmarkWoodcutter
+                    });
                 }
-                else
+                GUI.enabled = _selectedLandmarkWoodcutter.ActiveWoodcutterCount < _selectedLandmarkWoodcutter.maxWoodcutters;
+                if (GUI.Button(new Rect(276f, y, 36f, 22f), "+", _buttonStyle))
                 {
-                    GUI.Label(new Rect(28f, y, 296f, 20f), "Right-click with villagers to assign Woodcutters", _skillsLabelStyle);
-                    y += 22f;
+                    RTSVillager avail = RTSVillager.FindNearestAvailableWorker(_selectedLandmarkWoodcutter.transform.position, GameCommandDispatcher.LocalPlayerFactionId);
+                    if (avail != null)
+                    {
+                        GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            unitEntityIds = new[] { GameCommandDispatcher.GetEntityId(avail) },
+                            workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkWoodcutter),
+                            localUnits = new[] { avail },
+                            localWoodcutter = _selectedLandmarkWoodcutter
+                        });
+                    }
+                    else InventoryHUD.ShowStatusMessage("No idle unassigned villagers available!", 2.2f);
                 }
+                GUI.enabled = prevWEn;
+                y += 26f;
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Assigned: {_selectedLandmarkWoodcutter.GetAssignedWoodcuttersLabel()}", _skillsLabelStyle);
+                y += 22f;
+            }
+
+            if (hasStoneCamp)
+            {
+                GUI.Label(new Rect(28f, y + 2f, 202f, 20f), $"Miners: {_selectedLandmarkStoneCamp.ActiveMinerCount} / {_selectedLandmarkStoneCamp.maxMiners}", _subLabelStyle);
+                bool prevSEn = GUI.enabled;
+                GUI.enabled = _selectedLandmarkStoneCamp.ActiveMinerCount > 0;
+                if (GUI.Button(new Rect(236f, y, 36f, 22f), "-", _buttonStyle))
+                {
+                    GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkStoneCamp),
+                        unassignOne = true,
+                        localStoneCamp = _selectedLandmarkStoneCamp
+                    });
+                }
+                GUI.enabled = _selectedLandmarkStoneCamp.ActiveMinerCount < _selectedLandmarkStoneCamp.maxMiners;
+                if (GUI.Button(new Rect(276f, y, 36f, 22f), "+", _buttonStyle))
+                {
+                    RTSVillager avail = RTSVillager.FindNearestAvailableWorker(_selectedLandmarkStoneCamp.transform.position, GameCommandDispatcher.LocalPlayerFactionId);
+                    if (avail != null)
+                    {
+                        GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            unitEntityIds = new[] { GameCommandDispatcher.GetEntityId(avail) },
+                            workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkStoneCamp),
+                            localUnits = new[] { avail },
+                            localStoneCamp = _selectedLandmarkStoneCamp
+                        });
+                    }
+                    else InventoryHUD.ShowStatusMessage("No idle unassigned villagers available!", 2.2f);
+                }
+                GUI.enabled = prevSEn;
+                y += 26f;
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Assigned: {_selectedLandmarkStoneCamp.GetAssignedMinersLabel()}", _skillsLabelStyle);
+                y += 22f;
             }
 
             if (hasSiegeWorkshop)
@@ -2076,10 +2342,40 @@ public class InventoryHUD : MonoBehaviour
 
                 if (_selectedLandmarkStorage.role == StorageRole.Deposit)
                 {
-                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Haulers: {_selectedLandmarkStorage.AssignedHaulerCount} / {_selectedLandmarkStorage.maxAssignedHaulers} ({_selectedLandmarkStorage.GetAssignedHaulersLabel()})", _subLabelStyle);
+                    GUI.Label(new Rect(28f, y + 2f, 202f, 20f), $"Haulers: {_selectedLandmarkStorage.AssignedHaulerCount} / {_selectedLandmarkStorage.maxAssignedHaulers}", _subLabelStyle);
+                    bool prevHEn = GUI.enabled;
+                    GUI.enabled = _selectedLandmarkStorage.AssignedHaulerCount > 0;
+                    if (GUI.Button(new Rect(236f, y, 36f, 22f), "-", _buttonStyle))
+                    {
+                        GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkStorage),
+                            unassignOne = true,
+                            localStorage = _selectedLandmarkStorage
+                        });
+                    }
+                    GUI.enabled = _selectedLandmarkStorage.AssignedHaulerCount < _selectedLandmarkStorage.maxAssignedHaulers;
+                    if (GUI.Button(new Rect(276f, y, 36f, 22f), "+", _buttonStyle))
+                    {
+                        RTSVillager avail = RTSVillager.FindNearestAvailableWorker(_selectedLandmarkStorage.transform.position, GameCommandDispatcher.LocalPlayerFactionId);
+                        if (avail != null)
+                        {
+                            GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                            {
+                                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                                unitEntityIds = new[] { GameCommandDispatcher.GetEntityId(avail) },
+                                workplaceEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkStorage),
+                                localUnits = new[] { avail },
+                                localStorage = _selectedLandmarkStorage
+                            });
+                        }
+                        else InventoryHUD.ShowStatusMessage("No idle unassigned villagers available!", 2.2f);
+                    }
+                    GUI.enabled = prevHEn;
+                    y += 26f;
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Assigned: {_selectedLandmarkStorage.GetAssignedHaulersLabel()}", _skillsLabelStyle);
                     y += 22f;
-                    GUI.Label(new Rect(28f, y, 296f, 20f), "Right-click with empty villager to assign Hauler", _skillsLabelStyle);
-                    y += 24f;
                 }
             }
             else if (hasInventory)
@@ -2719,6 +3015,74 @@ public class InventoryHUD : MonoBehaviour
         DrawAltBuildingWorkerBadges(cam, camPos);
 
         GUI.contentColor = prevContent;
+    }
+
+    private void DrawWorkshopWorkerRow(ref float y, string rolePlural, IProductionWorkshop ws)
+    {
+        if (ws == null) return;
+        GUI.Label(new Rect(28f, y + 2f, 202f, 20f), $"{rolePlural}: {ws.ActiveWorkerCount} / {ws.MaxWorkers} ({ws.GetAssignedWorkersLabel()})", _subLabelStyle);
+
+        bool prevEn = GUI.enabled;
+        GUI.enabled = ws.ActiveWorkerCount > 0;
+        if (GUI.Button(new Rect(236f, y, 36f, 22f), "-", _buttonStyle))
+        {
+            GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+            {
+                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                workplaceEntityId = GameCommandDispatcher.GetEntityId(ws as Component),
+                unassignOne = true,
+                localWorkshop = ws
+            });
+        }
+
+        GUI.enabled = ws.ActiveWorkerCount < ws.MaxWorkers;
+        if (GUI.Button(new Rect(276f, y, 36f, 22f), "+", _buttonStyle))
+        {
+            RTSVillager avail = RTSVillager.FindNearestAvailableWorker(ws.WorkshopTransform.position, GameCommandDispatcher.LocalPlayerFactionId);
+            if (avail != null)
+            {
+                GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+                {
+                    senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                    unitEntityIds = new[] { GameCommandDispatcher.GetEntityId(avail) },
+                    workplaceEntityId = GameCommandDispatcher.GetEntityId(ws as Component),
+                    localUnits = new[] { avail },
+                    localWorkshop = ws
+                });
+            }
+            else
+            {
+                InventoryHUD.ShowStatusMessage("No idle unassigned villagers available!", 2.2f);
+            }
+        }
+        GUI.enabled = prevEn;
+        y += 26f;
+    }
+
+    private void DrawMinSourceReserveRow(ref float y, ref int minSource, ResourceType srcType, int currentSrcStock, bool belowReserve)
+    {
+        string text = minSource <= 0
+            ? $"Keep Min {srcType}: 0 (Have: {currentSrcStock})"
+            : (belowReserve ? $"Keep Min {srcType}: {minSource} (PAUSED {currentSrcStock})" : $"Keep Min {srcType}: {minSource} (Have: {currentSrcStock})");
+
+        Color prevCol = GUI.contentColor;
+        if (belowReserve) GUI.contentColor = new Color(0.85f, 0.32f, 0.14f);
+        GUI.Label(new Rect(28f, y + 2f, 184f, 20f), text, _skillsLabelStyle);
+        GUI.contentColor = prevCol;
+
+        if (GUI.Button(new Rect(214f, y, 32f, 22f), "-5", _buttonStyle))
+        {
+            minSource = Mathf.Max(0, minSource - 5);
+        }
+        if (GUI.Button(new Rect(250f, y, 32f, 22f), "+5", _buttonStyle))
+        {
+            minSource += 5;
+        }
+        if (GUI.Button(new Rect(286f, y, 28f, 22f), "0", _buttonStyle))
+        {
+            minSource = 0;
+        }
+        y += 26f;
     }
 
     private void DrawProductionLimitRow(ref float y, ref int limit, int currentStock, bool atLimit)
