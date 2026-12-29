@@ -14,17 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TechDefinition
   techId: fletching
   displayName: Fletching
-  description: Balanced broadhead arrows and goose-feather fletching increase Archery damage.
+  description: Balanced shafts boost Archer & Crossbowman damage by +20%.
   icon: {fileID: 0}
   category: 1
-  woodCost: 8
+  requiredKeepLevel: 2
+  woodCost: 12
   stoneCost: 0
-  ironCost: 4
+  ironCost: 6
   foodCost: 0
-  goldCost: 4
+  goldCost: 8
   researchSeconds: 24
-  prerequisites:
-  - {fileID: 11400000, guid: 1e3a94f6ee44df045a6ec6cdac9b9736, type: 2}
+  prerequisites: []
   gatherSpeedBonus: 0
   woodGatherSpeedBonus: 0
   miningGatherSpeedBonus: 0
@@ -33,4 +33,5 @@ MonoBehaviour:
   meleeDamageBonus: 0
   rangedDamageBonus: 0.2
   wallHpBonus: 0
+  tradeAndTaxBonus: 0
   unlocksBuildingId: 

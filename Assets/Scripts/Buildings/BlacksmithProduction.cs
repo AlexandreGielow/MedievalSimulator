@@ -7,7 +7,8 @@ public enum WeaponRecipeType
     Sword = 0,
     Bow = 1,
     Spear = 2,
-    Crossbow = 3
+    Crossbow = 3,
+    MailArmor = 5
 }
 
 /// <summary>
@@ -19,7 +20,7 @@ public enum WeaponRecipeType
 [RequireComponent(typeof(EntityLevel))]
 [RequireComponent(typeof(Inventory))]
 [RequireComponent(typeof(StorageNode))]
-public class BlacksmithProduction : MonoBehaviour
+public class BlacksmithProduction : MonoBehaviour, IProductionWorkshop
 {
     [Header("References")]
     public EntityLevel entityLevel;
@@ -34,6 +35,7 @@ public class BlacksmithProduction : MonoBehaviour
     public float bowCraftSeconds = 9f;
     public float spearCraftSeconds = 10f;
     public float crossbowCraftSeconds = 12f;
+    public float mailArmorCraftSeconds = 12f;
     public int xpPerWeaponCrafted = 15;
 
     [Header("Smith Slots")]
@@ -46,7 +48,10 @@ public class BlacksmithProduction : MonoBehaviour
     [SerializeField] private float craftingProgress;
 
     private readonly Dictionary<RTSVillager, int> _spotAssignments = new Dictionary<RTSVillager, int>();
+    private readonly Dictionary<ResourceType, int> _localInputStock = new Dictionary<ResourceType, int>();
+    private readonly Dictionary<RTSVillager, KeyValuePair<ResourceType, int>> _incomingInputReservations = new Dictionary<RTSVillager, KeyValuePair<ResourceType, int>>();
     private Inventory _stockpileInventory;
+    private float _anvilSfxTimer;
 
     public bool IsCraftingActive => isCraftingActive;
     public float CraftingProgress => craftingProgress;
@@ -63,6 +68,27 @@ public class BlacksmithProduction : MonoBehaviour
             return activeSmiths.Count;
         }
     }
+
+    // IProductionWorkshop implementation
+    public Transform WorkshopTransform => transform;
+    public string WorkshopName => gameObject.name;
+    public bool IsWorkshopActive => isActiveAndEnabled;
+    public bool IsProducing => isCraftingActive;
+    public int ActiveWorkerCount => ActiveSmithCount;
+    public int MaxWorkers => maxSmiths;
+    public StorageNode OutputStorageNode => storageNode;
+    public ToolType PreferredWorkTool => ToolType.Pickaxe;
+    public bool TryRegisterWorker(RTSVillager villager, out Vector3 standPosition, out Vector3 lookTarget) => TryRegisterSmith(villager, out standPosition, out lookTarget);
+    public void UnregisterWorker(RTSVillager villager) => UnregisterSmith(villager);
+    public string GetAssignedWorkersLabel() => GetAssignedSmithsLabel();
+
+    [Header("Production Limit (0 = Unlimited)")]
+    [Min(0)] public int productionLimit = 0;
+
+    private WeaponRecipeType? _queuedNextRecipe;
+
+    public WeaponRecipeType? QueuedNextRecipe => _queuedNextRecipe;
+    public bool IsAtProductionLimit => productionLimit > 0 && GetTotalVillageWeaponCount(GetOutputResource(activeRecipe)) >= productionLimit;
 
     public event Action OnProductionChanged;
 
@@ -111,9 +137,14 @@ public class BlacksmithProduction : MonoBehaviour
 
         ResourceType outputWeapon = GetOutputResource(activeRecipe);
 
-        // Start a new batch if idle, output buffer has room, and inputs are available.
+        // Start a new batch if idle, under production limit, output buffer has room, and inputs are available.
         if (!isCraftingActive)
         {
+            if (IsAtProductionLimit)
+            {
+                return;
+            }
+
             if (!IsRecipeUnlocked(activeRecipe))
             {
                 return;
@@ -126,6 +157,17 @@ public class BlacksmithProduction : MonoBehaviour
 
             if (!TryConsumeRecipeInputs(activeRecipe))
             {
+                if (_incomingInputReservations.Count == 0)
+                {
+                    VillageToastHUD.Push(
+                        "Workshop Out of Input",
+                        $"Blacksmith needs {GetRecipeCostLabel(activeRecipe)} for {activeRecipe}.",
+                        ToastCategory.Warning,
+                        transform.position,
+                        duration: 7f,
+                        dedupeKey: $"bs_input_{GetEntityId()}",
+                        dedupeCooldownSeconds: 45f);
+                }
                 return;
             }
 
@@ -139,7 +181,14 @@ public class BlacksmithProduction : MonoBehaviour
         float smithCountMult = 1f + Mathf.Max(0, workingSmiths - 1) * 0.55f;
         float rate = timeMult * levelMult * avgSkillMult * smithCountMult;
 
-        craftingProgress += Time.deltaTime * rate;
+        craftingProgress += Time.deltaTime * rate * GamePacingProfile.Active.refiningSpeedMultiplier;
+
+        _anvilSfxTimer += Time.deltaTime;
+        if (_anvilSfxTimer >= 2.4f)
+        {
+            _anvilSfxTimer = 0f;
+            VillageAudioManager.PlaySfx(VillageSfx.AnvilClang, transform.position, 0.55f);
+        }
 
         if (craftingProgress >= Mathf.Max(0.5f, CurrentRecipeDuration))
         {
@@ -158,17 +207,24 @@ public class BlacksmithProduction : MonoBehaviour
 
         if (activeRecipe == nextRecipe)
         {
+            if (_queuedNextRecipe.HasValue)
+            {
+                _queuedNextRecipe = null;
+                OnProductionChanged?.Invoke();
+            }
             return true;
         }
 
-        // Refund materials if switching mid-forge.
-        if (isCraftingActive)
+        // Wait for the current item to finish forging before switching to the newly selected recipe.
+        if (isCraftingActive && craftingProgress > 0.01f)
         {
-            RefundRecipeInputs(activeRecipe);
-            isCraftingActive = false;
-            craftingProgress = 0f;
+            _queuedNextRecipe = nextRecipe;
+            InventoryHUD.ShowStatusMessage($"Queued {nextRecipe} — will switch after current {activeRecipe} finishes.", 2.4f);
+            OnProductionChanged?.Invoke();
+            return true;
         }
 
+        _queuedNextRecipe = null;
         activeRecipe = nextRecipe;
         OnProductionChanged?.Invoke();
         return true;
@@ -227,6 +283,189 @@ public class BlacksmithProduction : MonoBehaviour
         if (villager == null) return;
         activeSmiths.Remove(villager);
         _spotAssignments.Remove(villager);
+        _incomingInputReservations.Remove(villager);
+    }
+
+    public int GetLocalInputAmount(ResourceType type)
+    {
+        return _localInputStock.TryGetValue(type, out int amt) ? amt : 0;
+    }
+
+    public void AddLocalInput(ResourceType type, int amount)
+    {
+        if (amount <= 0) return;
+        _localInputStock[type] = GetLocalInputAmount(type) + amount;
+        if (_queuedNextRecipe.HasValue)
+        {
+            activeRecipe = _queuedNextRecipe.Value;
+            _queuedNextRecipe = null;
+            InventoryHUD.ShowStatusMessage($"Blacksmith switched to forging {activeRecipe}s.", 2.0f);
+        }
+
+        OnProductionChanged?.Invoke();
+    }
+
+    public void ReserveIncomingInput(RTSVillager worker, ResourceType type, int amount)
+    {
+        if (worker == null || amount <= 0) return;
+        _incomingInputReservations[worker] = new KeyValuePair<ResourceType, int>(type, amount);
+    }
+
+    public void ReleaseIncomingInput(RTSVillager worker)
+    {
+        if (worker == null) return;
+        _incomingInputReservations.Remove(worker);
+    }
+
+    public int GetPendingIncomingInput(ResourceType type, RTSVillager excludeWorker = null)
+    {
+        int total = 0;
+        List<RTSVillager> stale = null;
+        foreach (KeyValuePair<RTSVillager, KeyValuePair<ResourceType, int>> kvp in _incomingInputReservations)
+        {
+            RTSVillager w = kvp.Key;
+            bool activeFetch = w != null && w.IsAlive &&
+                               (w.CurrentState == RTSVillager.VillagerState.WalkingToFetchInput ||
+                                w.CurrentState == RTSVillager.VillagerState.ReturningWithInput ||
+                                w.CurrentState == RTSVillager.VillagerState.HaulingSupplyToWorkshop);
+            if (!activeFetch)
+            {
+                if (stale == null) stale = new List<RTSVillager>();
+                stale.Add(w);
+                continue;
+            }
+
+            if (w != excludeWorker && kvp.Value.Key == type)
+            {
+                total += kvp.Value.Value;
+            }
+        }
+
+        if (stale != null)
+        {
+            for (int i = 0; i < stale.Count; i++) _incomingInputReservations.Remove(stale[i]);
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// Checks if this workshop's local input buffer (plus in-flight reservations) lacks
+    /// Wood or Iron for its active recipe, returning the missing ResourceType and desired batch amount.
+    /// </summary>
+    public bool TryGetMissingRecipeInput(RTSVillager worker, out ResourceType missingType, out int missingAmount)
+    {
+        missingType = ResourceType.Iron;
+        missingAmount = 0;
+
+        if (!IsRecipeUnlocked(activeRecipe))
+        {
+            return false;
+        }
+
+        ResourceType outputWeapon = GetOutputResource(activeRecipe);
+        if (storageNode != null && !storageNode.HasSpaceFor(outputWeapon, 1))
+        {
+            return false;
+        }
+
+        GetRecipeInputs(activeRecipe, out ResourceType metalType, out int metalCost, out ResourceType timberType, out int timberCost);
+
+        bool needMetal = false;
+        int metalNeedAmt = 0;
+        if (metalCost > 0)
+        {
+            int have = GetLocalInputAmount(metalType) + GetPendingIncomingInput(metalType, worker);
+            if (have < metalCost)
+            {
+                needMetal = true;
+                metalNeedAmt = Mathf.Max(1, metalCost * 2 - have);
+            }
+        }
+
+        bool needTimber = false;
+        int timberNeedAmt = 0;
+        if (timberCost > 0)
+        {
+            int have = GetLocalInputAmount(timberType) + GetPendingIncomingInput(timberType, worker);
+            if (have < timberCost)
+            {
+                needTimber = true;
+                timberNeedAmt = Mathf.Max(1, timberCost * 2 - have);
+            }
+        }
+
+        if (!needMetal && !needTimber)
+        {
+            return false;
+        }
+
+        // If both ingredients are needed, prefer whichever one is actually available in town storage
+        // so the smith never deadlocks waiting on missing IronIngots while Planks are sitting ready.
+        LogisticsManager lm = LogisticsManager.Instance;
+        if (needMetal && needTimber && lm != null)
+        {
+            bool metalAvail = lm.TryFindSourceForResource(metalType, 1, transform.position, worker, out _, excludeNode: storageNode);
+            bool timberAvail = lm.TryFindSourceForResource(timberType, 1, transform.position, worker, out _, excludeNode: storageNode);
+
+            if (!metalAvail && timberAvail)
+            {
+                missingType = timberType;
+                missingAmount = timberNeedAmt;
+                return true;
+            }
+        }
+
+        if (needMetal)
+        {
+            missingType = metalType;
+            missingAmount = metalNeedAmt;
+            return true;
+        }
+
+        missingType = timberType;
+        missingAmount = timberNeedAmt;
+        return true;
+    }
+
+    public string GetAssignedSmithsLabel()
+    {
+        PruneNullSmiths();
+        if (activeSmiths.Count == 0) return "None";
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(64);
+        for (int i = 0; i < activeSmiths.Count; i++)
+        {
+            if (i > 0) sb.Append(", ");
+            sb.Append(activeSmiths[i].name);
+        }
+        return sb.ToString();
+    }
+
+    public List<ResourceEntryData> CaptureLocalInputStock()
+    {
+        List<ResourceEntryData> list = new List<ResourceEntryData>();
+        foreach (KeyValuePair<ResourceType, int> kvp in _localInputStock)
+        {
+            if (kvp.Value > 0)
+            {
+                list.Add(new ResourceEntryData { type = kvp.Key, amount = kvp.Value });
+            }
+        }
+        return list;
+    }
+
+    public void RestoreLocalInputStock(List<ResourceEntryData> savedInputs)
+    {
+        _localInputStock.Clear();
+        _incomingInputReservations.Clear();
+        if (savedInputs == null) return;
+        for (int i = 0; i < savedInputs.Count; i++)
+        {
+            if (savedInputs[i] != null && savedInputs[i].amount > 0)
+            {
+                _localInputStock[savedInputs[i].type] = savedInputs[i].amount;
+            }
+        }
     }
 
     public string GetStatusSummary()
@@ -238,11 +477,27 @@ public class BlacksmithProduction : MonoBehaviour
         {
             int pct = Mathf.RoundToInt(NormalizedProgress * 100f);
             return working > 0
-                ? $"Forging {output}... {pct}%"
+                ? $"Crafting {output}... {pct}%"
                 : $"Paused ({output} {pct}% — assign Smith)";
         }
 
-        if (working <= 0)
+        // Check if an assigned smith is actively out fetching missing ingredients!
+        for (int i = 0; i < activeSmiths.Count; i++)
+        {
+            RTSVillager v = activeSmiths[i];
+            if (v != null && v.IsAlive &&
+                (v.CurrentState == RTSVillager.VillagerState.WalkingToFetchInput ||
+                 v.CurrentState == RTSVillager.VillagerState.ReturningWithInput))
+            {
+                ResourceType ft = v.FetchResourceType;
+                int haveLocal = GetLocalInputAmount(ft);
+                GetRecipeInputs(activeRecipe, out ResourceType mType, out int mReq, out ResourceType tType, out int tReq);
+                int req = ft == mType ? mReq : (ft == tType ? tReq : 1);
+                return $"Fetching {ft} ({haveLocal}/{req}) -> Crafting {output}";
+            }
+        }
+
+        if (ActiveSmithCount <= 0)
         {
             return "Idle (Right-click with villager to assign Smith)";
         }
@@ -258,10 +513,16 @@ public class BlacksmithProduction : MonoBehaviour
             return "Weapon rack full! Haul weapons to stockpile.";
         }
 
-        GetRecipeCost(activeRecipe, out int woodCost, out int ironCost);
-        if (!HasVillageInputs(woodCost, ironCost))
+        GetRecipeInputs(activeRecipe, out ResourceType metalType, out int metalCost, out ResourceType timberType, out int timberCost);
+        int localMetal = GetLocalInputAmount(metalType);
+        int localTimber = GetLocalInputAmount(timberType);
+        if (localMetal < metalCost)
         {
-            return $"Waiting for inputs ({ironCost}I {woodCost}W)";
+            return $"Needs {metalType} ({localMetal}/{metalCost}) — waiting for fetch/supply";
+        }
+        if (localTimber < timberCost)
+        {
+            return $"Needs {timberType} ({localTimber}/{timberCost}) — waiting for fetch/supply";
         }
 
         return $"Preparing {output}...";
@@ -269,9 +530,16 @@ public class BlacksmithProduction : MonoBehaviour
 
     public void RestoreProductionState(int savedRecipeIndex, bool savedCraftingActive, float savedProgress)
     {
-        activeRecipe = (WeaponRecipeType)Mathf.Clamp(savedRecipeIndex, 0, 3);
+        activeRecipe = (WeaponRecipeType)Mathf.Clamp(savedRecipeIndex, 0, 4);
         isCraftingActive = savedCraftingActive;
         craftingProgress = Mathf.Clamp(savedProgress, 0f, Mathf.Max(0.5f, CurrentRecipeDuration));
+        if (_queuedNextRecipe.HasValue)
+        {
+            activeRecipe = _queuedNextRecipe.Value;
+            _queuedNextRecipe = null;
+            InventoryHUD.ShowStatusMessage($"Blacksmith switched to forging {activeRecipe}s.", 2.0f);
+        }
+
         OnProductionChanged?.Invoke();
     }
 
@@ -282,37 +550,64 @@ public class BlacksmithProduction : MonoBehaviour
             case WeaponRecipeType.Bow: return ResourceType.Bow;
             case WeaponRecipeType.Spear: return ResourceType.Spear;
             case WeaponRecipeType.Crossbow: return ResourceType.Crossbow;
+            case WeaponRecipeType.MailArmor: return ResourceType.MailArmor;
             default: return ResourceType.Sword;
+        }
+    }
+
+    public static void GetRecipeInputs(
+        WeaponRecipeType recipe,
+        out ResourceType metalType,
+        out int metalCost,
+        out ResourceType timberType,
+        out int timberCost)
+    {
+        switch (recipe)
+        {
+            case WeaponRecipeType.Bow:
+                metalType = ResourceType.Iron;
+                metalCost = 1;
+                timberType = ResourceType.Wood;
+                timberCost = 2;
+                break;
+            case WeaponRecipeType.Spear:
+                metalType = ResourceType.IronIngot;
+                metalCost = 1;
+                timberType = ResourceType.Planks;
+                timberCost = 2;
+                break;
+            case WeaponRecipeType.Crossbow:
+                metalType = ResourceType.IronIngot;
+                metalCost = 2;
+                timberType = ResourceType.Planks;
+                timberCost = 2;
+                break;
+            case WeaponRecipeType.MailArmor:
+                metalType = ResourceType.IronIngot;
+                metalCost = 2;
+                timberType = ResourceType.Leather;
+                timberCost = 1;
+                break;
+            default: // Sword
+                metalType = ResourceType.IronIngot;
+                metalCost = 2;
+                timberType = ResourceType.Planks;
+                timberCost = 1;
+                break;
         }
     }
 
     public static void GetRecipeCost(WeaponRecipeType recipe, out int woodCost, out int ironCost)
     {
-        switch (recipe)
-        {
-            case WeaponRecipeType.Bow:
-                woodCost = 2;
-                ironCost = 1;
-                break;
-            case WeaponRecipeType.Spear:
-                woodCost = 2;
-                ironCost = 1;
-                break;
-            case WeaponRecipeType.Crossbow:
-                woodCost = 2;
-                ironCost = 2;
-                break;
-            default: // Sword
-                woodCost = 1;
-                ironCost = 2;
-                break;
-        }
+        GetRecipeInputs(recipe, out _, out ironCost, out _, out woodCost);
     }
 
     public static string GetRecipeCostLabel(WeaponRecipeType recipe)
     {
-        GetRecipeCost(recipe, out int w, out int i);
-        return $"{i}I {w}W";
+        GetRecipeInputs(recipe, out ResourceType mType, out int mCost, out ResourceType tType, out int tCost);
+        string mTok = mType == ResourceType.IronIngot ? "Ing" : "I";
+        string tTok = tType == ResourceType.Planks ? "P" : "W";
+        return $"{mCost}{mTok} {tCost}{tTok}";
     }
 
     public float GetRecipeDuration(WeaponRecipeType recipe)
@@ -322,6 +617,7 @@ public class BlacksmithProduction : MonoBehaviour
             case WeaponRecipeType.Bow: return bowCraftSeconds;
             case WeaponRecipeType.Spear: return spearCraftSeconds;
             case WeaponRecipeType.Crossbow: return crossbowCraftSeconds;
+            case WeaponRecipeType.MailArmor: return mailArmorCraftSeconds;
             default: return swordCraftSeconds;
         }
     }
@@ -408,6 +704,8 @@ public class BlacksmithProduction : MonoBehaviour
         isCraftingActive = false;
         craftingProgress = 0f;
 
+        VillageAudioManager.PlaySfx(VillageSfx.AnvilClang, transform.position, 0.85f);
+
         if (bufferInventory != null)
         {
             bufferInventory.Add(outputWeapon, 1);
@@ -422,37 +720,40 @@ public class BlacksmithProduction : MonoBehaviour
             }
         }
 
+        if (_queuedNextRecipe.HasValue)
+        {
+            activeRecipe = _queuedNextRecipe.Value;
+            _queuedNextRecipe = null;
+            InventoryHUD.ShowStatusMessage($"Blacksmith switched to forging {activeRecipe}s.", 2.0f);
+        }
+
         OnProductionChanged?.Invoke();
     }
 
-    private bool HasVillageInputs(int woodCost, int ironCost)
+    private bool HasLocalInputs(ResourceType metalType, int metalCost, ResourceType timberType, int timberCost)
     {
-        ResolveStockpile();
-        if (_stockpileInventory == null) return false;
-        return (woodCost <= 0 || _stockpileInventory.HasAmount(ResourceType.Wood, woodCost)) &&
-               (ironCost <= 0 || _stockpileInventory.HasAmount(ResourceType.Iron, ironCost));
+        return (timberCost <= 0 || GetLocalInputAmount(timberType) >= timberCost) &&
+               (metalCost <= 0 || GetLocalInputAmount(metalType) >= metalCost);
     }
 
     private bool TryConsumeRecipeInputs(WeaponRecipeType recipe)
     {
-        GetRecipeCost(recipe, out int woodCost, out int ironCost);
-        if (!HasVillageInputs(woodCost, ironCost))
+        GetRecipeInputs(recipe, out ResourceType metalType, out int metalCost, out ResourceType timberType, out int timberCost);
+        if (!HasLocalInputs(metalType, metalCost, timberType, timberCost))
         {
             return false;
         }
 
-        if (woodCost > 0) _stockpileInventory.Remove(ResourceType.Wood, woodCost);
-        if (ironCost > 0) _stockpileInventory.Remove(ResourceType.Iron, ironCost);
+        if (timberCost > 0) _localInputStock[timberType] = Mathf.Max(0, GetLocalInputAmount(timberType) - timberCost);
+        if (metalCost > 0) _localInputStock[metalType] = Mathf.Max(0, GetLocalInputAmount(metalType) - metalCost);
         return true;
     }
 
     private void RefundRecipeInputs(WeaponRecipeType recipe)
     {
-        ResolveStockpile();
-        if (_stockpileInventory == null) return;
-        GetRecipeCost(recipe, out int woodCost, out int ironCost);
-        if (woodCost > 0) _stockpileInventory.Add(ResourceType.Wood, woodCost);
-        if (ironCost > 0) _stockpileInventory.Add(ResourceType.Iron, ironCost);
+        GetRecipeInputs(recipe, out ResourceType metalType, out int metalCost, out ResourceType timberType, out int timberCost);
+        if (timberCost > 0) AddLocalInput(timberType, timberCost);
+        if (metalCost > 0) AddLocalInput(metalType, metalCost);
     }
 
     private int CountWorkingSmiths(out float averageSkillMultiplier)
@@ -525,6 +826,18 @@ public class BlacksmithProduction : MonoBehaviour
         if (entityLevel == null) entityLevel = GetComponent<EntityLevel>();
         if (bufferInventory == null) bufferInventory = GetComponent<Inventory>();
         if (storageNode == null) storageNode = GetComponent<StorageNode>();
+        if (storageNode != null && !storageNode.Accepts(ResourceType.MailArmor))
+        {
+            storageNode.acceptedResources = new[]
+            {
+                ResourceType.Sword,
+                ResourceType.Bow,
+                ResourceType.Spear,
+                ResourceType.Crossbow,
+                ResourceType.Shield,
+                ResourceType.MailArmor
+            };
+        }
         ResolveStockpile();
     }
 

@@ -45,7 +45,8 @@ public class BerryBushRegrowth : MonoBehaviour
             return;
         }
 
-        regrowTimerDays += (Time.deltaTime * tm.speedMultiplier) / tm.secondsPerDay;
+        float deltaDays = (Time.deltaTime * tm.speedMultiplier) / tm.secondsPerDay;
+        regrowTimerDays += deltaDays * tm.GetCropGrowthMultiplier();
         if (regrowTimerDays >= regrowDays)
         {
             regrowTimerDays = 0f;

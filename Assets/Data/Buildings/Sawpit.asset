@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: Sawpit
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Sawpit
+  category: 0
+  icon: {fileID: 2800000, guid: ef12ee36b89572d4fb775a712b20cdce, type: 3}
+  description: Refines raw Wood into milled Planks (1 Wood -> 5 Planks) for weapons, Stone Walls, and Lv. 2+ building upgrades.
+  woodCost: 6
+  stoneCost: 2
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 4.4, y: 3.4, z: 4}
+  prefab: {fileID: 8404866849168577583, guid: 4c26c155b5cd28e42b363ccbd6f068e8, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 1
+  baseStorageCapacity: 25
+  maxLevel: 3
+  requiredTechId: 

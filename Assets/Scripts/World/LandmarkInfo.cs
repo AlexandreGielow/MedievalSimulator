@@ -17,8 +17,11 @@ public class LandmarkInfo : MonoBehaviour
     public Inventory landmarkInventory;
     public Inventory stockpileInventory;
 
-    [Header("Upgrade Costs (Wood & Optional Gold)")]
+    [Header("Upgrade Costs (Wood, Refined Materials & Optional Gold)")]
     public int[] upgradeWoodCosts = new int[] { 5, 12 };
+    public int[] upgradePlanksCosts = new int[0];
+    public int[] upgradeCutStoneCosts = new int[0];
+    public int[] upgradeIronIngotCosts = new int[0];
     public int[] upgradeGoldCosts = new int[0];
 
     [Header("Storage Capacity Per Level (When Inventory Present)")]
@@ -91,25 +94,203 @@ public class LandmarkInfo : MonoBehaviour
 
     public int GetNextUpgradeGoldCost()
     {
-        if (entityLevel == null || entityLevel.IsMaxLevel || upgradeGoldCosts == null || upgradeGoldCosts.Length == 0)
+        return GetLevelArrayCost(upgradeGoldCosts);
+    }
+
+    public int GetNextUpgradePlanksCost()
+    {
+        return GetLevelArrayCost(upgradePlanksCosts);
+    }
+
+    public int GetNextUpgradeCutStoneCost()
+    {
+        return GetLevelArrayCost(upgradeCutStoneCosts);
+    }
+
+    public int GetNextUpgradeIronIngotCost()
+    {
+        return GetLevelArrayCost(upgradeIronIngotCosts);
+    }
+
+    private int GetLevelArrayCost(int[] costs)
+    {
+        if (entityLevel == null || entityLevel.IsMaxLevel || costs == null || costs.Length == 0)
         {
             return 0;
         }
 
-        int index = Mathf.Clamp(entityLevel.level - 1, 0, upgradeGoldCosts.Length - 1);
-        return Mathf.Max(0, upgradeGoldCosts[index]);
+        int index = Mathf.Clamp(entityLevel.level - 1, 0, costs.Length - 1);
+        return Mathf.Max(0, costs[index]);
+    }
+
+    public int GetNextUpgradeClothingCost()
+    {
+        if (entityLevel == null || entityLevel.IsMaxLevel) return 0;
+        if (!GamePacingProfile.Active.strictHousingNeeds) return 0;
+        if (GetComponent<HouseBuilding>() == null) return 0;
+        // Upgrading Houses to Lv. 2 requires 2 Clothing, Lv. 3 requires 4 Clothing (Manor Lords burgage tiering).
+        return entityLevel.level == 1 ? 2 : 4;
     }
 
     public string GetNextUpgradeCostLabel()
     {
         int wood = GetNextUpgradeCost();
+        int planks = GetNextUpgradePlanksCost();
+        int cutStone = GetNextUpgradeCutStoneCost();
+        int ingots = GetNextUpgradeIronIngotCost();
         int gold = GetNextUpgradeGoldCost();
-        if (gold > 0)
+        int clothing = GetNextUpgradeClothingCost();
+
+        if (planks <= 0 && cutStone <= 0 && ingots <= 0 && gold <= 0 && clothing <= 0)
         {
-            return $"{wood}W {gold}G";
+            return $"{wood} Wood";
         }
 
-        return $"{wood} Wood";
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(48);
+        if (wood > 0) sb.Append(wood).Append('W');
+        if (planks > 0) { if (sb.Length > 0) sb.Append(' '); sb.Append(planks).Append('P'); }
+        if (cutStone > 0) { if (sb.Length > 0) sb.Append(' '); sb.Append(cutStone).Append("CS"); }
+        if (ingots > 0) { if (sb.Length > 0) sb.Append(' '); sb.Append(ingots).Append("Ing"); }
+        if (gold > 0) { if (sb.Length > 0) sb.Append(' '); sb.Append(gold).Append('G'); }
+        if (clothing > 0) { if (sb.Length > 0) sb.Append(' '); sb.Append(clothing).Append("Clth"); }
+        return sb.Length > 0 ? sb.ToString() : "Free";
+    }
+
+    /// <summary>
+    /// Returns a concise, player-facing description of what upgrading this building to the next level grants
+    /// (e.g., storage capacity jump, extra workers/housing/garrison, faster production, Age unlock).
+    /// </summary>
+    public string GetNextUpgradeBenefitsSummary()
+    {
+        if (entityLevel == null || entityLevel.IsMaxLevel)
+        {
+            return string.Empty;
+        }
+
+        int curLv = Mathf.Max(1, entityLevel.level);
+        int nextLv = curLv + 1;
+        System.Collections.Generic.List<string> perks = new System.Collections.Generic.List<string>(4);
+
+        KeepBuilding keep = GetComponent<KeepBuilding>();
+        if (keep != null)
+        {
+            string ageLabel = nextLv >= 3 ? "Age III (Stone Keep)" : "Age II (Wooden Hall)";
+            string tierRoman = nextLv >= 3 ? "III" : "II";
+            perks.Add($"Unlocks {ageLabel}");
+            perks.Add($"Promotes Militia to Tier {tierRoman}");
+            perks.Add("+Keep HP");
+        }
+
+        HouseBuilding house = GetComponent<HouseBuilding>();
+        if (house != null)
+        {
+            int curCap = curLv == 1 ? 2 : (curLv == 2 ? 3 : 4);
+            int nextCap = nextLv == 2 ? 3 : 4;
+            perks.Add($"Housing {curCap}->{nextCap}");
+            perks.Add("+Tax yield & Approval");
+        }
+
+        DefensiveStructure def = GetComponent<DefensiveStructure>();
+        if (def != null)
+        {
+            if (def.healthPerLevel != null && def.healthPerLevel.Length > 0)
+            {
+                int curHp = def.healthPerLevel[Mathf.Clamp(curLv - 1, 0, def.healthPerLevel.Length - 1)];
+                int nextHp = def.healthPerLevel[Mathf.Clamp(nextLv - 1, 0, def.healthPerLevel.Length - 1)];
+                if (nextHp > curHp) perks.Add($"HP {curHp}->{nextHp}");
+            }
+            if (def.defenseType == DefenseType.Tower && def.towerGarrisonPerLevel != null && def.towerGarrisonPerLevel.Length > 0)
+            {
+                int curG = def.towerGarrisonPerLevel[Mathf.Clamp(curLv - 1, 0, def.towerGarrisonPerLevel.Length - 1)];
+                int nextG = def.towerGarrisonPerLevel[Mathf.Clamp(nextLv - 1, 0, def.towerGarrisonPerLevel.Length - 1)];
+                if (nextG > curG) perks.Add($"Garrison {curG}->{nextG}");
+                perks.Add("+2m firing range");
+            }
+        }
+
+        if (GetComponent<BlacksmithProduction>() != null)
+        {
+            perks.Add("+1 Smith slot & faster forging");
+        }
+
+        if (GetComponent<ShieldmakerProduction>() != null)
+        {
+            perks.Add("+1 Joiner slot & faster crafting");
+        }
+
+        RefineryProduction refinery = GetComponent<RefineryProduction>();
+        if (refinery != null)
+        {
+            perks.Add("+1 Worker slot & faster refining");
+        }
+
+        if (GetComponent<WoodcutterCampBuilding>() != null)
+        {
+            perks.Add("Faster woodcutting & larger log buffer");
+        }
+
+        if (GetComponent<ForesterLodgeBuilding>() != null)
+        {
+            perks.Add("Faster sapling planting & wider range");
+        }
+
+        if (GetComponent<FishermanHutBuilding>() != null)
+        {
+            perks.Add("Faster fishing & bigger catch buffer");
+        }
+
+        if (GetComponent<SmelterBuilding>() != null)
+        {
+            perks.Add("+25% village ore smelting speed");
+        }
+
+        if (GetComponent<MilitaryTrainingBuilding>() != null)
+        {
+            perks.Add("Faster soldier training");
+        }
+
+        if (GetComponent<ResearchHallBuilding>() != null)
+        {
+            perks.Add("Faster research & +Scholar speed");
+        }
+
+        if (GetComponent<TradingPostBuilding>() != null)
+        {
+            perks.Add("Richer merchant Gold & import stock");
+        }
+
+        if (GetComponent<LivestockPastureBuilding>() != null)
+        {
+            perks.Add("Higher Wool, Meat & Leather yield");
+        }
+
+        if (GetComponent<SiegeWorkshopBuilding>() != null)
+        {
+            perks.Add("Faster Siege Engine construction");
+        }
+
+        if (GetComponent<MiningPitBuilding>() != null)
+        {
+            perks.Add("Faster deep-shaft ore extraction");
+        }
+
+        // Storage capacity scaling (Woodpile, Storage House, Granary, Stone Camp, buffers).
+        if (landmarkInventory != null && storageCapacityPerLevel != null && storageCapacityPerLevel.Length > 1)
+        {
+            int curCap = storageCapacityPerLevel[Mathf.Clamp(curLv - 1, 0, storageCapacityPerLevel.Length - 1)];
+            int nextCap = storageCapacityPerLevel[Mathf.Clamp(nextLv - 1, 0, storageCapacityPerLevel.Length - 1)];
+            if (nextCap > curCap)
+            {
+                perks.Add($"Storage {curCap}->{nextCap}");
+            }
+        }
+
+        if (perks.Count == 0)
+        {
+            perks.Add("Higher building tier, visual upgrade & durability");
+        }
+
+        return string.Join(", ", perks);
     }
 
     public string GetUpgradeTechLockReason()
@@ -141,18 +322,20 @@ public class LandmarkInfo : MonoBehaviour
         }
 
         int cost = GetNextUpgradeCost();
+        int planksCost = GetNextUpgradePlanksCost();
+        int cutStoneCost = GetNextUpgradeCutStoneCost();
+        int ingotsCost = GetNextUpgradeIronIngotCost();
         int goldCost = GetNextUpgradeGoldCost();
-        if (cost > 0 && !stockpileInventory.HasAmount(ResourceType.Wood, cost))
-        {
-            return false;
-        }
+        int clothingCost = GetNextUpgradeClothingCost();
 
-        if (goldCost > 0 && !stockpileInventory.HasAmount(ResourceType.Gold, goldCost))
-        {
-            return false;
-        }
+        if (cost > 0 && !VillageStockpile.Has(ResourceType.Wood, cost, stockpileInventory)) return false;
+        if (planksCost > 0 && !VillageStockpile.Has(ResourceType.Planks, planksCost, stockpileInventory)) return false;
+        if (cutStoneCost > 0 && !VillageStockpile.Has(ResourceType.CutStone, cutStoneCost, stockpileInventory)) return false;
+        if (ingotsCost > 0 && !VillageStockpile.Has(ResourceType.IronIngot, ingotsCost, stockpileInventory)) return false;
+        if (goldCost > 0 && !VillageStockpile.Has(ResourceType.Gold, goldCost, stockpileInventory)) return false;
+        if (clothingCost > 0 && !VillageStockpile.Has(ResourceType.Clothing, clothingCost, stockpileInventory)) return false;
 
-        return cost > 0 || goldCost > 0;
+        return cost > 0 || planksCost > 0 || cutStoneCost > 0 || ingotsCost > 0 || goldCost > 0 || clothingCost > 0;
     }
 
     public bool UpgradeLandmark()
@@ -163,27 +346,28 @@ public class LandmarkInfo : MonoBehaviour
         }
 
         int cost = GetNextUpgradeCost();
+        int planksCost = GetNextUpgradePlanksCost();
+        int cutStoneCost = GetNextUpgradeCutStoneCost();
+        int ingotsCost = GetNextUpgradeIronIngotCost();
         int goldCost = GetNextUpgradeGoldCost();
+        int clothingCost = GetNextUpgradeClothingCost();
 
-        int removedWood = cost > 0 ? stockpileInventory.Remove(ResourceType.Wood, cost) : 0;
-        if (removedWood < cost)
+        int removedWood = cost > 0 ? VillageStockpile.Remove(ResourceType.Wood, cost, stockpileInventory) : 0;
+        int removedPlanks = planksCost > 0 ? VillageStockpile.Remove(ResourceType.Planks, planksCost, stockpileInventory) : 0;
+        int removedCutStone = cutStoneCost > 0 ? VillageStockpile.Remove(ResourceType.CutStone, cutStoneCost, stockpileInventory) : 0;
+        int removedIngots = ingotsCost > 0 ? VillageStockpile.Remove(ResourceType.IronIngot, ingotsCost, stockpileInventory) : 0;
+        int removedGold = goldCost > 0 ? VillageStockpile.Remove(ResourceType.Gold, goldCost, stockpileInventory) : 0;
+        int removedClothing = clothingCost > 0 ? VillageStockpile.Remove(ResourceType.Clothing, clothingCost, stockpileInventory) : 0;
+
+        if (removedWood < cost || removedPlanks < planksCost || removedCutStone < cutStoneCost ||
+            removedIngots < ingotsCost || removedGold < goldCost || removedClothing < clothingCost || !entityLevel.TryLevelUp())
         {
             if (removedWood > 0) stockpileInventory.Add(ResourceType.Wood, removedWood);
-            return false;
-        }
-
-        int removedGold = goldCost > 0 ? stockpileInventory.Remove(ResourceType.Gold, goldCost) : 0;
-        if (removedGold < goldCost)
-        {
-            if (removedWood > 0) stockpileInventory.Add(ResourceType.Wood, removedWood);
+            if (removedPlanks > 0) stockpileInventory.Add(ResourceType.Planks, removedPlanks);
+            if (removedCutStone > 0) stockpileInventory.Add(ResourceType.CutStone, removedCutStone);
+            if (removedIngots > 0) stockpileInventory.Add(ResourceType.IronIngot, removedIngots);
             if (removedGold > 0) stockpileInventory.Add(ResourceType.Gold, removedGold);
-            return false;
-        }
-
-        if (!entityLevel.TryLevelUp())
-        {
-            if (removedWood > 0) stockpileInventory.Add(ResourceType.Wood, removedWood);
-            if (removedGold > 0) stockpileInventory.Add(ResourceType.Gold, removedGold);
+            if (removedClothing > 0) stockpileInventory.Add(ResourceType.Clothing, removedClothing);
             return false;
         }
 
@@ -225,13 +409,30 @@ public class LandmarkInfo : MonoBehaviour
                 ResourceType.Sword,
                 ResourceType.Bow,
                 ResourceType.Spear,
-                ResourceType.Crossbow
+                ResourceType.Crossbow,
+                ResourceType.Planks,
+                ResourceType.IronIngot,
+                ResourceType.CutStone,
+                ResourceType.Shield,
+                ResourceType.Bread,
+                ResourceType.Meat,
+                ResourceType.Leather,
+                ResourceType.LeatherArmor,
+                ResourceType.MailArmor
             };
         }
 
-        // Subtle visual growth cue per level.
-        float scaleFactor = 1f + Mathf.Max(0, entityLevel.level - 1) * scaleBoostPerLevel;
-        transform.localScale = _baseScale * scaleFactor;
+        // Subtle visual growth cue per level (skipped for modular defensive walls with dedicated visual tiers).
+        DefensiveStructure def = GetComponent<DefensiveStructure>();
+        if (def != null && def.HasVisualTiers)
+        {
+            transform.localScale = _baseScale;
+        }
+        else
+        {
+            float scaleFactor = 1f + Mathf.Max(0, entityLevel.level - 1) * scaleBoostPerLevel;
+            transform.localScale = _baseScale * scaleFactor;
+        }
 
         // If this landmark has a cozy light (e.g., Campfire), brighten its warmth slightly on upgrade.
         if (_childLight != null)

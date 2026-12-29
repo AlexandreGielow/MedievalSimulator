@@ -28,6 +28,7 @@ public class RTSUnitSelector : MonoBehaviour
     [SerializeField] private Color marqueeBorderColor = new Color(0.98f, 0.84f, 0.40f, 0.90f);
 
     private readonly List<RTSVillager> _selectedUnits = new List<RTSVillager>();
+    private readonly List<PlayerSiegeUnit> _selectedSiegeUnits = new List<PlayerSiegeUnit>(8);
     private LandmarkInfo _selectedLandmark;
 
     private bool _leftPressActive;
@@ -36,6 +37,8 @@ public class RTSUnitSelector : MonoBehaviour
     private Vector2 _dragCurrentScreen;
     private float _lastClickTime = -10f;
     private RTSVillager _lastClickedVillager;
+    private int _idleCycleIndex = -1;
+    private RTSCameraController _cameraController;
     private static Texture2D _whiteTex;
 
     public bool IsBoxSelecting => _isBoxDragging;
@@ -61,6 +64,10 @@ public class RTSUnitSelector : MonoBehaviour
                 RTSVillager v = units[i];
                 if (v != null && v.IsAlive && !_selectedUnits.Contains(v))
                 {
+                    if (!FactionUtility.CoopAlliedPlayers && v.factionId != GameCommandDispatcher.LocalPlayerFactionId)
+                    {
+                        continue;
+                    }
                     _selectedUnits.Add(v);
                     v.SetSelected(true);
                 }
@@ -68,6 +75,65 @@ public class RTSUnitSelector : MonoBehaviour
         }
 
         NotifySelectionChanged();
+    }
+
+    /// <summary>
+    /// Counts alive, unmustered civilians currently in VillagerState.Idle.
+    /// </summary>
+    public static int CountIdleCivilians()
+    {
+        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        int count = 0;
+        for (int i = 0; i < all.Length; i++)
+        {
+            RTSVillager v = all[i];
+            if (v != null && v.IsAlive && v.gameObject.activeInHierarchy && !v.IsMustered && v.CurrentState == RTSVillager.VillagerState.Idle)
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// Cycles through idle civilians, selects the next one, and smoothly focuses RTSCameraController on them.
+    /// </summary>
+    public bool FocusNextIdleVillager()
+    {
+        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        List<RTSVillager> idleList = new List<RTSVillager>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            RTSVillager v = all[i];
+            if (v != null && v.IsAlive && v.gameObject.activeInHierarchy && !v.IsMustered && v.CurrentState == RTSVillager.VillagerState.Idle)
+            {
+                idleList.Add(v);
+            }
+        }
+
+        if (idleList.Count == 0)
+        {
+            InventoryHUD.ShowStatusMessage("All villagers are currently busy!", 1.8f);
+            return false;
+        }
+
+        idleList.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        _idleCycleIndex = (_idleCycleIndex + 1) % idleList.Count;
+        RTSVillager chosen = idleList[_idleCycleIndex];
+
+        SelectUnits(new List<RTSVillager> { chosen });
+
+        if (_cameraController == null)
+        {
+            _cameraController = FindFirstObjectByType<RTSCameraController>();
+        }
+        if (_cameraController != null)
+        {
+            _cameraController.FocusOnPosition(chosen.transform.position);
+        }
+
+        InventoryHUD.ShowStatusMessage($"Idle Villager ({_idleCycleIndex + 1}/{idleList.Count}): {chosen.name}", 1.8f);
+        return true;
     }
 
     public event Action<IReadOnlyList<RTSVillager>> OnSelectionChanged;
@@ -80,7 +146,13 @@ public class RTSUnitSelector : MonoBehaviour
 
     private void Update()
     {
-        if (BuildingPlacer.IsAnyPlacing)
+        Keyboard kb = Keyboard.current;
+        if (kb != null && !SettingsMenuHUD.IsMenuOpen && !IsShiftHeld() && kb.iKey.wasPressedThisFrame)
+        {
+            FocusNextIdleVillager();
+        }
+
+        if (BuildingPlacer.IsAnyPlacing || DirtRoadSystem.IsPaintingRoads)
         {
             _leftPressActive = false;
             _isBoxDragging = false;
@@ -146,7 +218,10 @@ public class RTSUnitSelector : MonoBehaviour
     {
         return InventoryHUD.IsPointerOverHUD(screenPosition) ||
                BuildBarHUD.IsPointerOverHUD(screenPosition) ||
-               TechTreeHUD.IsPointerOverHUD(screenPosition);
+               TechTreeHUD.IsPointerOverHUD(screenPosition) ||
+               TacticalMinimapHUD.IsPointerOverHUD(screenPosition) ||
+               SettingsMenuHUD.IsPointerOverHUD(screenPosition) ||
+               VillageToastHUD.IsPointerOverHUD(screenPosition);
     }
 
     private static bool IsShiftHeld()
@@ -173,6 +248,28 @@ public class RTSUnitSelector : MonoBehaviour
         Ray ray = targetCamera.ScreenPointToRay(screenPosition);
         if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, raycastLayers))
         {
+            PlayerSiegeUnit clickedSiege = hit.collider.GetComponentInParent<PlayerSiegeUnit>();
+            if (clickedSiege != null && clickedSiege.IsAlive)
+            {
+                if (!FactionUtility.CoopAlliedPlayers && clickedSiege.factionId != GameCommandDispatcher.LocalPlayerFactionId)
+                {
+                    return;
+                }
+                ClearLandmarkSelection();
+                if (!shiftHeld)
+                {
+                    ClearUnitSelection();
+                    ClearSiegeSelection();
+                }
+                if (!_selectedSiegeUnits.Contains(clickedSiege))
+                {
+                    _selectedSiegeUnits.Add(clickedSiege);
+                    clickedSiege.SetSelected(true);
+                }
+                InventoryHUD.ShowStatusMessage($"Selected {clickedSiege.DisplayName} (HP: {clickedSiege.health.currentHealth}/{clickedSiege.health.maxHealth}) — Right-click to move or besiege!", 2.5f);
+                return;
+            }
+
             RTSVillager clickedVillager = hit.collider.GetComponentInParent<RTSVillager>();
             if (clickedVillager != null)
             {
@@ -220,6 +317,7 @@ public class RTSUnitSelector : MonoBehaviour
         if (!shiftHeld)
         {
             ClearUnitSelection();
+            ClearSiegeSelection();
             ClearLandmarkSelection();
         }
     }
@@ -233,13 +331,15 @@ public class RTSUnitSelector : MonoBehaviour
 
         if (InventoryHUD.IsPointerOverHUD(screenPosition) ||
             BuildBarHUD.IsPointerOverHUD(screenPosition) ||
-            TechTreeHUD.IsPointerOverHUD(screenPosition))
+            TechTreeHUD.IsPointerOverHUD(screenPosition) ||
+            SettingsMenuHUD.IsPointerOverHUD(screenPosition))
         {
             return;
         }
 
         PruneDestroyedUnits();
-        if (_selectedUnits.Count == 0)
+        PruneDestroyedSiegeUnits();
+        if (_selectedUnits.Count == 0 && _selectedSiegeUnits.Count == 0)
         {
             return;
         }
@@ -250,11 +350,44 @@ public class RTSUnitSelector : MonoBehaviour
             return;
         }
 
+        // Right-clicking with selected Siege Engines: attack enemy unit/defense or move to ground!
+        if (_selectedSiegeUnits.Count > 0)
+        {
+            EnemyUnit siegeEnemy = hit.collider.GetComponentInParent<EnemyUnit>();
+            DefensiveStructure siegeDef = hit.collider.GetComponentInParent<DefensiveStructure>();
+            bool hostileDef = siegeDef != null && FactionUtility.IsHostile(GameCommandDispatcher.LocalPlayerFactionId, siegeDef.factionId);
+            for (int i = 0; i < _selectedSiegeUnits.Count; i++)
+            {
+                if (siegeEnemy != null && siegeEnemy.IsAlive)
+                    _selectedSiegeUnits[i].CommandAttack(siegeEnemy.gameObject);
+                else if (hostileDef)
+                    _selectedSiegeUnits[i].CommandAttack(siegeDef.gameObject);
+                else
+                    _selectedSiegeUnits[i].CommandMoveTo(hit.point);
+            }
+            if (_selectedUnits.Count == 0) return;
+        }
+
         // Right-clicking an EnemyUnit orders selected villagers to attack it.
         EnemyUnit clickedEnemy = hit.collider.GetComponentInParent<EnemyUnit>();
         if (clickedEnemy != null && clickedEnemy.IsAlive)
         {
             IssueGroupAttack(clickedEnemy);
+            return;
+        }
+
+        // Right-clicking an unfinished ConstructionSite (including Farms & Mining Pits!) MUST run before HarvestableNode.
+        ConstructionSite constructionSite = hit.collider.GetComponentInParent<ConstructionSite>();
+        if (constructionSite != null && !constructionSite.IsComplete && hit.collider.GetComponentInParent<RTSVillager>() == null)
+        {
+            GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+            {
+                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                unitEntityIds = GameCommandDispatcher.CollectEntityIds(_selectedUnits),
+                workplaceEntityId = GameCommandDispatcher.GetEntityId(constructionSite),
+                localUnits = _selectedUnits.ToArray(),
+                localConstructionSite = constructionSite
+            });
             return;
         }
 
@@ -284,24 +417,19 @@ public class RTSUnitSelector : MonoBehaviour
                     return;
                 }
 
+                MiningPitBuilding pit = node.GetComponent<MiningPitBuilding>();
+                if (pit != null && !pit.IsActivated)
+                {
+                    InventoryHUD.ShowStatusMessage($"Select Mining Pit and pay {pit.activationGoldCost} Gold to activate!", 2.6f);
+                    return;
+                }
+
                 return;
             }
 
             for (int i = 0; i < _selectedUnits.Count; i++)
             {
                 _selectedUnits[i].CommandGather(node);
-            }
-
-            return;
-        }
-
-        // Right-clicking an unfinished ConstructionSite orders selected villagers to build it.
-        ConstructionSite constructionSite = hit.collider.GetComponentInParent<ConstructionSite>();
-        if (constructionSite != null && !constructionSite.IsComplete && hit.collider.GetComponentInParent<RTSVillager>() == null)
-        {
-            for (int i = 0; i < _selectedUnits.Count; i++)
-            {
-                _selectedUnits[i].CommandBuild(constructionSite);
             }
 
             return;
@@ -331,15 +459,111 @@ public class RTSUnitSelector : MonoBehaviour
             return;
         }
 
-        // Right-clicking a Blacksmith assigns selected villagers as Smiths to forge weapons.
-        BlacksmithProduction blacksmith = hit.collider.GetComponentInParent<BlacksmithProduction>();
-        if (blacksmith != null && hit.collider.GetComponentInParent<RTSVillager>() == null)
+        // Right-clicking a Watchtower, Stone Wall battlement, or damaged DefensiveStructure:
+        // - If damaged and unit is civilian/melee (or structure doesn't support garrison): repair it!
+        // - Otherwise if Watchtower or Stone Wall battlement: garrison selected archers/villagers!
+        DefensiveStructure clickedDefense = hit.collider.GetComponentInParent<DefensiveStructure>();
+        if (clickedDefense != null && hit.collider.GetComponentInParent<RTSVillager>() == null)
+        {
+            if (clickedDefense.NeedsRepair && !clickedDefense.SupportsGarrison)
+            {
+                for (int i = 0; i < _selectedUnits.Count; i++)
+                {
+                    _selectedUnits[i].CommandRepairDefense(clickedDefense);
+                }
+                return;
+            }
+
+            if (clickedDefense.SupportsGarrison)
+            {
+                List<RTSVillager> toGarrison = new List<RTSVillager>();
+                for (int i = 0; i < _selectedUnits.Count; i++)
+                {
+                    RTSVillager v = _selectedUnits[i];
+                    bool isRanged = v.CommittedBranch == MilitaryBranch.Archer || v.CommittedBranch == MilitaryBranch.Crossbowman;
+                    if (clickedDefense.NeedsRepair && !isRanged)
+                    {
+                        v.CommandRepairDefense(clickedDefense);
+                    }
+                    else
+                    {
+                        toGarrison.Add(v);
+                    }
+                }
+                if (toGarrison.Count > 0)
+                {
+                    GameCommandDispatcher.Dispatch(new GarrisonCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        unitEntityIds = GameCommandDispatcher.CollectEntityIds(toGarrison),
+                        defenseEntityId = GameCommandDispatcher.GetEntityId(clickedDefense),
+                        localUnits = toGarrison.ToArray(),
+                        localDefense = clickedDefense
+                    });
+                }
+                return;
+            }
+        }
+
+        // Right-clicking a Forester's Lodge assigns selected villagers as Foresters to replant trees.
+        ForesterLodgeBuilding foresterLodge = hit.collider.GetComponentInParent<ForesterLodgeBuilding>();
+        if (foresterLodge != null && hit.collider.GetComponentInParent<RTSVillager>() == null)
         {
             for (int i = 0; i < _selectedUnits.Count; i++)
             {
-                _selectedUnits[i].CommandWorkAtBlacksmith(blacksmith);
+                _selectedUnits[i].CommandWorkAtForesterLodge(foresterLodge);
             }
 
+            return;
+        }
+
+        // Right-clicking a Fisherman's Hut assigns selected villagers as Fishermen at the dock.
+        FishermanHutBuilding fishermanHut = hit.collider.GetComponentInParent<FishermanHutBuilding>();
+        if (fishermanHut != null && hit.collider.GetComponentInParent<RTSVillager>() == null)
+        {
+            for (int i = 0; i < _selectedUnits.Count; i++)
+            {
+                _selectedUnits[i].CommandWorkAtFishermanHut(fishermanHut);
+            }
+
+            return;
+        }
+
+        // Right-clicking a Blacksmith or Refinery (Sawpit, Smelter, Stonecutter) assigns selected villagers as workshop workers.
+        // For refineries that also double as ore drop-offs (e.g. Ore Smelter), villagers carrying accepted ore deposit first.
+        IProductionWorkshop workshop = hit.collider.GetComponentInParent<IProductionWorkshop>();
+        if (workshop != null && hit.collider.GetComponentInParent<RTSVillager>() == null)
+        {
+            StorageNode wsStorage = workshop.OutputStorageNode;
+            bool isBlacksmith = workshop is BlacksmithProduction;
+            for (int i = 0; i < _selectedUnits.Count; i++)
+            {
+                RTSVillager v = _selectedUnits[i];
+                if (!isBlacksmith && wsStorage != null && v.CanDepositCarriedInto(wsStorage))
+                {
+                    v.CommandDepositTo(wsStorage);
+                }
+                else
+                {
+                    v.CommandWorkAtWorkshop(workshop);
+                }
+            }
+
+            return;
+        }
+
+        // Right-clicking a Woodcutter camp assigns selected villagers as Woodcutters (synced via CommandBus).
+        WoodcutterCampBuilding woodcutterCamp = WoodcutterCampBuilding.ResolveOrAttach(hit.collider.gameObject);
+        if (woodcutterCamp != null && hit.collider.GetComponentInParent<RTSVillager>() == null)
+        {
+            GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
+            {
+                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                unitEntityIds = GameCommandDispatcher.CollectEntityIds(_selectedUnits),
+                workplaceEntityId = GameCommandDispatcher.GetEntityId(woodcutterCamp),
+                localUnits = _selectedUnits.ToArray(),
+                localWoodcutter = woodcutterCamp
+            });
             return;
         }
 
@@ -364,7 +588,14 @@ public class RTSUnitSelector : MonoBehaviour
                 }
                 else
                 {
-                    v.CommandDepositTo(clickedStorage);
+                    if (v.CanDepositCarriedInto(clickedStorage))
+                    {
+                        v.CommandDepositTo(clickedStorage);
+                    }
+                    else
+                    {
+                        v.CommandAssignStorageHauler(clickedStorage);
+                    }
                 }
             }
 
@@ -517,7 +748,14 @@ public class RTSUnitSelector : MonoBehaviour
         int count = _selectedUnits.Count;
         if (count == 1)
         {
-            _selectedUnits[0].CommandAttack(enemy);
+            GameCommandDispatcher.Dispatch(new AttackTargetCmd
+            {
+                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                unitEntityIds = new[] { GameCommandDispatcher.GetEntityId(_selectedUnits[0]) },
+                targetEntityId = GameCommandDispatcher.GetEntityId(enemy),
+                localUnits = new[] { _selectedUnits[0] },
+                localTarget = enemy
+            });
             return;
         }
 
@@ -562,6 +800,9 @@ public class RTSUnitSelector : MonoBehaviour
 
         // Greedy nearest-slot assignment keeps paths from crossing.
         List<RTSVillager> remaining = new List<RTSVillager>(group);
+        RTSVillager[] orderedUnits = new RTSVillager[n];
+        Vector3[] orderedOffsets = new Vector3[n];
+        int assignedCount = 0;
         for (int s = 0; s < offsets.Count && remaining.Count > 0; s++)
         {
             int bestIdx = 0;
@@ -586,8 +827,20 @@ public class RTSUnitSelector : MonoBehaviour
             float radius = isRanged
                 ? Mathf.Max(2f, unitRange * 0.75f)
                 : Mathf.Clamp(unitRange * 0.7f, 0.9f, 1.4f);
-            unit.CommandAttack(enemy, dirSlot * radius);
+            orderedUnits[assignedCount] = unit;
+            orderedOffsets[assignedCount] = dirSlot * radius;
+            assignedCount++;
         }
+
+        GameCommandDispatcher.Dispatch(new AttackTargetCmd
+        {
+            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+            unitEntityIds = GameCommandDispatcher.CollectEntityIds(orderedUnits),
+            approachOffsets = orderedOffsets,
+            targetEntityId = GameCommandDispatcher.GetEntityId(enemy),
+            localUnits = orderedUnits,
+            localTarget = enemy
+        });
     }
 
     private void IssueGroupMove(Vector3 target)
@@ -595,7 +848,13 @@ public class RTSUnitSelector : MonoBehaviour
         int count = _selectedUnits.Count;
         if (count == 1)
         {
-            _selectedUnits[0].CommandMoveTo(target);
+            GameCommandDispatcher.Dispatch(new MoveUnitsCmd
+            {
+                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                unitEntityIds = new[] { GameCommandDispatcher.GetEntityId(_selectedUnits[0]) },
+                destinationSlots = new[] { target },
+                localUnits = new[] { _selectedUnits[0] }
+            });
             return;
         }
 
@@ -630,6 +889,8 @@ public class RTSUnitSelector : MonoBehaviour
 
         // Greedy nearest assignment: each slot (front rank first) takes the closest remaining unit.
         List<RTSVillager> remaining = new List<RTSVillager>(_selectedUnits);
+        RTSVillager[] orderedUnits = new RTSVillager[slots.Count];
+        Vector3[] orderedSlots = new Vector3[slots.Count];
         for (int s = 0; s < slots.Count && remaining.Count > 0; s++)
         {
             int bestIdx = 0;
@@ -644,9 +905,18 @@ public class RTSUnitSelector : MonoBehaviour
                 }
             }
 
-            remaining[bestIdx].CommandMoveTo(slots[s]);
+            orderedUnits[s] = remaining[bestIdx];
+            orderedSlots[s] = slots[s];
             remaining.RemoveAt(bestIdx);
         }
+
+        GameCommandDispatcher.Dispatch(new MoveUnitsCmd
+        {
+            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+            unitEntityIds = GameCommandDispatcher.CollectEntityIds(orderedUnits),
+            destinationSlots = orderedSlots,
+            localUnits = orderedUnits
+        });
     }
 
     private void OnGUI()
@@ -705,6 +975,24 @@ public class RTSUnitSelector : MonoBehaviour
         }
 
         NotifySelectionChanged();
+    }
+
+    private void ClearSiegeSelection()
+    {
+        for (int i = 0; i < _selectedSiegeUnits.Count; i++)
+        {
+            if (_selectedSiegeUnits[i] != null) _selectedSiegeUnits[i].SetSelected(false);
+        }
+        _selectedSiegeUnits.Clear();
+    }
+
+    private void PruneDestroyedSiegeUnits()
+    {
+        for (int i = _selectedSiegeUnits.Count - 1; i >= 0; i--)
+        {
+            if (_selectedSiegeUnits[i] == null || !_selectedSiegeUnits[i].IsAlive)
+                _selectedSiegeUnits.RemoveAt(i);
+        }
     }
 
     private void ClearUnitSelection()

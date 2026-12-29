@@ -13,18 +13,24 @@ public class BuildBarHUD : MonoBehaviour
 {
     public enum MenuTab
     {
-        Housing,
-        Economy,
+        HousingCivic,
+        Harvesting,
+        FoodStorage,
+        Industry,
         Military,
-        Defense
+        Defense,
+        Roads
     }
 
     private static readonly MenuTab[] TabOrder =
     {
-        MenuTab.Housing,
-        MenuTab.Economy,
+        MenuTab.HousingCivic,
+        MenuTab.Harvesting,
+        MenuTab.FoodStorage,
+        MenuTab.Industry,
         MenuTab.Military,
-        MenuTab.Defense
+        MenuTab.Defense,
+        MenuTab.Roads
     };
 
     private static readonly List<Rect> ActiveBarRects = new List<Rect>(6);
@@ -38,7 +44,7 @@ public class BuildBarHUD : MonoBehaviour
 
     [Header("Menu State")]
     [SerializeField] private bool isMenuOpen = false;
-    [SerializeField] private MenuTab activeTab = MenuTab.Housing;
+    [SerializeField] private MenuTab activeTab = MenuTab.HousingCivic;
 
     private readonly List<BuildingDefinition> _filteredBuffer = new List<BuildingDefinition>(12);
     private readonly StringBuilder _sb = new StringBuilder(160);
@@ -199,9 +205,9 @@ public class BuildBarHUD : MonoBehaviour
         const float tabRowH = 30f;
         const float tabContentGap = 10f;
 
-        int itemCount = Mathf.Max(1, _filteredBuffer.Count);
+        int itemCount = activeTab == MenuTab.Roads ? 2 : Mathf.Max(1, _filteredBuffer.Count);
         float cardsWidth = itemCount * cardW + (itemCount - 1) * cardGap;
-        float minMenuWidth = 530f;
+        float minMenuWidth = 820f;
         float maxMenuWidth = Mathf.Max(360f, Screen.width - 32f);
         float panelW = Mathf.Clamp(Mathf.Max(minMenuWidth, cardsWidth + padX * 2f), 360f, maxMenuWidth);
         float panelH = padTop + tabRowH + tabContentGap + cardH + padBottom;
@@ -244,8 +250,16 @@ public class BuildBarHUD : MonoBehaviour
             isMenuOpen = false;
         }
 
-        // 2. Building Cards Row inside the active tab.
+        // 2. Building Cards Row inside the active tab (or Roads brush cards when Roads tab is active).
         float cardsY = tabY + tabRowH + tabContentGap;
+
+        if (activeTab == MenuTab.Roads)
+        {
+            DrawRoadsTabCards(panelX, panelW, cardsY, cardW, cardH, cardGap);
+            DrawPlacementHint(panelY - 8f);
+            return;
+        }
+
         float totalCardsRowW = _filteredBuffer.Count * cardW + Mathf.Max(0, _filteredBuffer.Count - 1) * cardGap;
         float startX = panelX + (panelW - totalCardsRowW) * 0.5f;
 
@@ -415,7 +429,10 @@ public class BuildBarHUD : MonoBehaviour
             int wCost = valid * active.woodCost;
             int sCost = valid * active.stoneCost;
             int iCost = valid * active.ironCost;
-            string costStr = $"{(wCost > 0 ? wCost + "W " : "")}{(sCost > 0 ? sCost + "S " : "")}{(iCost > 0 ? iCost + "I" : "")}".Trim();
+            int pCost = valid * active.planksCost;
+            int ingCost = valid * active.ironIngotCost;
+            int csCost = valid * active.cutStoneCost;
+            string costStr = $"{(wCost > 0 ? wCost + "W " : "")}{(sCost > 0 ? sCost + "S " : "")}{(iCost > 0 ? iCost + "I " : "")}{(pCost > 0 ? pCost + "P " : "")}{(ingCost > 0 ? ingCost + "Ing " : "")}{(csCost > 0 ? csCost + "CS" : "")}".Trim();
             hintText = $"Dragging {active.buildingName}: {valid}/{total} valid ({costStr})  |  Release Left-Click: Build  |  Right-Click / Esc: Cancel";
         }
         else if (active.category == BuildingCategory.Defense && active.prefab != null &&
@@ -437,6 +454,10 @@ public class BuildBarHUD : MonoBehaviour
         AppendCostToken(ResourceType.Wood, def.woodCost, compact ? "W" : " Wood", "#E6B86A");
         AppendCostToken(ResourceType.Stone, def.stoneCost, compact ? "S" : " Stone", "#C4C9D0");
         AppendCostToken(ResourceType.Iron, def.ironCost, compact ? "I" : " Iron", "#8BB8D8");
+        AppendCostToken(ResourceType.Planks, def.planksCost, compact ? "P" : " Planks", "#F2C97D");
+        AppendCostToken(ResourceType.IronIngot, def.ironIngotCost, compact ? "Ing" : " Ingots", "#B8D4E8");
+        AppendCostToken(ResourceType.CutStone, def.cutStoneCost, compact ? "CS" : " Cut Stone", "#DDE2E8");
+        AppendCostToken(ResourceType.Gold, def.goldCost, compact ? "G" : " Gold", "#FFD966");
         return _sb.Length > 0 ? _sb.ToString() : "<color=#8FD694>Free</color>";
     }
 
@@ -445,7 +466,7 @@ public class BuildBarHUD : MonoBehaviour
         if (cost <= 0) return;
         if (_sb.Length > 0) _sb.Append("  ");
 
-        bool hasEnough = stockpileInventory != null && stockpileInventory.HasAmount(type, cost);
+        bool hasEnough = VillageStockpile.Has(type, cost, stockpileInventory);
         string colorHex = hasEnough ? affordableHex : "#E05A4F";
         _sb.Append("<color=").Append(colorHex).Append(">").Append(cost).Append(suffix).Append("</color>");
     }
@@ -458,21 +479,69 @@ public class BuildBarHUD : MonoBehaviour
         for (int i = 0; i < buildings.Count; i++)
         {
             BuildingDefinition def = buildings[i];
-            if (def != null && MapCategoryToTab(def.category) == tab)
+            if (def != null && MapBuildingToTab(def) == tab)
             {
                 _filteredBuffer.Add(def);
             }
         }
     }
 
+    private void DrawRoadsTabCards(float panelX, float panelW, float cardsY, float cardW, float cardH, float cardGap)
+    {
+        DirtRoadSystem roadSys = DirtRoadSystem.EnsureInstance();
+        bool isPainting = DirtRoadSystem.IsPaintingRoads;
+        bool isStone = isPainting && roadSys != null && roadSys.ActiveBrushTier == RoadTier.Stone;
+        bool isDirt = isPainting && !isStone;
+
+        float totalW = 2f * cardW + cardGap;
+        float startX = panelX + (panelW - totalW) * 0.5f;
+
+        // Card 1: Dirt Path (Free, +15% Speed)
+        Rect dirtRect = new Rect(startX, cardsY, cardW, cardH);
+        if (GUI.Button(dirtRect, GUIContent.none, isDirt ? _cardSelectedStyle : _cardStyle))
+        {
+            if (isDirt)
+            {
+                roadSys?.SetRoadPaintMode(false);
+            }
+            else if (roadSys != null)
+            {
+                roadSys.SetBrushTier(RoadTier.Dirt);
+                roadSys.SetRoadPaintMode(true);
+            }
+        }
+        GUI.Label(new Rect(dirtRect.x + 6f, dirtRect.y + 18f, cardW - 12f, 24f), "Dirt Path", _cardTitleStyle);
+        GUI.Label(new Rect(dirtRect.x + 6f, dirtRect.y + 46f, cardW - 12f, 22f), "+15% Speed", _tooltipStatStyle);
+        GUI.Label(new Rect(dirtRect.x + 6f, dirtRect.y + 84f, cardW - 12f, 22f), "<color=#8CE68C>Free</color>", _cardCostStyle);
+
+        // Card 2: Stone Path (1 Stone / 3m, +30% Speed)
+        Rect stoneRect = new Rect(startX + cardW + cardGap, cardsY, cardW, cardH);
+        if (GUI.Button(stoneRect, GUIContent.none, isStone ? _cardSelectedStyle : _cardStyle))
+        {
+            if (isStone)
+            {
+                roadSys?.SetRoadPaintMode(false);
+            }
+            else if (roadSys != null)
+            {
+                roadSys.SetBrushTier(RoadTier.Stone);
+                roadSys.SetRoadPaintMode(true);
+            }
+        }
+        GUI.Label(new Rect(stoneRect.x + 6f, stoneRect.y + 18f, cardW - 12f, 24f), "Stone Path", _cardTitleStyle);
+        GUI.Label(new Rect(stoneRect.x + 6f, stoneRect.y + 46f, cardW - 12f, 22f), "+30% Speed", _tooltipStatStyle);
+        GUI.Label(new Rect(stoneRect.x + 6f, stoneRect.y + 84f, cardW - 12f, 22f), "<color=#C8D4E6>1S / 3m</color>", _cardCostStyle);
+    }
+
     private int CountBuildingsInTab(MenuTab tab)
     {
+        if (tab == MenuTab.Roads) return 2;
         int count = 0;
         if (buildings == null) return 0;
 
         for (int i = 0; i < buildings.Count; i++)
         {
-            if (buildings[i] != null && MapCategoryToTab(buildings[i].category) == tab)
+            if (buildings[i] != null && MapBuildingToTab(buildings[i]) == tab)
             {
                 count++;
             }
@@ -481,15 +550,56 @@ public class BuildBarHUD : MonoBehaviour
         return count;
     }
 
+    public static MenuTab MapBuildingToTab(BuildingDefinition def)
+    {
+        if (def == null) return MenuTab.Harvesting;
+
+        switch (def.category)
+        {
+            case BuildingCategory.Housing:
+            case BuildingCategory.Civic:
+                return MenuTab.HousingCivic;
+            case BuildingCategory.Harvesting:
+                return MenuTab.Harvesting;
+            case BuildingCategory.Food:
+            case BuildingCategory.Storage:
+                return MenuTab.FoodStorage;
+            case BuildingCategory.Industry:
+                return MenuTab.Industry;
+            case BuildingCategory.Military:
+                return MenuTab.Military;
+            case BuildingCategory.Defense:
+            case BuildingCategory.Infrastructure:
+                return MenuTab.Defense;
+        }
+
+        // Auto-classify legacy BuildingCategory.Economy assets cleanly by building role.
+        // Check storage/food BEFORE "house" so "Storage House" routes into Food & Storage!
+        string n = (def.buildingName ?? string.Empty).ToLowerInvariant();
+        if (n.Contains("storage") || n.Contains("storehouse") || n.Contains("granary") || n.Contains("farm") || n.Contains("pasture") || n.Contains("bakery") || n.Contains("mill"))
+            return MenuTab.FoodStorage;
+        if (n.Contains("sawpit") || n.Contains("stonecutter") || n.Contains("smelter") || n.Contains("blacksmith") || n.Contains("tailor") || n.Contains("tannery"))
+            return MenuTab.Industry;
+        if (n.Contains("tavern") || n.Contains("research") || n.Contains("trading") || n.Contains("house") || n.Contains("keep"))
+            return MenuTab.HousingCivic;
+
+        return MenuTab.Harvesting;
+    }
+
     public static MenuTab MapCategoryToTab(BuildingCategory category)
     {
         switch (category)
         {
             case BuildingCategory.Housing:
-                return MenuTab.Housing;
-            case BuildingCategory.Economy:
+            case BuildingCategory.Civic:
+                return MenuTab.HousingCivic;
+            case BuildingCategory.Harvesting:
+                return MenuTab.Harvesting;
+            case BuildingCategory.Food:
             case BuildingCategory.Storage:
-                return MenuTab.Economy;
+                return MenuTab.FoodStorage;
+            case BuildingCategory.Industry:
+                return MenuTab.Industry;
             case BuildingCategory.Military:
                 return MenuTab.Military;
             case BuildingCategory.Defense:
@@ -503,10 +613,13 @@ public class BuildBarHUD : MonoBehaviour
     {
         switch (tab)
         {
-            case MenuTab.Housing: return "Housing";
-            case MenuTab.Economy: return "Economy";
-            case MenuTab.Military: return "Military";
-            case MenuTab.Defense: return "Defense";
+            case MenuTab.HousingCivic: return "Civic";
+            case MenuTab.Harvesting:   return "Harvest";
+            case MenuTab.FoodStorage:  return "Food/Store";
+            case MenuTab.Industry:     return "Industry";
+            case MenuTab.Military:     return "Military";
+            case MenuTab.Defense:      return "Defense";
+            case MenuTab.Roads:        return "Roads";
             default: return tab.ToString();
         }
     }

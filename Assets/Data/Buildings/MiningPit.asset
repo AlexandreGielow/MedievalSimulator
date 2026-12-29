@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: MiningPit
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Mining Pit
+  category: 0
+  icon: {fileID: 2800000, guid: f951f6cf1c184de4eb2a92146fe72500, type: 3}
+  description: Must be placed on a Stone, Iron, or Gold deposit (10W 6S 50G). Turns the deposit into an unlimited mine.
+  woodCost: 10
+  stoneCost: 6
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 50
+  footprintSize: {x: 4.8, y: 3.8, z: 4.8}
+  prefab: {fileID: 8387214086801718197, guid: 9595508867d014646a7815475348a6f4, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 1
+  hasInventory: 0
+  baseStorageCapacity: 0
+  maxLevel: 3
+  requiredTechId: 

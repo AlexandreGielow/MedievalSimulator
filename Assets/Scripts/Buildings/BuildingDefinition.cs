@@ -8,7 +8,11 @@ public enum BuildingCategory
     Military,
     Housing,
     Defense,
-    Infrastructure
+    Infrastructure,
+    Harvesting,
+    Industry,
+    Civic,
+    Food
 }
 
 /// <summary>
@@ -28,23 +32,35 @@ public class BuildingDefinition : ScriptableObject
     [Min(0)] public int woodCost = 4;
     [Min(0)] public int stoneCost = 0;
     [Min(0)] public int ironCost = 0;
+    [Min(0)] public int planksCost = 0;
+    [Min(0)] public int ironIngotCost = 0;
+    [Min(0)] public int cutStoneCost = 0;
+    [Min(0)] public int goldCost = 0;
 
     [Header("Placement & Prefab")]
     public Vector3 footprintSize = new Vector3(3f, 2.5f, 3f);
     public GameObject prefab;
     public bool requiresWaterCrossing = false;
+    public bool requiresWaterBank = false;
+    public bool requiresMineralNode = false;
 
     [Header("Storage & Progression")]
     public bool hasInventory = false;
     [Min(0)] public int baseStorageCapacity = 20;
     [Min(1)] public int maxLevel = 3;
 
-    [Header("Technology Requirement")]
+    [Header("Technology & Age Requirement")]
+    [Range(1, 3)] public int requiredKeepLevel = 1;
     [Tooltip("Optional TechDefinition.techId required to unlock this building (empty = unlocked by default).")]
     public string requiredTechId = string.Empty;
 
     public bool IsUnlocked()
     {
+        if (requiredKeepLevel > 1 && KeepBuilding.CurrentKeepLevel < requiredKeepLevel)
+        {
+            return false;
+        }
+
         if (!string.IsNullOrEmpty(requiredTechId))
         {
             return TechManager.CheckRequirement(requiredTechId);
@@ -65,6 +81,12 @@ public class BuildingDefinition : ScriptableObject
             return string.Empty;
         }
 
+        if (requiredKeepLevel > 1 && KeepBuilding.CurrentKeepLevel < requiredKeepLevel)
+        {
+            string ageName = requiredKeepLevel >= 3 ? "Age III Stone Keep" : "Age II Wooden Hall";
+            return $"Requires Keep Lv.{requiredKeepLevel} ({ageName})";
+        }
+
         string techName = TechManager.FormatRequirementName(requiredTechId);
         return string.IsNullOrEmpty(techName) ? "Locked" : $"Requires: {techName}";
     }
@@ -76,20 +98,14 @@ public class BuildingDefinition : ScriptableObject
             return false;
         }
 
-        if (woodCost > 0 && !stockpile.HasAmount(ResourceType.Wood, woodCost))
-        {
-            return false;
-        }
-
-        if (stoneCost > 0 && !stockpile.HasAmount(ResourceType.Stone, stoneCost))
-        {
-            return false;
-        }
-
-        if (ironCost > 0 && !stockpile.HasAmount(ResourceType.Iron, ironCost))
-        {
-            return false;
-        }
+        // Village-wide pool: Woodpile + Woodcutter Lodge / Stone Camp / Granary / workshop buffers.
+        if (woodCost > 0 && !VillageStockpile.Has(ResourceType.Wood, woodCost, stockpile)) return false;
+        if (stoneCost > 0 && !VillageStockpile.Has(ResourceType.Stone, stoneCost, stockpile)) return false;
+        if (ironCost > 0 && !VillageStockpile.Has(ResourceType.Iron, ironCost, stockpile)) return false;
+        if (planksCost > 0 && !VillageStockpile.Has(ResourceType.Planks, planksCost, stockpile)) return false;
+        if (ironIngotCost > 0 && !VillageStockpile.Has(ResourceType.IronIngot, ironIngotCost, stockpile)) return false;
+        if (cutStoneCost > 0 && !VillageStockpile.Has(ResourceType.CutStone, cutStoneCost, stockpile)) return false;
+        if (goldCost > 0 && !VillageStockpile.Has(ResourceType.Gold, goldCost, stockpile)) return false;
 
         return true;
     }
@@ -101,27 +117,20 @@ public class BuildingDefinition : ScriptableObject
             return false;
         }
 
-        if (woodCost > 0)
-        {
-            stockpile.Remove(ResourceType.Wood, woodCost);
-        }
-
-        if (stoneCost > 0)
-        {
-            stockpile.Remove(ResourceType.Stone, stoneCost);
-        }
-
-        if (ironCost > 0)
-        {
-            stockpile.Remove(ResourceType.Iron, ironCost);
-        }
+        if (woodCost > 0) VillageStockpile.Remove(ResourceType.Wood, woodCost, stockpile);
+        if (stoneCost > 0) VillageStockpile.Remove(ResourceType.Stone, stoneCost, stockpile);
+        if (ironCost > 0) VillageStockpile.Remove(ResourceType.Iron, ironCost, stockpile);
+        if (planksCost > 0) VillageStockpile.Remove(ResourceType.Planks, planksCost, stockpile);
+        if (ironIngotCost > 0) VillageStockpile.Remove(ResourceType.IronIngot, ironIngotCost, stockpile);
+        if (cutStoneCost > 0) VillageStockpile.Remove(ResourceType.CutStone, cutStoneCost, stockpile);
+        if (goldCost > 0) VillageStockpile.Remove(ResourceType.Gold, goldCost, stockpile);
 
         return true;
     }
 
     public string GetCostLabel()
     {
-        StringBuilder sb = new StringBuilder(24);
+        StringBuilder sb = new StringBuilder(36);
         if (woodCost > 0) sb.Append(woodCost).Append("W");
         if (stoneCost > 0)
         {
@@ -132,6 +141,26 @@ public class BuildingDefinition : ScriptableObject
         {
             if (sb.Length > 0) sb.Append(' ');
             sb.Append(ironCost).Append("I");
+        }
+        if (planksCost > 0)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(planksCost).Append("P");
+        }
+        if (ironIngotCost > 0)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(ironIngotCost).Append("Ing");
+        }
+        if (cutStoneCost > 0)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(cutStoneCost).Append("CS");
+        }
+        if (goldCost > 0)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(goldCost).Append("G");
         }
 
         return sb.Length > 0 ? sb.ToString() : "Free";
@@ -188,8 +217,37 @@ public class BuildingDefinition : ScriptableObject
             BlacksmithProduction blacksmith = prefab.GetComponent<BlacksmithProduction>();
             if (blacksmith != null)
             {
-                AppendStat(sb, "Crafts: Sword, Bow, Spear");
+                AppendStat(sb, "Crafts: Sword, Bow, Spear, Crossbow");
                 AppendStat(sb, $"Smiths: {Mathf.Max(2, blacksmith.maxSmiths)}");
+            }
+
+            RefineryProduction refinery = prefab.GetComponent<RefineryProduction>();
+            if (refinery != null)
+            {
+                AppendStat(sb, $"Refines: {refinery.GetRecipeSummary()}");
+                AppendStat(sb, $"Workers: {Mathf.Max(2, refinery.maxWorkers)}");
+            }
+
+            FishermanHutBuilding fishermanHut = prefab.GetComponent<FishermanHutBuilding>();
+            if (fishermanHut != null)
+            {
+                AppendStat(sb, $"Catches: {fishermanHut.fishPerCycle} Fish (Food)");
+                AppendStat(sb, $"Fishermen: {Mathf.Max(1, fishermanHut.maxFishermen)}");
+                AppendStat(sb, "Water Bank Only");
+            }
+
+            ForesterLodgeBuilding foresterLodge = prefab.GetComponent<ForesterLodgeBuilding>();
+            if (foresterLodge != null)
+            {
+                AppendStat(sb, "Auto-plants Tree Saplings");
+                AppendStat(sb, $"Foresters: {Mathf.Max(1, foresterLodge.maxForesters)}");
+            }
+
+            MiningPitBuilding miningPit = prefab.GetComponent<MiningPitBuilding>();
+            if (miningPit != null)
+            {
+                AppendStat(sb, "Unlimited Stone/Iron/Gold");
+                AppendStat(sb, $"Activate: {miningPit.activationGoldCost}G");
             }
 
             DefensiveStructure defense = prefab.GetComponent<DefensiveStructure>();

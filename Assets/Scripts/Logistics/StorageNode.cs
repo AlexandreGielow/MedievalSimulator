@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
@@ -10,13 +11,21 @@ public enum StorageRole
 
 /// <summary>
 /// Logistics wrapper around an Inventory component defining whether a building
-/// acts as a ProducerBuffer (awaiting pickup) or Deposit (long-term storage)
-/// and which ResourceTypes it accepts.
+/// acts as a ProducerBuffer (awaiting pickup) or Deposit (long-term storage),
+/// which ResourceTypes it accepts, in-flight anti-double-fetch reservations,
+/// and dedicated Storage Hauler worker slots (for Deposit buildings).
 /// </summary>
 [RequireComponent(typeof(Inventory))]
 public class StorageNode : MonoBehaviour
 {
+    private struct ReservationEntry
+    {
+        public ResourceType type;
+        public int amount;
+    }
+
     [Header("Logistics Role")]
+    public int factionId = FactionUtility.Player1FactionId;
     public StorageRole role = StorageRole.Deposit;
     public ResourceType[] acceptedResources = new ResourceType[] { ResourceType.Wood };
 
@@ -31,12 +40,29 @@ public class StorageNode : MonoBehaviour
     public bool supportsHandcartHauling = true;
     [Min(0)] public int handcartBonusCapacity = 4;
 
+    [Header("Dedicated Storage Haulers (Deposits)")]
+    [Min(1)] public int maxAssignedHaulers = 2;
+    public List<RTSVillager> assignedHaulers = new List<RTSVillager>();
+
+    private readonly Dictionary<RTSVillager, ReservationEntry> _outgoingReservations = new Dictionary<RTSVillager, ReservationEntry>();
+    private readonly Dictionary<RTSVillager, ReservationEntry> _incomingReservations = new Dictionary<RTSVillager, ReservationEntry>();
+
+    public int AssignedHaulerCount
+    {
+        get
+        {
+            PruneNullHaulers();
+            return assignedHaulers.Count;
+        }
+    }
+
     private void Awake()
     {
         if (inventory == null)
         {
             inventory = GetComponent<Inventory>();
         }
+        SyncHaulerCapacityFromLevel();
     }
 
     private void OnEnable()
@@ -46,11 +72,14 @@ public class StorageNode : MonoBehaviour
             inventory = GetComponent<Inventory>();
         }
 
+        SyncHaulerCapacityFromLevel();
         LogisticsManager.RegisterNode(this);
     }
 
     private void OnDisable()
     {
+        _outgoingReservations.Clear();
+        _incomingReservations.Clear();
         LogisticsManager.UnregisterNode(this);
     }
 
@@ -102,11 +131,135 @@ public class StorageNode : MonoBehaviour
         return Mathf.Max(0, inventory.maxCapacity - inventory.TotalItems);
     }
 
+    // --- In-Flight Reservation Tracking (Anti-Double-Fetch / Anti-Deadlock) ---
+
+    public int GetAvailableForPickup(ResourceType type, RTSVillager excludeWorker = null)
+    {
+        if (inventory == null) return 0;
+        PruneDeadReservations(_outgoingReservations);
+
+        int stored = inventory.GetAmount(type);
+        int reserved = 0;
+        foreach (KeyValuePair<RTSVillager, ReservationEntry> kvp in _outgoingReservations)
+        {
+            if (kvp.Key != excludeWorker && kvp.Value.type == type)
+            {
+                reserved += kvp.Value.amount;
+            }
+        }
+
+        return Mathf.Max(0, stored - reserved);
+    }
+
+    public int GetAvailableSpace(ResourceType type, RTSVillager excludeWorker = null)
+    {
+        if (inventory == null || !Accepts(type)) return 0;
+        if (inventory.maxCapacity <= 0) return int.MaxValue;
+
+        PruneDeadReservations(_incomingReservations);
+
+        int incomingTotal = 0;
+        foreach (KeyValuePair<RTSVillager, ReservationEntry> kvp in _incomingReservations)
+        {
+            if (kvp.Key != excludeWorker)
+            {
+                incomingTotal += kvp.Value.amount;
+            }
+        }
+
+        return Mathf.Max(0, inventory.maxCapacity - inventory.TotalItems - incomingTotal);
+    }
+
+    public int ReserveOutgoing(RTSVillager worker, ResourceType type, int desiredAmount)
+    {
+        if (worker == null || desiredAmount <= 0) return 0;
+        int avail = GetAvailableForPickup(type, worker);
+        int granted = Mathf.Min(avail, desiredAmount);
+        if (granted <= 0)
+        {
+            _outgoingReservations.Remove(worker);
+            return 0;
+        }
+
+        _outgoingReservations[worker] = new ReservationEntry { type = type, amount = granted };
+        return granted;
+    }
+
+    public int ReserveIncoming(RTSVillager worker, ResourceType type, int desiredAmount)
+    {
+        if (worker == null || desiredAmount <= 0 || !Accepts(type)) return 0;
+        int availSpace = GetAvailableSpace(type, worker);
+        int granted = Mathf.Min(availSpace, desiredAmount);
+        if (granted <= 0)
+        {
+            _incomingReservations.Remove(worker);
+            return 0;
+        }
+
+        _incomingReservations[worker] = new ReservationEntry { type = type, amount = granted };
+        return granted;
+    }
+
+    public void ReleaseReservationsFor(RTSVillager worker)
+    {
+        if (worker == null) return;
+        _outgoingReservations.Remove(worker);
+        _incomingReservations.Remove(worker);
+    }
+
+    // --- Dedicated Storage Hauler Worker Slots ---
+
+    public bool TryRegisterHauler(RTSVillager villager)
+    {
+        if (villager == null || !villager.IsAlive || role != StorageRole.Deposit)
+        {
+            return false;
+        }
+
+        SyncHaulerCapacityFromLevel();
+        PruneNullHaulers();
+
+        if (assignedHaulers.Contains(villager))
+        {
+            return true;
+        }
+
+        if (assignedHaulers.Count >= maxAssignedHaulers)
+        {
+            return false;
+        }
+
+        assignedHaulers.Add(villager);
+        return true;
+    }
+
+    public void UnregisterHauler(RTSVillager villager)
+    {
+        if (villager != null)
+        {
+            assignedHaulers.Remove(villager);
+        }
+    }
+
+    public string GetAssignedHaulersLabel()
+    {
+        PruneNullHaulers();
+        if (assignedHaulers.Count == 0) return "None";
+
+        StringBuilder sb = new StringBuilder(64);
+        for (int i = 0; i < assignedHaulers.Count; i++)
+        {
+            if (i > 0) sb.Append(", ");
+            sb.Append(assignedHaulers[i].name);
+        }
+        return sb.ToString();
+    }
+
     /// <summary>
-    /// Returns true for a ProducerBuffer when its stock meets the pickup threshold
+    /// Returns true for a ProducerBuffer when its unreserved stock meets the pickup threshold
     /// (>= minPickupItems OR >= pickupFillRatio of maxCapacity).
     /// </summary>
-    public bool NeedsPickup(out ResourceType type)
+    public bool NeedsPickup(out ResourceType type, RTSVillager excludeWorker = null)
     {
         type = ResourceType.Wood;
 
@@ -120,7 +273,7 @@ public class StorageNode : MonoBehaviour
 
         foreach (ResourceType res in Enum.GetValues(typeof(ResourceType)))
         {
-            int count = inventory.GetAmount(res);
+            int count = GetAvailableForPickup(res, excludeWorker);
             if (count <= 0)
             {
                 continue;
@@ -146,9 +299,9 @@ public class StorageNode : MonoBehaviour
     }
 
     /// <summary>
-    /// Returns true if this node currently holds at least 1 unit of any resource (preferring accepted types).
+    /// Returns true if this node currently holds at least 1 unreserved unit of any resource (preferring accepted types).
     /// </summary>
-    public bool TryGetAnyStoredResource(out ResourceType type)
+    public bool TryGetAnyStoredResource(out ResourceType type, RTSVillager excludeWorker = null)
     {
         type = ResourceType.Wood;
         if (inventory == null)
@@ -160,7 +313,7 @@ public class StorageNode : MonoBehaviour
         {
             for (int i = 0; i < acceptedResources.Length; i++)
             {
-                if (inventory.GetAmount(acceptedResources[i]) > 0)
+                if (GetAvailableForPickup(acceptedResources[i], excludeWorker) > 0)
                 {
                     type = acceptedResources[i];
                     return true;
@@ -170,7 +323,7 @@ public class StorageNode : MonoBehaviour
 
         foreach (ResourceType res in Enum.GetValues(typeof(ResourceType)))
         {
-            if (inventory.GetAmount(res) > 0)
+            if (GetAvailableForPickup(res, excludeWorker) > 0)
             {
                 type = res;
                 return true;
@@ -204,5 +357,47 @@ public class StorageNode : MonoBehaviour
         }
 
         return sb.ToString();
+    }
+
+    private void SyncHaulerCapacityFromLevel()
+    {
+        EntityLevel lvl = GetComponent<EntityLevel>();
+        if (lvl != null)
+        {
+            maxAssignedHaulers = Mathf.Clamp(lvl.level + 1, 2, 4);
+        }
+    }
+
+    private void PruneNullHaulers()
+    {
+        for (int i = assignedHaulers.Count - 1; i >= 0; i--)
+        {
+            if (assignedHaulers[i] == null || !assignedHaulers[i].IsAlive)
+            {
+                assignedHaulers.RemoveAt(i);
+            }
+        }
+    }
+
+    private static void PruneDeadReservations(Dictionary<RTSVillager, ReservationEntry> map)
+    {
+        if (map.Count == 0) return;
+        List<RTSVillager> stale = null;
+        foreach (KeyValuePair<RTSVillager, ReservationEntry> kvp in map)
+        {
+            if (kvp.Key == null || !kvp.Key.IsAlive)
+            {
+                if (stale == null) stale = new List<RTSVillager>(2);
+                stale.Add(kvp.Key);
+            }
+        }
+
+        if (stale != null)
+        {
+            for (int i = 0; i < stale.Count; i++)
+            {
+                map.Remove(stale[i]);
+            }
+        }
     }
 }

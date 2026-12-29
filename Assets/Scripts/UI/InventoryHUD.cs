@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Event-driven top-left HUD displaying the village stockpile (Wood, Stone, Food),
@@ -39,6 +40,35 @@ public class InventoryHUD : MonoBehaviour
     private int _iron;
     private int _food;
     private int _gold;
+    private int _planks;
+    private int _ironIngot;
+    private int _cutStone;
+    private int _bread;
+    private int _meat;
+
+    private enum TopDropdownTab { None, Resources, Arms, Population }
+    private TopDropdownTab _openDropdown = TopDropdownTab.None;
+
+    private HarvestableNode _hoveredNode;
+    private RTSVillager _hoveredVillager;
+    private EnemyUnit _hoveredEnemy;
+    private PlayerSiegeUnit _hoveredSiege;
+    private Vector2 _hoveredMousePos;
+
+    private TimeManager _cachedTimeMgr;
+    private ImmigrationManager _cachedImmMgr;
+    private VillageApprovalManager _cachedApprovalMgr;
+    private MusterManager _cachedMusterMgr;
+    private RaidManager _cachedRaidMgr;
+    private VillageFoodManager _cachedFoodMgr;
+
+    private T ResolveManager<T>(ref T cached, T singleton) where T : MonoBehaviour
+    {
+        if (singleton != null) { cached = singleton; return singleton; }
+        if (cached != null) return cached;
+        cached = FindAnyObjectByType<T>();
+        return cached;
+    }
 
     private RTSVillager _selectedVillager;
     private Inventory _selectedVillagerInventory;
@@ -65,7 +95,15 @@ public class InventoryHUD : MonoBehaviour
     private DefensiveStructure _selectedLandmarkDefense;
     private ResearchHallBuilding _selectedLandmarkResearchHall;
     private BlacksmithProduction _selectedLandmarkBlacksmith;
+    private ShieldmakerProduction _selectedLandmarkShieldmaker;
+    private RefineryProduction _selectedLandmarkRefinery;
+    private FishermanHutBuilding _selectedLandmarkFishermanHut;
+    private ForesterLodgeBuilding _selectedLandmarkForesterLodge;
+    private WoodcutterCampBuilding _selectedLandmarkWoodcutter;
+    private SiegeWorkshopBuilding _selectedLandmarkSiegeWorkshop;
+    private MiningPitBuilding _selectedLandmarkMiningPit;
     private SmelterBuilding _selectedLandmarkSmelter;
+    private TradingPostBuilding _selectedLandmarkTradingPost;
     private ConstructionSite _selectedLandmarkConstruction;
 
     private int _currentMonth = 1;
@@ -84,6 +122,22 @@ public class InventoryHUD : MonoBehaviour
     private Texture2D _hpGreenTexture;
     private Texture2D _hpAmberTexture;
     private Texture2D _hpRedTexture;
+    private Texture2D _iconWood;
+    private Texture2D _iconStone;
+    private Texture2D _iconIron;
+    private Texture2D _iconFood;
+    private Texture2D _iconGold;
+    private Texture2D _iconArms;
+    private Texture2D _iconPop;
+    private Texture2D _parchmentTex;
+    private Texture2D _parchmentBtnTex;
+    private Texture2D _parchmentBtnHoverTex;
+    private GUIStyle _parchmentBoxStyle;
+    private GUIStyle _parchmentTitleStyle;
+    private GUIStyle _parchmentSubStyle;
+    private GUIStyle _parchmentBodyStyle;
+    private GUIStyle _parchmentBtnStyle;
+    private GUIStyle _aoeValStyle;
     private readonly StringBuilder _sb = new StringBuilder(160);
 
     public static void ShowStatusMessage(string message, float durationSeconds = 3f)
@@ -143,6 +197,13 @@ public class InventoryHUD : MonoBehaviour
         if (_hpGreenTexture != null) Destroy(_hpGreenTexture);
         if (_hpAmberTexture != null) Destroy(_hpAmberTexture);
         if (_hpRedTexture != null) Destroy(_hpRedTexture);
+        if (_iconWood != null) Destroy(_iconWood);
+        if (_iconStone != null) Destroy(_iconStone);
+        if (_iconIron != null) Destroy(_iconIron);
+        if (_iconFood != null) Destroy(_iconFood);
+        if (_iconGold != null) Destroy(_iconGold);
+        if (_iconArms != null) Destroy(_iconArms);
+        if (_iconPop != null) Destroy(_iconPop);
     }
 
     private void ResolveReferences()
@@ -177,6 +238,9 @@ public class InventoryHUD : MonoBehaviour
         _iron = stockpileInventory.GetAmount(ResourceType.Iron);
         _food = stockpileInventory.GetAmount(ResourceType.Food);
         _gold = stockpileInventory.GetAmount(ResourceType.Gold);
+        _planks = stockpileInventory.GetAmount(ResourceType.Planks);
+        _ironIngot = stockpileInventory.GetAmount(ResourceType.IronIngot);
+        _cutStone = stockpileInventory.GetAmount(ResourceType.CutStone);
     }
 
     private void UnbindStockpile()
@@ -273,7 +337,15 @@ public class InventoryHUD : MonoBehaviour
         _selectedLandmarkDefense = null;
         _selectedLandmarkResearchHall = null;
         _selectedLandmarkBlacksmith = null;
+        _selectedLandmarkShieldmaker = null;
+        _selectedLandmarkRefinery = null;
+        _selectedLandmarkFishermanHut = null;
+        _selectedLandmarkForesterLodge = null;
+        _selectedLandmarkWoodcutter = null;
+        _selectedLandmarkSiegeWorkshop = null;
+        _selectedLandmarkMiningPit = null;
         _selectedLandmarkSmelter = null;
+        _selectedLandmarkTradingPost = null;
         _selectedLandmarkConstruction = null;
         _selectedLandmark = null;
     }
@@ -320,7 +392,7 @@ public class InventoryHUD : MonoBehaviour
 
     private void HandlePopOrHousingChanged()
     {
-        ImmigrationManager imm = ImmigrationManager.Instance;
+        ImmigrationManager imm = ResolveManager(ref _cachedImmMgr, ImmigrationManager.Instance);
         if (imm != null)
         {
             _currentPop = imm.CurrentPopulation;
@@ -346,6 +418,15 @@ public class InventoryHUD : MonoBehaviour
                 break;
             case ResourceType.Gold:
                 _gold = newAmount;
+                break;
+            case ResourceType.Planks:
+                _planks = newAmount;
+                break;
+            case ResourceType.IronIngot:
+                _ironIngot = newAmount;
+                break;
+            case ResourceType.CutStone:
+                _cutStone = newAmount;
                 break;
         }
     }
@@ -420,7 +501,15 @@ public class InventoryHUD : MonoBehaviour
         _selectedLandmarkDefense = landmark.GetComponent<DefensiveStructure>();
         _selectedLandmarkResearchHall = landmark.GetComponent<ResearchHallBuilding>();
         _selectedLandmarkBlacksmith = landmark.GetComponent<BlacksmithProduction>();
+        _selectedLandmarkShieldmaker = landmark.GetComponent<ShieldmakerProduction>();
+        _selectedLandmarkRefinery = landmark.GetComponent<RefineryProduction>();
+        _selectedLandmarkFishermanHut = landmark.GetComponent<FishermanHutBuilding>();
+        _selectedLandmarkForesterLodge = landmark.GetComponent<ForesterLodgeBuilding>();
+        _selectedLandmarkWoodcutter = WoodcutterCampBuilding.ResolveOrAttach(landmark.gameObject);
+        _selectedLandmarkSiegeWorkshop = landmark.GetComponent<SiegeWorkshopBuilding>();
+        _selectedLandmarkMiningPit = landmark.GetComponent<MiningPitBuilding>();
         _selectedLandmarkSmelter = landmark.GetComponent<SmelterBuilding>();
+        _selectedLandmarkTradingPost = landmark.GetComponent<TradingPostBuilding>();
         _selectedLandmarkConstruction = landmark.GetComponent<ConstructionSite>();
 
         if (_selectedLandmarkLevel != null)
@@ -577,14 +666,18 @@ public class InventoryHUD : MonoBehaviour
             {
                 bool first = true;
                 AppendResourceCount(ResourceType.Wood, cap, ref first);
+                AppendResourceCount(ResourceType.Planks, cap, ref first);
                 AppendResourceCount(ResourceType.Stone, cap, ref first);
+                AppendResourceCount(ResourceType.CutStone, cap, ref first);
                 AppendResourceCount(ResourceType.Iron, cap, ref first);
+                AppendResourceCount(ResourceType.IronIngot, cap, ref first);
                 AppendResourceCount(ResourceType.Food, cap, ref first);
                 AppendResourceCount(ResourceType.Gold, cap, ref first);
                 AppendResourceCount(ResourceType.Sword, cap, ref first);
                 AppendResourceCount(ResourceType.Bow, cap, ref first);
                 AppendResourceCount(ResourceType.Spear, cap, ref first);
                 AppendResourceCount(ResourceType.Crossbow, cap, ref first);
+                AppendResourceCount(ResourceType.Shield, cap, ref first);
             }
         }
 
@@ -608,19 +701,55 @@ public class InventoryHUD : MonoBehaviour
             {
                 roleDisplay += " [Mounted]";
             }
+            if (_selectedVillager.HasShield)
+            {
+                roleDisplay += " <color=#8CD6FF>[Shielded]</color>";
+            }
             _sb.Append("Branch: ").Append(roleDisplay)
                 .Append("  |  ATK: ").Append(_selectedVillagerCombatStats.EffectiveAttack);
             if (_selectedVillagerCombatStats.ArmorPenetration > 0)
             {
                 _sb.Append(" (AP ").Append(_selectedVillagerCombatStats.ArmorPenetration).Append(')');
             }
-            _sb.Append("  |  DEF: ").Append(_selectedVillagerCombatStats.EffectiveDefense)
-                .Append("  |  RNG: ").Append(_selectedVillagerCombatStats.AttackRange.ToString("0.0")).Append('m');
+            _sb.Append("  |  M-DEF: ").Append(_selectedVillagerCombatStats.MeleeArmor)
+                .Append("  |  P-DEF: ").Append(_selectedVillagerCombatStats.PierceArmor)
+                .Append("  |  RNG: ").Append(_selectedVillagerCombatStats.AttackRange.ToString("0.0")).Append('m')
+                .Append("  |  <color=#FFD966>PWR: ").Append(_selectedVillagerCombatStats.PowerScore).Append("</color>");
 
             int highGroundPct = CombatMath.GetHighGroundBonusPercent(_selectedVillager.transform.position);
             if (highGroundPct >= 5)
             {
                 _sb.Append("  |  <color=#FFD966>High Ground (+").Append(highGroundPct).Append("%)</color>");
+            }
+
+            if (_selectedVillager.CurrentRoadTier == RoadTier.Stone)
+            {
+                _sb.Append("  |  <color=#B8D8F8>Stone Road (+30% SPD)</color>");
+            }
+            else if (_selectedVillager.CurrentRoadTier == RoadTier.Dirt)
+            {
+                _sb.Append("  |  <color=#C8E6A0>Dirt Road (+15% SPD)</color>");
+            }
+
+            string homeName = _selectedVillager.GetHomeDisplayName();
+            if (homeName == "Homeless")
+            {
+                _sb.Append("  |  <color=#FF9988>Home: Homeless</color>");
+            }
+            else
+            {
+                _sb.Append("  |  Home: ").Append(homeName);
+                HouseBuilding homeHouse = ImmigrationManager.FindHouseById(_selectedVillager.assignedHouseId);
+                if (homeHouse != null && homeHouse.HasBackyardExtension)
+                {
+                    _sb.Append(" (").Append(HouseBuilding.GetExtensionDisplayName(homeHouse.ExtensionType)).Append(')');
+                }
+            }
+
+            _selectedVillager.SyncCitizenEquipment();
+            if (_selectedVillager.equipment != null && (_selectedVillager.equipment.HasAnyGear || _selectedVillager.equipment.isDrafted))
+            {
+                _sb.Append("  |  Loadout: ").Append(_selectedVillager.equipment.GetSummaryLabel());
             }
         }
 
@@ -759,66 +888,127 @@ public class InventoryHUD : MonoBehaviour
         EnsureStyles();
         ActiveHudRects.Clear();
 
-        // Top-left village stockpile panel (Wood, Stone, Iron, Food + daily upkeep).
-        VillageFoodManager foodMgr = VillageFoodManager.Instance;
-        int displayedFood = foodMgr != null ? foodMgr.GetTotalVillageFood() : _food;
+        // Top-left 3 Collapsible HUD Dropdown Pills: Resources | Weapons & Gear | Population.
+        VillageFoodManager foodMgr = ResolveManager(ref _cachedFoodMgr, VillageFoodManager.Instance);
+        int displayedFood = foodMgr != null ? foodMgr.GetTotalVillageFood() : (_food + _bread + _meat);
         int dailyDemand = foodMgr != null ? foodMgr.GetDailyFoodDemand() : 0;
         bool starving = foodMgr != null && foodMgr.IsStarving;
+        int dailyFirewood = foodMgr != null ? foodMgr.GetDailyFirewoodDemand() : 0;
+        bool freezing = foodMgr != null && foodMgr.IsFreezing;
 
-        Rect stockpileRect = new Rect(16f, 16f, 180f, 142f);
-        ActiveHudRects.Add(stockpileRect);
+        int swordsCount = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Sword);
+        int spearsCount = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Spear);
+        int bowsCount = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Bow);
+        int xbowsCount = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Crossbow);
+        int shieldsCount = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Shield);
+        int totalArms = swordsCount + spearsCount + bowsCount + xbowsCount + shieldsCount;
 
-        GUI.Box(stockpileRect, GUIContent.none, _boxStyle);
-        GUI.Label(new Rect(28f, 22f, 156f, 24f), $"Wood:  {_wood}", _labelStyle);
-        GUI.Label(new Rect(28f, 46f, 156f, 24f), $"Stone: {_stone}", _labelStyle);
-        GUI.Label(new Rect(28f, 70f, 156f, 24f), $"Iron:  {_iron}", _labelStyle);
+        // Full-width medieval Top Bar: Resources | Arms | Pop dropdowns + Calendar, Approval, Raid Timer & Idle Jump.
+        MusterManager muster = ResolveManager(ref _cachedMusterMgr, MusterManager.Instance);
+        RaidManager raidMgr = ResolveManager(ref _cachedRaidMgr, RaidManager.Instance);
+        VillageApprovalManager approvalMgr = ResolveManager(ref _cachedApprovalMgr, VillageApprovalManager.Instance);
+        TimeManager tm = ResolveManager(ref _cachedTimeMgr, TimeManager.Instance);
 
-        Color prevFoodColor = GUI.contentColor;
-        string foodText = starving
-            ? $"Food:  {displayedFood} (!)"
-            : (dailyDemand > 0 ? $"Food:  {displayedFood} (-{dailyDemand}/d)" : $"Food:  {displayedFood}");
-        if (starving)
+        Rect topBarRect = new Rect(0f, 0f, Screen.width, 36f);
+        ActiveHudRects.Add(topBarRect);
+        GUI.Box(topBarRect, GUIContent.none, _boxStyle);
+
+        EnsureResourceIcons();
+
+        Color prevPillBg = GUI.backgroundColor;
+        Rect resBtnRect = new Rect(8f, 4f, 344f, 28f);
+        GUI.backgroundColor = _openDropdown == TopDropdownTab.Resources ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+        if (GUI.Button(resBtnRect, GUIContent.none, _buttonStyle))
         {
-            GUI.contentColor = new Color(1.0f, 0.36f, 0.32f, 1f);
+            _openDropdown = _openDropdown == TopDropdownTab.Resources ? TopDropdownTab.None : TopDropdownTab.Resources;
         }
-        else if (dailyDemand > 0 && displayedFood < dailyDemand * 2)
+        DrawAoeResourceCell(resBtnRect.x + 8f,   resBtnRect.y + 5f, _iconWood,  _wood,         new Color(0.95f, 0.80f, 0.56f));
+        DrawAoeResourceCell(resBtnRect.x + 70f,  resBtnRect.y + 5f, _iconStone, _stone,        new Color(0.84f, 0.86f, 0.90f));
+        DrawAoeResourceCell(resBtnRect.x + 132f, resBtnRect.y + 5f, _iconIron,  _iron,         new Color(0.70f, 0.84f, 0.98f));
+        DrawAoeResourceCell(resBtnRect.x + 194f, resBtnRect.y + 5f, _iconFood,  displayedFood, starving ? new Color(1f, 0.42f, 0.38f) : new Color(0.66f, 0.96f, 0.60f));
+        DrawAoeResourceCell(resBtnRect.x + 256f, resBtnRect.y + 5f, _iconGold,  _gold,         new Color(1.00f, 0.86f, 0.30f));
+        GUI.Label(new Rect(resBtnRect.xMax - 20f, resBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Resources ? "▲" : "▼", _aoeValStyle);
+
+        Rect armsBtnRect = new Rect(358f, 4f, 92f, 28f);
+        GUI.backgroundColor = _openDropdown == TopDropdownTab.Arms ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+        if (GUI.Button(armsBtnRect, GUIContent.none, _buttonStyle))
         {
-            GUI.contentColor = new Color(1.0f, 0.78f, 0.30f, 1f);
+            _openDropdown = _openDropdown == TopDropdownTab.Arms ? TopDropdownTab.None : TopDropdownTab.Arms;
+        }
+        DrawAoeResourceCell(armsBtnRect.x + 8f, armsBtnRect.y + 5f, _iconArms, totalArms, new Color(0.86f, 0.90f, 0.96f));
+        GUI.Label(new Rect(armsBtnRect.xMax - 20f, armsBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Arms ? "▲" : "▼", _aoeValStyle);
+
+        Rect popBtnRect = new Rect(456f, 4f, 108f, 28f);
+        GUI.backgroundColor = _openDropdown == TopDropdownTab.Population ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+        if (GUI.Button(popBtnRect, GUIContent.none, _buttonStyle))
+        {
+            _openDropdown = _openDropdown == TopDropdownTab.Population ? TopDropdownTab.None : TopDropdownTab.Population;
+        }
+        if (_iconPop != null) GUI.DrawTexture(new Rect(popBtnRect.x + 8f, popBtnRect.y + 5f, 18f, 18f), _iconPop);
+        Color prevPopCol = GUI.contentColor;
+        GUI.contentColor = _currentPop >= _housingCap ? new Color(1f, 0.78f, 0.36f) : new Color(0.95f, 0.94f, 0.88f);
+        GUI.Label(new Rect(popBtnRect.x + 30f, popBtnRect.y + 4f, 56f, 20f), $"{_currentPop}/{_housingCap}", _aoeValStyle);
+        GUI.contentColor = prevPopCol;
+        GUI.Label(new Rect(popBtnRect.xMax - 20f, popBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Population ? "▲" : "▼", _aoeValStyle);
+        GUI.backgroundColor = prevPillBg;
+
+        // Top-bar inline status summary (Calendar | Approval | Next Raid)
+        string seasonPrefix = string.Empty;
+        if (tm != null)
+        {
+            string sHex = tm.CurrentSeason == Season.Spring ? "#8CE68C"
+                : (tm.CurrentSeason == Season.Summer ? "#FFD966"
+                : (tm.CurrentSeason == Season.Autumn ? "#F29E4C" : "#99D6FF"));
+            string wLbl = WeatherManager.Instance != null ? WeatherManager.Instance.GetShortHudLabel() : string.Empty;
+            string wTag = !string.IsNullOrEmpty(wLbl) ? $" <color=#A8D0F0>({wLbl})</color>" : string.Empty;
+            seasonPrefix = $"Y{tm.CurrentYear} <color={sHex}>{tm.GetSeasonLabel()}</color>{wTag}  M{_currentMonth} D{_currentDay}  {tm.GetFormattedClock()}";
+        }
+        string approvalInline = approvalMgr != null
+            ? $"  |  Appr: <color={(approvalMgr.Approval >= 75 ? "#6BE07B" : (approvalMgr.Approval >= 45 ? "#F5E8C8" : (approvalMgr.Approval >= 25 ? "#FFC857" : "#FF5C54")))}>{approvalMgr.Approval}%</color>"
+            : string.Empty;
+        string merchantSuffix = TradingPostBuilding.IsAnyMerchantPresent() ? "  |  <color=#FFD966>Merchant!</color>" : string.Empty;
+        string raidTimerSuffix = raidMgr != null ? $"  |  <color=#FF9988>{raidMgr.GetNextRaidCountdownLabel()}</color>" : string.Empty;
+        if (raidMgr != null && raidMgr.ActiveRaiderCount > 0)
+        {
+            raidTimerSuffix = $"  |  <color=#FF6B5C>RAIDERS: {raidMgr.ActiveRaiderCount}</color>";
         }
 
-        GUI.Label(new Rect(28f, 94f, 162f, 24f), foodText, _labelStyle);
-        GUI.contentColor = new Color(1.0f, 0.85f, 0.34f, 1f);
-        GUI.Label(new Rect(28f, 118f, 156f, 24f), $"Gold:  {_gold}", _labelStyle);
-        GUI.contentColor = prevFoodColor;
+        bool prevSubRich = _subLabelStyle.richText;
+        _subLabelStyle.richText = true;
+        GUI.Label(new Rect(572f, 8f, Mathf.Max(200f, Screen.width - 788f), 22f), $"{seasonPrefix}{approvalInline}{merchantSuffix}{raidTimerSuffix}", _subLabelStyle);
+        _subLabelStyle.richText = prevSubRich;
 
-        // Population, Calendar, Militia Muster & Raid panel right next to stockpile.
-        MusterManager muster = MusterManager.Instance;
-        RaidManager raidMgr = RaidManager.Instance;
-        float statusPanelW = 250f;
-        if (muster != null) statusPanelW += 110f;
+        // Clickable Idle Villager badge on the right side of the top bar (left of Menu Esc button).
+        int idleCount = RTSUnitSelector.CountIdleCivilians();
+        Color prevIdleBg = GUI.backgroundColor;
+        Color prevIdleContent = GUI.contentColor;
+        GUI.backgroundColor = idleCount > 0 ? new Color(0.95f, 0.76f, 0.30f, 1f) : new Color(0.45f, 0.45f, 0.48f, 0.85f);
+        GUI.contentColor = idleCount > 0 ? new Color(1.0f, 0.96f, 0.82f, 1f) : new Color(0.75f, 0.75f, 0.78f, 0.9f);
+        if (GUI.Button(new Rect(Screen.width - 210f, 4f, 92f, 28f), $"Idle: {idleCount} (I)", _buttonStyle))
+        {
+            if (unitSelector == null) unitSelector = FindFirstObjectByType<RTSUnitSelector>();
+            if (unitSelector != null) unitSelector.FocusNextIdleVillager();
+        }
+        GUI.backgroundColor = prevIdleBg;
+        GUI.contentColor = prevIdleContent;
+
+        // Compact single-row Command Bar directly beneath the top bar.
+        float statusPanelW = 240f;
+        if (approvalMgr != null) statusPanelW += 138f;
+        statusPanelW += 92f;
+        if (muster != null) statusPanelW += 114f;
         if (raidMgr != null) statusPanelW += 108f;
 
-        Rect statusPanelRect = new Rect(204f, 16f, statusPanelW, 118f);
+        Rect statusPanelRect = new Rect(8f, 40f, statusPanelW, 36f);
         ActiveHudRects.Add(statusPanelRect);
         GUI.Box(statusPanelRect, GUIContent.none, _boxStyle);
 
-        string popHeader = $"Pop:   {_currentPop} / {_housingCap}";
-        if (raidMgr != null && raidMgr.ActiveRaiderCount > 0)
-        {
-            popHeader += $"   |   Raiders: {raidMgr.ActiveRaiderCount}";
-        }
-
-        GUI.Label(new Rect(216f, 22f, statusPanelW - 24f, 24f), popHeader, _labelStyle);
-
-        TimeManager tm = TimeManager.Instance;
-        string clockSuffix = tm != null ? $"  |  {tm.GetFormattedClock()} ({tm.GetPhaseLabel()})" : string.Empty;
-        GUI.Label(new Rect(216f, 48f, statusPanelW - 24f, 24f), $"M{_currentMonth} D{_currentDay}{clockSuffix}", _subLabelStyle);
-
-        float btnX = 216f;
+        float btnY = 44f;
+        float btnX = 14f;
         if (tm != null)
         {
             string speedLabel = $"Speed: {tm.GetSpeedLabel()}";
-            if (GUI.Button(new Rect(btnX, 78f, 106f, 28f), speedLabel, _buttonStyle))
+            if (GUI.Button(new Rect(btnX, btnY, 106f, 28f), speedLabel, _buttonStyle))
             {
                 tm.CycleSpeed();
             }
@@ -826,15 +1016,44 @@ public class InventoryHUD : MonoBehaviour
             btnX += 112f;
         }
 
-        ImmigrationManager imm = ImmigrationManager.Instance;
+        ImmigrationManager imm = ResolveManager(ref _cachedImmMgr, ImmigrationManager.Instance);
         if (imm != null)
         {
-            if (GUI.Button(new Rect(btnX, 78f, 94f, 28f), "+Join (I)", _buttonStyle))
+            if (GUI.Button(new Rect(btnX, btnY, 94f, 28f), "+Join", _buttonStyle))
             {
                 imm.DebugSpawnImmigrant();
             }
 
             btnX += 100f;
+        }
+
+        if (approvalMgr != null)
+        {
+            int projNet = approvalMgr.ProjectedMonthlyNetGold;
+            string sign = projNet >= 0 ? "+" : "";
+            string taxBtnLabel = $"Tax: {VillageApprovalManager.GetTaxLevelLabel(approvalMgr.currentTaxLevel)} ({sign}{projNet}G)";
+            Color prevTaxCol = GUI.contentColor;
+            GUI.contentColor = new Color(1.0f, 0.88f, 0.42f, 1f);
+            if (GUI.Button(new Rect(btnX, btnY, 134f, 28f), taxBtnLabel, _buttonStyle))
+            {
+                approvalMgr.CycleTaxLevel();
+            }
+            GUI.contentColor = prevTaxCol;
+
+            btnX += 140f;
+        }
+
+        {
+            bool paintingRoads = DirtRoadSystem.IsPaintingRoads;
+            Color prevRoadBg = GUI.backgroundColor;
+            GUI.backgroundColor = paintingRoads ? new Color(0.92f, 0.74f, 0.34f, 1f) : Color.white;
+            if (GUI.Button(new Rect(btnX, btnY, 86f, 28f), paintingRoads ? "Road: ON" : "Road (R)", _buttonStyle))
+            {
+                DirtRoadSystem roadSys = DirtRoadSystem.EnsureInstance();
+                if (roadSys != null) roadSys.ToggleRoadPaintMode();
+            }
+            GUI.backgroundColor = prevRoadBg;
+            btnX += 92f;
         }
 
         if (muster != null)
@@ -844,19 +1063,20 @@ public class InventoryHUD : MonoBehaviour
                 ? "Cancel (Esc)"
                 : (hasMustered ? "Stand Down" : "Muster (M)");
 
-            if (GUI.Button(new Rect(btnX, 78f, 108f, 28f), musterLabel, _buttonStyle))
+            if (GUI.Button(new Rect(btnX, btnY, 108f, 28f), musterLabel, _buttonStyle))
             {
                 if (MusterManager.IsAwaitingMusterTarget)
                 {
                     muster.CancelMusterTargeting();
                 }
-                else if (hasMustered)
-                {
-                    muster.StandDownAll();
-                }
                 else
                 {
-                    muster.BeginMusterTargeting();
+                    GameCommandDispatcher.Dispatch(new MusterCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        standDown = hasMustered,
+                        localMusterManager = muster
+                    });
                 }
             }
 
@@ -867,7 +1087,7 @@ public class InventoryHUD : MonoBehaviour
         {
             Color prevContent = GUI.contentColor;
             GUI.contentColor = new Color(1.0f, 0.52f, 0.45f, 1f);
-            if (GUI.Button(new Rect(btnX, 78f, 98f, 28f), "Raid! (F8)", _buttonStyle))
+            if (GUI.Button(new Rect(btnX, btnY, 98f, 28f), "Raid! (F8)", _buttonStyle))
             {
                 raidMgr.SpawnRaiderWave();
             }
@@ -875,34 +1095,22 @@ public class InventoryHUD : MonoBehaviour
             GUI.contentColor = prevContent;
         }
 
-        // Top-right compact Save (F5) / Load (F9) buttons.
-        SaveGameManager saveMgr = SaveGameManager.Instance;
-        if (saveMgr != null)
+        // Top-right compact Menu (Esc) button (opens Main Menu with Audio, Graphics, Save [F5], and Load [F9]).
         {
-            const float btnW = 92f;
+            const float btnW = 108f;
             const float btnH = 30f;
-            const float gap = 8f;
             const float pad = 8f;
-            float panelW = btnW * 2f + gap + pad * 2f;
+            float panelW = btnW + pad * 2f;
             float panelH = btnH + pad * 2f;
-            Rect savePanelRect = new Rect(Screen.width - panelW - 16f, 16f, panelW, panelH);
-            ActiveHudRects.Add(savePanelRect);
+            Rect menuPanelRect = new Rect(Screen.width - panelW - 16f, 16f, panelW, panelH);
+            ActiveHudRects.Add(menuPanelRect);
 
-            GUI.Box(savePanelRect, GUIContent.none, _boxStyle);
+            GUI.Box(menuPanelRect, GUIContent.none, _boxStyle);
 
-            if (GUI.Button(new Rect(savePanelRect.x + pad, savePanelRect.y + pad, btnW, btnH), "Save (F5)", _buttonStyle))
+            if (GUI.Button(new Rect(menuPanelRect.x + pad, menuPanelRect.y + pad, btnW, btnH), "Menu (Esc)", _buttonStyle))
             {
-                saveMgr.SaveGame();
+                SettingsMenuHUD.EnsureInstance().ToggleMenu();
             }
-
-            bool prevEnabled = GUI.enabled;
-            GUI.enabled = saveMgr.HasSaveFile();
-            if (GUI.Button(new Rect(savePanelRect.x + pad + btnW + gap, savePanelRect.y + pad, btnW, btnH), "Load (F9)", _buttonStyle))
-            {
-                saveMgr.LoadGame();
-            }
-
-            GUI.enabled = prevEnabled;
         }
 
         // Top-center temporary status alert (e.g., "Storage full!", "Game saved!").
@@ -915,6 +1123,31 @@ public class InventoryHUD : MonoBehaviour
             GUI.Label(statusRect, _statusMessage, _statusLabelStyle);
         }
 
+        // Directional Raid Banner Alert (clickable to pan camera to the threatened flank).
+        if (raidMgr != null && raidMgr.IsRaidBannerActive)
+        {
+            const float bannerW = 540f;
+            const float bannerH = 34f;
+            Rect bannerRect = new Rect((Screen.width - bannerW) * 0.5f, 54f, bannerW, bannerH);
+            ActiveHudRects.Add(bannerRect);
+
+            Color prevBg = GUI.backgroundColor;
+            Color prevContent = GUI.contentColor;
+            GUI.backgroundColor = new Color(0.75f, 0.14f, 0.12f, 0.95f);
+            GUI.contentColor = new Color(1.0f, 0.92f, 0.72f, 1f);
+
+            int activeCount = raidMgr.ActiveRaiderCount;
+            string countText = activeCount > 0 ? $"{activeCount} raiders active" : $"{raidMgr.LastRaidWaveSize} raiders spotted";
+            string bannerLabel = $"! RAID WAVE {raidMgr.WaveNumber}  —  {countText} ({raidMgr.LastRaidDirectionLabel})  [Click to Focus]";
+            if (GUI.Button(bannerRect, bannerLabel, _buttonStyle))
+            {
+                raidMgr.FocusCameraOnLastRaid();
+            }
+
+            GUI.backgroundColor = prevBg;
+            GUI.contentColor = prevContent;
+        }
+
         // Muster targeting banner hint when awaiting rally right-click.
         if (MusterManager.IsAwaitingMusterTarget)
         {
@@ -925,9 +1158,45 @@ public class InventoryHUD : MonoBehaviour
             GUI.Box(hintRect, GUIContent.none, _boxStyle);
             GUI.Label(hintRect, "MUSTER MODE  |  Right-Click ground to form up  |  Shift+M: Stand Down  |  Esc: Cancel", _statusLabelStyle);
         }
+        else if (DirtRoadSystem.IsPaintingRoads)
+        {
+            DirtRoadSystem roadSys = DirtRoadSystem.Instance;
+            bool isStone = roadSys != null && roadSys.ActiveBrushTier == RoadTier.Stone;
+
+            const float hintW = 760f;
+            const float hintH = 36f;
+            BuildBarHUD buildBar = FindAnyObjectByType<BuildBarHUD>();
+            float hintY = (buildBar != null && buildBar.IsMenuOpen) ? Screen.height - 236f : Screen.height - 114f;
+            Rect hintRect = new Rect((Screen.width - hintW) * 0.5f, hintY, hintW, hintH);
+            ActiveHudRects.Add(hintRect);
+            GUI.Box(hintRect, GUIContent.none, _boxStyle);
+
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = !isStone ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+            if (GUI.Button(new Rect(hintRect.x + 8f, hintRect.y + 4f, 160f, 28f), "[1] Dirt (Free +15%)", _buttonStyle))
+            {
+                roadSys?.SetBrushTier(RoadTier.Dirt);
+            }
+
+            GUI.backgroundColor = isStone ? new Color(0.70f, 0.85f, 1.0f) : Color.white;
+            if (GUI.Button(new Rect(hintRect.x + 174f, hintRect.y + 4f, 172f, 28f), "[2] Stone (1S +30%)", _buttonStyle))
+            {
+                roadSys?.SetBrushTier(RoadTier.Stone);
+            }
+            GUI.backgroundColor = prevBg;
+
+            string modeTip = isStone
+                ? "Drag to pave/upgrade Stone Path (+30% speed, 1 Stone/3m)  |  RMB / Esc: Done"
+                : "Drag to paint Dirt Path (+15% speed, Free)  |  RMB / Esc: Done";
+            GUI.Label(new Rect(hintRect.x + 354f, hintRect.y + 6f, hintW - 362f, 24f), modeTip, _statusLabelStyle);
+        }
 
         // Draw lightweight world-space mini health bars above any damaged or selected unit.
         DrawUnitHealthBars();
+        DrawAltResourceNodeLabels();
+        DrawHoveredResourceNodeTooltip();
+        DrawHoveredVillagerNameplate();
+        DrawOpenTopDropdown(displayedFood, dailyDemand, starving, dailyFirewood, freezing, swordsCount, spearsCount, bowsCount, xbowsCount, shieldsCount);
 
         // Multi-unit group selection summary panel.
         if (_groupSelection.Count > 1)
@@ -937,31 +1206,57 @@ public class InventoryHUD : MonoBehaviour
                 RebuildGroupSummary();
             }
 
-            float groupW = Mathf.Min(Screen.width - 32f, 700f);
-            Rect groupRect = new Rect(16f, 166f, groupW, 76f);
+            float groupW = Mathf.Min(Screen.width - 32f, 520f);
+            Rect groupRect = new Rect(16f, 84f, groupW, 56f);
             ActiveHudRects.Add(groupRect);
             GUI.Box(groupRect, GUIContent.none, _boxStyle);
-            GUI.Label(new Rect(28f, 170f, groupW - 24f, 22f), _groupHeaderLine, _subLabelStyle);
-            DrawHealthBarRect(new Rect(28f, 198f, 110f, 12f), _groupAvgHealth);
-            GUI.Label(new Rect(146f, 194f, groupW - 158f, 22f), _groupBreakdownLine, _skillsLabelStyle);
-            GUI.Label(new Rect(28f, 216f, groupW - 24f, 20f),
-                "Drag: Box Select  |  Shift: Add/Remove  |  Double-Click / Ctrl+Click: Select Same Type  |  Right-Click: Group Order",
-                _skillsLabelStyle);
+            GUI.Label(new Rect(28f, 88f, groupW - 24f, 22f), _groupHeaderLine, _subLabelStyle);
+            DrawHealthBarRect(new Rect(28f, 114f, 110f, 12f), _groupAvgHealth);
+            GUI.Label(new Rect(146f, 110f, groupW - 158f, 22f), _groupBreakdownLine, _skillsLabelStyle);
         }
 
         // Selected single villager info panel.
         if (!string.IsNullOrEmpty(_selectedVillagerHeader))
         {
-            float panelWidth = Mathf.Min(Screen.width - 32f, 700f);
+            float panelWidth = Mathf.Min(Screen.width - 32f, 760f);
             bool hasCombatRow = !string.IsNullOrEmpty(_selectedVillagerCombatLine);
-            float panelHeight = hasCombatRow ? 108f : 82f;
+            bool showLoadoutBar = _selectedVillager != null && _selectedVillager.IsAlive;
+            float panelHeight = (hasCombatRow ? 124f : 96f) + (showLoadoutBar ? 30f : 0f);
             Rect villagerRect = new Rect(16f, 166f, panelWidth, panelHeight);
             ActiveHudRects.Add(villagerRect);
 
             GUI.Box(villagerRect, GUIContent.none, _boxStyle);
-            GUI.Label(new Rect(28f, 170f, panelWidth - 24f, 24f), _selectedVillagerHeader, _subLabelStyle);
 
-            float rowY = 194f;
+            bool prevSubWrap = _subLabelStyle.wordWrap;
+            _subLabelStyle.wordWrap = false;
+            GUI.Label(new Rect(28f, 171f, panelWidth - 224f, 22f), _selectedVillagerHeader, _subLabelStyle);
+            _subLabelStyle.wordWrap = prevSubWrap;
+
+            if (_selectedVillager != null)
+            {
+                if (_selectedVillager.HasCartUpgrade)
+                {
+                    Color prevC = GUI.contentColor;
+                    GUI.contentColor = new Color(0.95f, 0.82f, 0.38f);
+                    GUI.Label(new Rect(villagerRect.xMax - 126f, 171f, 116f, 22f), "[Handcart 3x Cap]", _skillsLabelStyle);
+                    GUI.contentColor = prevC;
+                }
+                else
+                {
+                    bool canBuyCart = _selectedVillager.CanAffordCartUpgrade();
+                    bool prevEn = GUI.enabled;
+                    GUI.enabled = canBuyCart;
+                    if (GUI.Button(new Rect(villagerRect.xMax - 196f, 169f, 186f, 24f), "Buy Handcart (2P/4W, 3x)", _buttonStyle))
+                    {
+                        _selectedVillager.TryPurchaseCartUpgrade();
+                    }
+                    GUI.enabled = prevEn;
+                }
+            }
+
+            float rowY = 198f;
+            bool prevSkillsWrap = _skillsLabelStyle.wordWrap;
+            _skillsLabelStyle.wordWrap = false;
             if (hasCombatRow)
             {
                 if (_selectedVillagerHealth != null)
@@ -974,11 +1269,53 @@ public class InventoryHUD : MonoBehaviour
                     GUI.Label(new Rect(28f, rowY, panelWidth - 24f, 22f), _selectedVillagerCombatLine, _skillsLabelStyle);
                 }
 
-                rowY += 24f;
+                rowY += 26f;
             }
 
             GUI.Label(new Rect(28f, rowY, panelWidth - 24f, 22f), _selectedVillagerCivSkillsLine, _skillsLabelStyle);
-            GUI.Label(new Rect(28f, rowY + 24f, panelWidth - 24f, 22f), _selectedVillagerMilSkillsLine, _skillsLabelStyle);
+            GUI.Label(new Rect(28f, rowY + 26f, panelWidth - 24f, 22f), _selectedVillagerMilSkillsLine, _skillsLabelStyle);
+            _skillsLabelStyle.wordWrap = prevSkillsWrap;
+
+            if (showLoadoutBar)
+            {
+                _selectedVillager.SyncCitizenEquipment();
+                CitizenEquipment eq = _selectedVillager.equipment;
+                float ly = rowY + 52f;
+                float lx = 28f;
+
+                GUI.Label(new Rect(lx, ly + 2f, 58f, 20f), "Loadout:", _skillsLabelStyle);
+                lx += 60f;
+
+                if (GUI.Button(new Rect(lx, ly, 138f, 22f), $"Weapon: {eq.weaponType}", _buttonStyle))
+                {
+                    int nextW = ((int)eq.weaponType + 1) % 5;
+                    DispatchCitizenLoadout(_selectedVillager, (CitizenWeaponType)nextW, eq.shieldType, eq.armorType, eq.isDrafted);
+                }
+                lx += 144f;
+
+                string shieldLbl = eq.shieldType == CitizenShieldType.WoodenShield ? "Wood" : "None";
+                if (GUI.Button(new Rect(lx, ly, 112f, 22f), $"Shield: {shieldLbl}", _buttonStyle))
+                {
+                    CitizenShieldType nextS = eq.shieldType == CitizenShieldType.None ? CitizenShieldType.WoodenShield : CitizenShieldType.None;
+                    DispatchCitizenLoadout(_selectedVillager, eq.weaponType, nextS, eq.armorType, eq.isDrafted);
+                }
+                lx += 118f;
+
+                if (GUI.Button(new Rect(lx, ly, 126f, 22f), $"Armor: {eq.armorType}", _buttonStyle))
+                {
+                    int nextA = ((int)eq.armorType + 1) % 4;
+                    DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, (CitizenArmorType)nextA, eq.isDrafted);
+                }
+                lx += 132f;
+
+                Color prevBg = GUI.backgroundColor;
+                GUI.backgroundColor = eq.isDrafted ? new Color(0.88f, 0.36f, 0.28f) : new Color(0.45f, 0.72f, 0.45f);
+                if (GUI.Button(new Rect(lx, ly, 118f, 22f), eq.isDrafted ? "Stand Down" : "Draft Militia", _buttonStyle))
+                {
+                    DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, eq.armorType, !eq.isDrafted);
+                }
+                GUI.backgroundColor = prevBg;
+            }
             return;
         }
 
@@ -986,30 +1323,46 @@ public class InventoryHUD : MonoBehaviour
         if (_selectedLandmark != null && _selectedLandmarkLevel != null)
         {
             bool isUnderConstruction = _selectedLandmarkConstruction != null && !_selectedLandmarkConstruction.IsComplete;
-            bool hasStorageNode = !isUnderConstruction && _selectedLandmarkStorage != null;
-            bool hasInventory = !isUnderConstruction && _selectedLandmarkInventory != null;
             bool hasHouse = !isUnderConstruction && _selectedLandmarkHouse != null;
+            bool hasStorageNode = !isUnderConstruction && !hasHouse && _selectedLandmarkStorage != null;
+            bool hasInventory = !isUnderConstruction && !hasHouse && _selectedLandmarkInventory != null;
             bool hasTraining = !isUnderConstruction && _selectedLandmarkTraining != null;
             bool hasDefense = !isUnderConstruction && _selectedLandmarkDefense != null;
             bool hasResearchHall = !isUnderConstruction && _selectedLandmarkResearchHall != null;
             bool hasBlacksmith = !isUnderConstruction && _selectedLandmarkBlacksmith != null;
+            bool hasShieldmaker = !isUnderConstruction && _selectedLandmarkShieldmaker != null;
+            bool hasRefinery = !isUnderConstruction && _selectedLandmarkRefinery != null;
+            bool hasFishermanHut = !isUnderConstruction && _selectedLandmarkFishermanHut != null;
+            bool hasForesterLodge = !isUnderConstruction && _selectedLandmarkForesterLodge != null;
+            bool hasWoodcutter = !isUnderConstruction && _selectedLandmarkWoodcutter != null;
+            bool hasSiegeWorkshop = !isUnderConstruction && _selectedLandmarkSiegeWorkshop != null;
+            bool hasMiningPit = !isUnderConstruction && _selectedLandmarkMiningPit != null;
             bool hasSmelter = !isUnderConstruction && _selectedLandmarkSmelter != null;
+            bool hasTradingPost = !isUnderConstruction && _selectedLandmarkTradingPost != null;
             string upgradeTechLock = _selectedLandmark.GetUpgradeTechLockReason();
             bool hasUpgradeTechLock = !isUnderConstruction && !_selectedLandmarkLevel.IsMaxLevel && !string.IsNullOrEmpty(upgradeTechLock);
+            string upgradeBenefits = (!isUnderConstruction && !_selectedLandmarkLevel.IsMaxLevel)
+                ? _selectedLandmark.GetNextUpgradeBenefitsSummary()
+                : string.Empty;
+            bool hasUpgradeBenefits = !string.IsNullOrEmpty(upgradeBenefits);
 
             float panelHeight = isUnderConstruction ? 112f : 84f;
+            if (hasUpgradeBenefits)
+            {
+                panelHeight += 36f;
+            }
             if (hasUpgradeTechLock)
             {
                 panelHeight += 22f;
             }
             if (hasHouse)
             {
-                panelHeight += 26f;
+                panelHeight += VillageApprovalManager.Instance != null ? 132f : 108f;
             }
 
             if (hasTraining)
             {
-                panelHeight += _selectedLandmarkTraining.IsArcheryRange ? 136f : 96f;
+                panelHeight += (_selectedLandmarkTraining.IsArcheryRange || _selectedLandmarkTraining.IsBarracks) ? 162f : 96f;
             }
 
             if (hasResearchHall)
@@ -1019,7 +1372,40 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasBlacksmith)
             {
-                panelHeight += 168f;
+                panelHeight += 288f;
+            }
+
+            if (hasShieldmaker)
+            {
+                panelHeight += 196f;
+            }
+
+            if (hasRefinery)
+            {
+                panelHeight += _selectedLandmarkRefinery.IsTailorWorkshop ? 172f : 136f;
+            }
+
+            if (hasFishermanHut)
+            {
+                panelHeight += 86f;
+            }
+
+            if (hasForesterLodge)
+            {
+                panelHeight += 52f;
+            }
+            if (hasWoodcutter)
+            {
+                panelHeight += 74f;
+            }
+            if (hasSiegeWorkshop)
+            {
+                panelHeight += 116f;
+            }
+
+            if (hasMiningPit)
+            {
+                panelHeight += 96f;
             }
 
             if (hasSmelter)
@@ -1027,12 +1413,21 @@ public class InventoryHUD : MonoBehaviour
                 panelHeight += 26f;
             }
 
+            if (hasTradingPost)
+            {
+                panelHeight += _selectedLandmarkTradingPost.IsMerchantPresent ? 236f : 196f;
+            }
+
             if (hasDefense)
             {
                 panelHeight += 26f; // HP row
-                if (_selectedLandmarkDefense.defenseType == DefenseType.Tower)
+                if (_selectedLandmarkDefense.NeedsRepair)
                 {
-                    panelHeight += 26f; // Garrison row
+                    panelHeight += 34f; // Repair info / Auto-Repair toggle
+                }
+                if (_selectedLandmarkDefense.SupportsGarrison)
+                {
+                    panelHeight += 80f; // Garrison row + range/hint + Ungarrison button
                 }
                 else if (_selectedLandmarkDefense.defenseType == DefenseType.Gate)
                 {
@@ -1042,23 +1437,52 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasStorageNode)
             {
-                panelHeight += 68f;
+                panelHeight += _selectedLandmarkStorage.role == StorageRole.Deposit ? 114f : 68f;
             }
             else if (hasInventory)
             {
                 panelHeight += 26f;
             }
 
-            Rect landmarkRect = new Rect(16f, 166f, 320f, panelHeight);
+            const float panelW = 344f;
+            float panelH = Mathf.Max(panelHeight + 18f, 128f);
+            float centerX = Mathf.Round((Screen.width - panelW) * 0.5f);
+            float centerY = Mathf.Clamp(Mathf.Round((Screen.height - panelH) * 0.5f), 64f, Mathf.Max(64f, Screen.height - panelH - 96f));
+
+            EnsureParchmentStyles();
+            Rect landmarkRect = new Rect(centerX, centerY, panelW, panelH);
             ActiveHudRects.Add(landmarkRect);
 
-            GUI.Box(landmarkRect, GUIContent.none, _boxStyle);
+            GUI.Box(landmarkRect, GUIContent.none, _parchmentBoxStyle);
 
+            // Top-right [X] close button on the centered parchment sheet.
+            if (GUI.Button(new Rect(centerX + panelW - 30f, centerY + 6f, 22f, 20f), "X", _parchmentBtnStyle))
+            {
+                if (unitSelector != null) unitSelector.ClearAllSelections();
+                else UnbindSelectedLandmark();
+                return;
+            }
+
+            // Temporarily translate IMGUI coordinates & swap to dark sepia ink styles for high-contrast parchment readability.
+            Matrix4x4 prevMatrix = GUI.matrix;
+            GUIStyle origLabel = _labelStyle;
+            GUIStyle origSub = _subLabelStyle;
+            GUIStyle origSkills = _skillsLabelStyle;
+            GUIStyle origBtn = _buttonStyle;
+
+            GUI.matrix = Matrix4x4.TRS(new Vector3(centerX - 10f, centerY - 160f, 0f), Quaternion.identity, Vector3.one);
+            _labelStyle = _parchmentTitleStyle;
+            _subLabelStyle = _parchmentSubStyle;
+            _skillsLabelStyle = _parchmentBodyStyle;
+            _buttonStyle = _parchmentBtnStyle;
+
+            try
+            {
             float y = 172f;
             string header = isUnderConstruction
                 ? $"{_selectedLandmark.DisplayName}  (Under Construction)"
                 : $"{_selectedLandmark.DisplayName}  |  Lv. {_selectedLandmarkLevel.level}/{_selectedLandmarkLevel.maxLevel}";
-            GUI.Label(new Rect(28f, y, 296f, 24f), header, _labelStyle);
+            GUI.Label(new Rect(28f, y, 276f, 24f), header, _labelStyle);
             y += 26f;
 
             if (isUnderConstruction)
@@ -1080,13 +1504,95 @@ public class InventoryHUD : MonoBehaviour
             {
                 string resLine = $"Residents: {_selectedLandmarkHouse.OccupiedSlots} / {_selectedLandmarkHouse.maxResidents}";
                 GUI.Label(new Rect(28f, y, 296f, 22f), resLine, _subLabelStyle);
-                y += 26f;
+                y += 22f;
+
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Assigned: {_selectedLandmarkHouse.GetResidentsListLabel()}", _skillsLabelStyle);
+                y += 22f;
+
+                if (VillageApprovalManager.Instance != null)
+                {
+                    int houseTax = VillageApprovalManager.Instance.GetHouseMonthlyTaxYield(_selectedLandmarkHouse);
+                    string taxRateName = VillageApprovalManager.GetTaxLevelLabel(VillageApprovalManager.Instance.currentTaxLevel);
+                    Color prevHCol = GUI.contentColor;
+                    GUI.contentColor = new Color(1.0f, 0.85f, 0.34f, 1f);
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Monthly Tax: +{houseTax} Gold ({taxRateName})", _skillsLabelStyle);
+                    GUI.contentColor = prevHCol;
+                    y += 24f;
+                }
+
+                if (!_selectedLandmarkHouse.HasBackyardExtension)
+                {
+                    GUI.Label(new Rect(28f, y, 296f, 19f), "Choose Backyard Extension (One-time):", _skillsLabelStyle);
+                    y += 20f;
+
+                    BackyardExtensionType[] choices =
+                    {
+                        BackyardExtensionType.AppleOrchard,
+                        BackyardExtensionType.ChickenCoop,
+                        BackyardExtensionType.VegetableGarden
+                    };
+                    string[] labels =
+                    {
+                        $"Orchard\n({HouseBuilding.OrchardWoodCost}W {HouseBuilding.OrchardGoldCost}G)",
+                        $"Coop\n({HouseBuilding.CoopWoodCost}W {HouseBuilding.CoopGoldCost}G)",
+                        $"Garden\n({HouseBuilding.GardenWoodCost}W {HouseBuilding.GardenGoldCost}G)"
+                    };
+
+                    float cBtnW = 94f;
+                    bool prevEnabled = GUI.enabled;
+                    for (int c = 0; c < choices.Length; c++)
+                    {
+                        GUI.enabled = _selectedLandmarkHouse.CanBuildExtension(choices[c]);
+                        if (GUI.Button(new Rect(28f + c * (cBtnW + 5f), y, cBtnW, 38f), labels[c], _buttonStyle))
+                        {
+                            _selectedLandmarkHouse.TryBuildExtension(choices[c]);
+                        }
+                    }
+                    GUI.enabled = prevEnabled;
+                    y += 44f;
+                }
+                else
+                {
+                    string extName = HouseBuilding.GetExtensionDisplayName(_selectedLandmarkHouse.ExtensionType);
+                    string itemLabel = _selectedLandmarkHouse.GetExtensionBufferItemLabel();
+                    Color prevOCol = GUI.contentColor;
+                    GUI.contentColor = new Color(0.68f, 0.94f, 0.62f, 1f);
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"{extName}: {_selectedLandmarkHouse.GetOrchardStatusLabel()}", _skillsLabelStyle);
+                    GUI.contentColor = prevOCol;
+                    y += 22f;
+
+                    int foodInBuf = _selectedLandmarkHouse.OrchardInventory != null
+                        ? _selectedLandmarkHouse.OrchardInventory.GetAmount(ResourceType.Food)
+                        : 0;
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Backyard Buffer: {foodInBuf} / 12 {itemLabel} (Auto-hauled)", _skillsLabelStyle);
+                    y += 24f;
+                }
             }
 
             if (hasTraining)
             {
-                GUI.Label(new Rect(28f, y, 296f, 20f), $"Trains: {_selectedLandmarkTraining.GetTrainedSkillLabel()}", _skillsLabelStyle);
-                y += 21f;
+                if (_selectedLandmarkTraining.IsBarracks || _selectedLandmarkTraining.IsArcheryRange)
+                {
+                    MilitaryBranch activeBranch = _selectedLandmarkTraining.IsBarracks
+                        ? (_selectedLandmarkTraining.trainSpearman ? MilitaryBranch.Spearman : MilitaryBranch.Swordsman)
+                        : (_selectedLandmarkTraining.trainCrossbowman ? MilitaryBranch.Crossbowman : MilitaryBranch.Archer);
+                    MilitiaTier curTier = (MilitiaTier)Mathf.Clamp(KeepBuilding.CurrentKeepLevel, 1, 3);
+                    string curTitle = VillagerCombatStats.GetTieredRoleTitle(activeBranch, curTier);
+                    string roman = VillagerCombatStats.GetRomanTier(curTier);
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Trains: {curTitle} [Age {roman}]", _subLabelStyle);
+                    y += 20f;
+
+                    string nextLine = curTier < MilitiaTier.Tier3
+                        ? $"Next: {VillagerCombatStats.GetTieredRoleTitle(activeBranch, curTier + 1)} at Keep Lv. {(int)curTier + 1}"
+                        : "Max Age Tier (Age III Stone Keep)";
+                    GUI.Label(new Rect(28f, y, 296f, 18f), nextLine, _skillsLabelStyle);
+                    y += 20f;
+                }
+                else
+                {
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Trains: {_selectedLandmarkTraining.GetTrainedSkillLabel()}", _skillsLabelStyle);
+                    y += 21f;
+                }
 
                 GUI.Label(new Rect(28f, y, 296f, 20f), $"Trainees: {_selectedLandmarkTraining.ActiveTraineeCount} / {_selectedLandmarkTraining.maxTrainees}", _subLabelStyle);
                 y += 21f;
@@ -1129,19 +1635,37 @@ public class InventoryHUD : MonoBehaviour
                 {
                     int spears = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Spear);
                     int swords = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Sword);
+                    int shields = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Shield);
                     Color prevWCol = GUI.contentColor;
                     GUI.contentColor = (spears + swords) > 0 ? new Color(0.55f, 0.92f, 0.58f) : new Color(1.0f, 0.78f, 0.44f);
-                    GUI.Label(new Rect(28f, y, 296f, 28f), $"Mounts any soldier (keeps weapon) | Recruits: Spear({spears})/Sword({swords})", _skillsLabelStyle);
+                    GUI.Label(new Rect(28f, y, 296f, 28f), $"Mounts any soldier | Spear({spears}) Sword({swords}) Shield({shields})", _skillsLabelStyle);
                     GUI.contentColor = prevWCol;
                     y += 32f;
                 }
                 else
                 {
+                    bool spearSelected = _selectedLandmarkTraining.trainSpearman;
+                    Color prevBg = GUI.backgroundColor;
+                    GUI.backgroundColor = !spearSelected ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+                    if (GUI.Button(new Rect(28f, y, 142f, 34f), "Swordsman\n(1 Sword)", _buttonStyle))
+                    {
+                        _selectedLandmarkTraining.SetTrainSpearman(false);
+                    }
+
+                    GUI.backgroundColor = spearSelected ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+                    if (GUI.Button(new Rect(176f, y, 146f, 34f), "Spearman\n(1 Spear)", _buttonStyle))
+                    {
+                        _selectedLandmarkTraining.SetTrainSpearman(true);
+                    }
+                    GUI.backgroundColor = prevBg;
+                    y += 40f;
+
                     ResourceType reqWeapon = _selectedLandmarkTraining.GetRequiredWeapon();
                     int townWeapons = BlacksmithProduction.GetTotalVillageWeaponCount(reqWeapon);
+                    int townShields = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Shield);
                     Color prevWCol = GUI.contentColor;
                     GUI.contentColor = townWeapons > 0 ? new Color(0.55f, 0.92f, 0.58f) : new Color(1.0f, 0.58f, 0.44f);
-                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Weapon Req: 1 {reqWeapon} (Town Stock: {townWeapons})", _skillsLabelStyle);
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Req: 1 {reqWeapon} (Stock: {townWeapons})  |  Shields: {townShields}", _skillsLabelStyle);
                     GUI.contentColor = prevWCol;
                     y += 26f;
                 }
@@ -1149,11 +1673,17 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasBlacksmith)
             {
-                GUI.Label(new Rect(28f, y, 296f, 20f), $"Smiths: {_selectedLandmarkBlacksmith.ActiveSmithCount} / {_selectedLandmarkBlacksmith.maxSmiths}", _subLabelStyle);
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Smiths: {_selectedLandmarkBlacksmith.ActiveSmithCount} / {_selectedLandmarkBlacksmith.maxSmiths} ({_selectedLandmarkBlacksmith.GetAssignedSmithsLabel()})", _subLabelStyle);
                 y += 22f;
 
-                // 4 Selectable weapon recipe buttons in a clean 2x2 grid (Crossbow tech-gated).
-                WeaponRecipeType[] recipes = { WeaponRecipeType.Sword, WeaponRecipeType.Bow, WeaponRecipeType.Spear, WeaponRecipeType.Crossbow };
+                BlacksmithProduction.GetRecipeInputs(_selectedLandmarkBlacksmith.activeRecipe, out ResourceType mType, out _, out ResourceType tType, out _);
+                int inMetal = _selectedLandmarkBlacksmith.GetLocalInputAmount(mType);
+                int inTimber = _selectedLandmarkBlacksmith.GetLocalInputAmount(tType);
+                GUI.Label(new Rect(28f, y, 296f, 18f), $"Forge Inputs: {inMetal} {mType}  |  {inTimber} {tType}", _skillsLabelStyle);
+                y += 22f;
+
+                // 5 Selectable weapon & armor recipe buttons (Shields moved to dedicated Shieldmaker/Joiner).
+                WeaponRecipeType[] recipes = { WeaponRecipeType.Sword, WeaponRecipeType.Bow, WeaponRecipeType.Spear, WeaponRecipeType.Crossbow, WeaponRecipeType.MailArmor };
                 float btnW = 144f;
                 float btnH = 38f;
                 for (int r = 0; r < recipes.Length; r++)
@@ -1162,16 +1692,19 @@ public class InventoryHUD : MonoBehaviour
                     int col = r % 2;
                     int row = r / 2;
                     bool isSelectedRec = _selectedLandmarkBlacksmith.activeRecipe == rec;
+                    bool isQueuedRec = _selectedLandmarkBlacksmith.QueuedNextRecipe.HasValue && _selectedLandmarkBlacksmith.QueuedNextRecipe.Value == rec;
                     bool isUnlocked = BlacksmithProduction.IsRecipeUnlocked(rec);
 
                     Color prevBg = GUI.backgroundColor;
                     GUI.backgroundColor = isSelectedRec
                         ? new Color(0.95f, 0.78f, 0.34f)
-                        : (isUnlocked ? Color.white : new Color(0.55f, 0.55f, 0.58f));
+                        : (isQueuedRec
+                            ? new Color(0.45f, 0.82f, 0.96f)
+                            : (isUnlocked ? Color.white : new Color(0.55f, 0.55f, 0.58f)));
 
-                    string recLabel = isUnlocked
-                        ? $"{rec} ({BlacksmithProduction.GetRecipeCostLabel(rec)})"
-                        : $"{rec} [LOCKED]";
+                    string recLabel = !isUnlocked
+                        ? $"{rec} [LOCKED]"
+                        : (isQueuedRec ? $"{rec} [NEXT]" : $"{rec} ({BlacksmithProduction.GetRecipeCostLabel(rec)})");
 
                     if (GUI.Button(new Rect(28f + col * (btnW + 6f), y + row * (btnH + 4f), btnW, btnH), recLabel, _buttonStyle))
                     {
@@ -1179,7 +1712,17 @@ public class InventoryHUD : MonoBehaviour
                     }
                     GUI.backgroundColor = prevBg;
                 }
-                y += (btnH * 2f) + 10f;
+                int recipeRows = (recipes.Length + 1) / 2;
+                y += recipeRows * (btnH + 4f) + 4f;
+
+                int townShieldsStock = BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Shield);
+                GUI.Label(new Rect(28f, y, 296f, 18f), $"Town Shields in Stock: {townShieldsStock} (Auto-equipped by Swordsmen/Spearmen)", _skillsLabelStyle);
+                y += 20f;
+
+                // Production Limit control (0 = Unlimited) to prevent over-consuming raw materials.
+                DrawProductionLimitRow(ref y, ref _selectedLandmarkBlacksmith.productionLimit,
+                    BlacksmithProduction.GetTotalVillageWeaponCount(BlacksmithProduction.GetOutputResource(_selectedLandmarkBlacksmith.activeRecipe)),
+                    _selectedLandmarkBlacksmith.IsAtProductionLimit);
 
                 // Active crafting progress bar & status line.
                 GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkBlacksmith.GetStatusSummary(), _skillsLabelStyle);
@@ -1188,6 +1731,72 @@ public class InventoryHUD : MonoBehaviour
                 Rect progBg = new Rect(28f, y, 286f, 10f);
                 GUI.DrawTexture(progBg, _hpBgTexture);
                 GUI.DrawTexture(new Rect(progBg.x, progBg.y, progBg.width * _selectedLandmarkBlacksmith.NormalizedProgress, progBg.height), _hpAmberTexture);
+                y += 18f;
+            }
+
+            if (hasShieldmaker)
+            {
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Joiners: {_selectedLandmarkShieldmaker.ActiveWorkerCount} / {_selectedLandmarkShieldmaker.MaxWorkers} ({_selectedLandmarkShieldmaker.GetAssignedWorkersLabel()})", _subLabelStyle);
+                y += 22f;
+
+                int pIn = _selectedLandmarkShieldmaker.GetLocalInputAmount(ResourceType.Planks);
+                int iIn = _selectedLandmarkShieldmaker.GetLocalInputAmount(ResourceType.IronIngot);
+                GUI.Label(new Rect(28f, y, 296f, 18f), $"Workshop Inputs: {pIn} Planks  |  {iIn} IronIngots", _skillsLabelStyle);
+                y += 22f;
+
+                ShieldRecipeType[] sRecipes = { ShieldRecipeType.WoodenShield, ShieldRecipeType.ReinforcedShield };
+                for (int sr = 0; sr < sRecipes.Length; sr++)
+                {
+                    ShieldRecipeType rec = sRecipes[sr];
+                    bool isSel = _selectedLandmarkShieldmaker.activeRecipe == rec;
+                    bool isQ = _selectedLandmarkShieldmaker.QueuedNextRecipe.HasValue && _selectedLandmarkShieldmaker.QueuedNextRecipe.Value == rec;
+                    bool isUnl = _selectedLandmarkShieldmaker.IsRecipeUnlocked(rec);
+
+                    Color prevBg = GUI.backgroundColor;
+                    GUI.backgroundColor = isSel ? new Color(0.95f, 0.78f, 0.34f)
+                        : (isQ ? new Color(0.45f, 0.82f, 0.96f) : (isUnl ? Color.white : new Color(0.55f, 0.55f, 0.58f)));
+
+                    string lbl = !isUnl ? "Reinforced [Lv.2]"
+                        : (isQ ? $"{rec} [NEXT]" : ShieldmakerProduction.GetRecipeLabel(rec));
+
+                    if (GUI.Button(new Rect(28f + sr * 150f, y, 144f, 34f), lbl, _buttonStyle))
+                    {
+                        GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkShieldmaker),
+                            recipeIndex = (int)rec,
+                            changeRecipe = true,
+                            localShieldmaker = _selectedLandmarkShieldmaker
+                        });
+                    }
+                    GUI.backgroundColor = prevBg;
+                }
+                y += 40f;
+
+                int curLimit = _selectedLandmarkShieldmaker.productionLimit;
+                int prevLimit = curLimit;
+                DrawProductionLimitRow(ref y, ref curLimit,
+                    BlacksmithProduction.GetTotalVillageWeaponCount(ResourceType.Shield),
+                    _selectedLandmarkShieldmaker.IsAtProductionLimit);
+                if (curLimit != prevLimit)
+                {
+                    GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkShieldmaker),
+                        productionLimit = curLimit,
+                        changeLimit = true,
+                        localShieldmaker = _selectedLandmarkShieldmaker
+                    });
+                }
+
+                GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkShieldmaker.GetStatusSummary(), _skillsLabelStyle);
+                y += 22f;
+
+                Rect smProgBg = new Rect(28f, y, 286f, 10f);
+                GUI.DrawTexture(smProgBg, _hpBgTexture);
+                GUI.DrawTexture(new Rect(smProgBg.x, smProgBg.y, smProgBg.width * _selectedLandmarkShieldmaker.NormalizedProgress, smProgBg.height), _hpAmberTexture);
                 y += 18f;
             }
 
@@ -1204,14 +1813,176 @@ public class InventoryHUD : MonoBehaviour
                 GUI.Label(new Rect(28f, y, 296f, 20f), researchLine, _skillsLabelStyle);
                 y += 24f;
 
-                if (GUI.Button(new Rect(28f, y, 185f, 28f), "Open Tech Tree [T]", _buttonStyle))
+                bool techOpen = TechTreeHUD.Instance != null && TechTreeHUD.Instance.IsOpen;
+                string techBtnLabel = techOpen ? "Close Tech Tree [T]" : "Open Tech Tree [T]";
+                if (GUI.Button(new Rect(28f, y, 185f, 28f), techBtnLabel, _buttonStyle))
                 {
-                    if (TechTreeHUD.Instance != null)
-                    {
-                        TechTreeHUD.Instance.TogglePanel();
-                    }
+                    TechTreeHUD.EnsureInstance().TogglePanel();
                 }
                 y += 34f;
+            }
+
+            if (hasRefinery)
+            {
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Workers: {_selectedLandmarkRefinery.ActiveWorkerCount} / {_selectedLandmarkRefinery.maxWorkers} ({_selectedLandmarkRefinery.GetAssignedWorkersLabel()})", _subLabelStyle);
+                y += 21f;
+
+                int localIn = _selectedLandmarkRefinery.GetLocalInputAmount(_selectedLandmarkRefinery.inputResource);
+                GUI.Label(new Rect(28f, y, 296f, 19f), $"Recipe: {_selectedLandmarkRefinery.GetRecipeSummary()}  |  In: {localIn}", _skillsLabelStyle);
+                y += 20f;
+
+                if (_selectedLandmarkRefinery.IsTailorWorkshop)
+                {
+                    bool isCloth = _selectedLandmarkRefinery.outputResource == ResourceType.Clothing;
+                    Color prevB = GUI.backgroundColor;
+                    GUI.backgroundColor = !isCloth ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+                    if (GUI.Button(new Rect(28f, y, 142f, 26f), "Leather Armor (2L)", _buttonStyle))
+                    {
+                        GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkRefinery),
+                            recipeIndex = 0,
+                            changeRecipe = true,
+                            localRefinery = _selectedLandmarkRefinery
+                        });
+                    }
+                    bool tailorUnlocked = TechManager.CheckRequirement("tailoring");
+                    GUI.backgroundColor = isCloth ? new Color(0.95f, 0.78f, 0.34f) : (tailorUnlocked ? Color.white : new Color(0.6f, 0.6f, 0.62f));
+                    if (GUI.Button(new Rect(176f, y, 146f, 26f), tailorUnlocked ? "Clothing (2 Wool)" : "Clothing [Tailoring]", _buttonStyle))
+                    {
+                        GameCommandDispatcher.Dispatch(new SetWorkshopConfigCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            workshopEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkRefinery),
+                            recipeIndex = 1,
+                            changeRecipe = true,
+                            localRefinery = _selectedLandmarkRefinery
+                        });
+                    }
+                    GUI.backgroundColor = prevB;
+                    y += 32f;
+                }
+
+                DrawProductionLimitRow(ref y, ref _selectedLandmarkRefinery.productionLimit,
+                    VillageStockpile.GetTotal(_selectedLandmarkRefinery.outputResource),
+                    _selectedLandmarkRefinery.IsAtProductionLimit);
+
+                GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkRefinery.GetStatusSummary(), _skillsLabelStyle);
+                y += 21f;
+
+                Rect refProgBg = new Rect(28f, y, 286f, 10f);
+                GUI.DrawTexture(refProgBg, _hpBgTexture);
+                GUI.DrawTexture(new Rect(refProgBg.x, refProgBg.y, refProgBg.width * _selectedLandmarkRefinery.NormalizedProgress, refProgBg.height), _hpAmberTexture);
+                y += 18f;
+            }
+
+            if (hasFishermanHut)
+            {
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Fishermen: {_selectedLandmarkFishermanHut.ActiveFishermanCount} / {_selectedLandmarkFishermanHut.maxFishermen} ({_selectedLandmarkFishermanHut.GetAssignedFishermenLabel()})", _subLabelStyle);
+                y += 22f;
+
+                GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkFishermanHut.GetStatusSummary(), _skillsLabelStyle);
+                y += 21f;
+
+                Rect fishProgBg = new Rect(28f, y, 286f, 10f);
+                GUI.DrawTexture(fishProgBg, _hpBgTexture);
+                GUI.DrawTexture(new Rect(fishProgBg.x, fishProgBg.y, fishProgBg.width * _selectedLandmarkFishermanHut.NormalizedProgress, fishProgBg.height), _hpGreenTexture);
+                y += 18f;
+            }
+
+            if (hasForesterLodge)
+            {
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Foresters: {_selectedLandmarkForesterLodge.ActiveForesterCount} / {_selectedLandmarkForesterLodge.maxForesters} ({_selectedLandmarkForesterLodge.GetAssignedForestersLabel()})", _subLabelStyle);
+                y += 22f;
+                GUI.Label(new Rect(28f, y, 296f, 20f), _selectedLandmarkForesterLodge.GetStatusSummary(), _skillsLabelStyle);
+                y += 24f;
+            }
+
+            if (hasWoodcutter)
+            {
+                GUI.Label(new Rect(28f, y, 296f, 20f), $"Woodcutters: {_selectedLandmarkWoodcutter.ActiveWoodcutterCount} / {_selectedLandmarkWoodcutter.maxWoodcutters} ({_selectedLandmarkWoodcutter.GetAssignedWoodcuttersLabel()})", _subLabelStyle);
+                y += 22f;
+                if (_selectedLandmarkWoodcutter.ActiveWoodcutterCount > 0)
+                {
+                    if (GUI.Button(new Rect(28f, y, 130f, 22f), "Unassign All", _buttonStyle))
+                    {
+                        _selectedLandmarkWoodcutter.UnassignAllWoodcutters();
+                    }
+                    y += 26f;
+                }
+                else
+                {
+                    GUI.Label(new Rect(28f, y, 296f, 20f), "Right-click with villagers to assign Woodcutters", _skillsLabelStyle);
+                    y += 22f;
+                }
+            }
+
+            if (hasSiegeWorkshop)
+            {
+                if (_selectedLandmarkSiegeWorkshop.IsBuilding)
+                {
+                    int pct = Mathf.RoundToInt(_selectedLandmarkSiegeWorkshop.NormalizedProgress * 100f);
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Constructing {_selectedLandmarkSiegeWorkshop.BuildingType}... {pct}%", _subLabelStyle);
+                    y += 22f;
+                    Rect siegeProgBg = new Rect(28f, y, 286f, 12f);
+                    GUI.DrawTexture(siegeProgBg, _hpBgTexture);
+                    GUI.DrawTexture(new Rect(siegeProgBg.x, siegeProgBg.y, siegeProgBg.width * _selectedLandmarkSiegeWorkshop.NormalizedProgress, siegeProgBg.height), _hpGreenTexture);
+                    y += 20f;
+                }
+                else
+                {
+                    GUI.Label(new Rect(28f, y, 296f, 20f), "Construct Siege Engines:", _subLabelStyle);
+                    y += 22f;
+                }
+
+                bool prevEn = GUI.enabled;
+                GUI.enabled = !_selectedLandmarkSiegeWorkshop.IsBuilding && _selectedLandmarkSiegeWorkshop.CanAfford(SiegeEngineType.BatteringRam);
+                if (GUI.Button(new Rect(28f, y, 286f, 26f), $"Build Battering Ram ({SiegeWorkshopBuilding.RamPlanksCost}P {SiegeWorkshopBuilding.RamIngotsCost}I {SiegeWorkshopBuilding.RamGoldCost}G)", _buttonStyle))
+                {
+                    _selectedLandmarkSiegeWorkshop.TryStartBuild(SiegeEngineType.BatteringRam);
+                }
+                y += 30f;
+
+                GUI.enabled = !_selectedLandmarkSiegeWorkshop.IsBuilding && _selectedLandmarkSiegeWorkshop.CanAfford(SiegeEngineType.Mangonel);
+                if (GUI.Button(new Rect(28f, y, 286f, 26f), $"Build Catapult ({SiegeWorkshopBuilding.MangonelPlanksCost}P {SiegeWorkshopBuilding.MangonelCutStoneCost}CS {SiegeWorkshopBuilding.MangonelGoldCost}G)", _buttonStyle))
+                {
+                    _selectedLandmarkSiegeWorkshop.TryStartBuild(SiegeEngineType.Mangonel);
+                }
+                GUI.enabled = prevEn;
+                y += 32f;
+            }
+
+            if (hasMiningPit)
+            {
+                if (_selectedLandmarkMiningPit.IsActivated)
+                {
+                    Color prevCol = GUI.contentColor;
+                    GUI.contentColor = new Color(0.55f, 0.92f, 0.58f);
+                    GUI.Label(new Rect(28f, y, 296f, 22f), $"ACTIVE — Unlimited {_selectedLandmarkMiningPit.MinedResource} Mine", _subLabelStyle);
+                    GUI.contentColor = prevCol;
+                    y += 24f;
+                    GUI.Label(new Rect(28f, y, 296f, 20f), "Right-click with villagers to mine indefinitely", _skillsLabelStyle);
+                    y += 26f;
+                }
+                else
+                {
+                    GUI.Label(new Rect(28f, y, 296f, 20f), "Sealed Shaft — Pay 50 Gold to activate unlimited mining", _skillsLabelStyle);
+                    y += 22f;
+
+                    bool canPay = _selectedLandmarkMiningPit.CanAffordActivation();
+                    bool prevEn = GUI.enabled;
+                    GUI.enabled = canPay;
+                    Color prevBg = GUI.backgroundColor;
+                    GUI.backgroundColor = new Color(1.0f, 0.85f, 0.34f);
+                    if (GUI.Button(new Rect(28f, y, 220f, 28f), $"Activate Mining Pit ({_selectedLandmarkMiningPit.activationGoldCost}G)", _buttonStyle))
+                    {
+                        _selectedLandmarkMiningPit.TryActivatePit();
+                    }
+                    GUI.backgroundColor = prevBg;
+                    GUI.enabled = prevEn;
+                    y += 34f;
+                }
             }
 
             if (hasSmelter)
@@ -1225,15 +1996,55 @@ public class InventoryHUD : MonoBehaviour
                 y += 26f;
             }
 
+            if (hasTradingPost)
+            {
+                y = DrawTradingPostPanel(y);
+            }
+
             if (hasDefense)
             {
                 GUI.Label(new Rect(28f, y, 296f, 22f), $"HP: {_selectedLandmarkDefense.currentHealth} / {_selectedLandmarkDefense.maxHealth}", _subLabelStyle);
                 y += 26f;
 
-                if (_selectedLandmarkDefense.defenseType == DefenseType.Tower)
+                if (_selectedLandmarkDefense.NeedsRepair)
                 {
-                    GUI.Label(new Rect(28f, y, 296f, 22f), $"Garrison: {_selectedLandmarkDefense.GarrisonCount} / {_selectedLandmarkDefense.maxGarrison}", _subLabelStyle);
-                    y += 26f;
+                    RaidManager rm = RaidManager.Instance;
+                    bool autoRep = rm != null && rm.autoRepairDefenses;
+                    ResourceType repMat = _selectedLandmarkDefense.GetRepairResourceType();
+                    if (GUI.Button(new Rect(28f, y, 162f, 26f), $"Auto-Repair: {(autoRep ? "ON" : "OFF")}", _buttonStyle))
+                    {
+                        if (rm != null)
+                        {
+                            rm.autoRepairDefenses = !rm.autoRepairDefenses;
+                            if (rm.autoRepairDefenses) rm.DispatchIdleBuildersToRepairDefenses();
+                        }
+                    }
+                    GUI.Label(new Rect(196f, y + 3f, 130f, 22f), $"Uses: {repMat}", _skillsLabelStyle);
+                    y += 34f;
+                }
+
+                if (_selectedLandmarkDefense.SupportsGarrison)
+                {
+                    string garrTitle = _selectedLandmarkDefense.defenseType == DefenseType.Tower ? "Garrison" : "Battlement";
+                    GUI.Label(new Rect(28f, y, 296f, 22f), $"{garrTitle}: {_selectedLandmarkDefense.GarrisonCount} / {_selectedLandmarkDefense.maxGarrison} ({_selectedLandmarkDefense.GetGarrisonedNamesLabel()})", _subLabelStyle);
+                    y += 22f;
+
+                    float tRange = _selectedLandmarkDefense.GetEffectiveTowerRange(12f);
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Firing Range: {tRange:0}m (+High Ground)", _skillsLabelStyle);
+                    y += 22f;
+
+                    if (_selectedLandmarkDefense.GarrisonCount > 0)
+                    {
+                        if (GUI.Button(new Rect(28f, y, 185f, 28f), "Ungarrison All", _buttonStyle))
+                        {
+                            _selectedLandmarkDefense.UngarrisonAll();
+                        }
+                    }
+                    else
+                    {
+                        GUI.Label(new Rect(28f, y, 296f, 20f), "Right-click with Archers to garrison", _skillsLabelStyle);
+                    }
+                    y += 34f;
                 }
                 else if (_selectedLandmarkDefense.defenseType == DefenseType.Gate)
                 {
@@ -1261,7 +2072,15 @@ public class InventoryHUD : MonoBehaviour
                 y += 21f;
 
                 GUI.Label(new Rect(28f, y, 276f, 20f), $"Accepts: {_selectedLandmarkStorage.GetAcceptedResourcesLabel()}", _skillsLabelStyle);
-                y += 26f;
+                y += 24f;
+
+                if (_selectedLandmarkStorage.role == StorageRole.Deposit)
+                {
+                    GUI.Label(new Rect(28f, y, 296f, 20f), $"Haulers: {_selectedLandmarkStorage.AssignedHaulerCount} / {_selectedLandmarkStorage.maxAssignedHaulers} ({_selectedLandmarkStorage.GetAssignedHaulersLabel()})", _subLabelStyle);
+                    y += 22f;
+                    GUI.Label(new Rect(28f, y, 296f, 20f), "Right-click with empty villager to assign Hauler", _skillsLabelStyle);
+                    y += 24f;
+                }
             }
             else if (hasInventory)
             {
@@ -1274,31 +2093,52 @@ public class InventoryHUD : MonoBehaviour
             {
                 GUI.Label(new Rect(28f, y, 276f, 24f), "Max Level Reached", _subLabelStyle);
             }
-            else if (hasUpgradeTechLock)
-            {
-                bool prevEnabled = GUI.enabled;
-                GUI.enabled = false;
-                GUI.Button(new Rect(28f, y, 210f, 28f), $"Upgrade Locked (Lv.{_selectedLandmarkLevel.level + 1})", _buttonStyle);
-                GUI.enabled = prevEnabled;
-                y += 30f;
-
-                Color prevColor = GUI.contentColor;
-                GUI.contentColor = new Color(1.0f, 0.60f, 0.42f);
-                GUI.Label(new Rect(28f, y, 286f, 20f), upgradeTechLock, _skillsLabelStyle);
-                GUI.contentColor = prevColor;
-            }
             else
             {
-                string upgradeCostLabel = _selectedLandmark.GetNextUpgradeCostLabel();
-                bool prevEnabled = GUI.enabled;
-                GUI.enabled = _selectedLandmark.CanUpgrade();
-
-                if (GUI.Button(new Rect(28f, y, 210f, 28f), $"Upgrade ({upgradeCostLabel})", _buttonStyle))
+                if (hasUpgradeBenefits)
                 {
-                    _selectedLandmark.UpgradeLandmark();
+                    bool prevBenefitWrap = _skillsLabelStyle.wordWrap;
+                    _skillsLabelStyle.wordWrap = true;
+                    GUI.Label(new Rect(28f, y, 288f, 34f), $"Lv.{_selectedLandmarkLevel.level + 1} Gain: {upgradeBenefits}", _skillsLabelStyle);
+                    _skillsLabelStyle.wordWrap = prevBenefitWrap;
+                    y += 36f;
                 }
 
-                GUI.enabled = prevEnabled;
+                if (hasUpgradeTechLock)
+                {
+                    bool prevEnabled = GUI.enabled;
+                    GUI.enabled = false;
+                    GUI.Button(new Rect(28f, y, 210f, 28f), $"Upgrade Locked (Lv.{_selectedLandmarkLevel.level + 1})", _buttonStyle);
+                    GUI.enabled = prevEnabled;
+                    y += 30f;
+
+                    Color prevColor = GUI.contentColor;
+                    GUI.contentColor = new Color(0.68f, 0.16f, 0.10f);
+                    GUI.Label(new Rect(28f, y, 286f, 20f), upgradeTechLock, _skillsLabelStyle);
+                    GUI.contentColor = prevColor;
+                }
+                else
+                {
+                    string upgradeCostLabel = _selectedLandmark.GetNextUpgradeCostLabel();
+                    bool prevEnabled = GUI.enabled;
+                    GUI.enabled = _selectedLandmark.CanUpgrade();
+
+                    if (GUI.Button(new Rect(28f, y, 224f, 28f), $"Upgrade ({upgradeCostLabel})", _buttonStyle))
+                    {
+                        _selectedLandmark.UpgradeLandmark();
+                    }
+
+                    GUI.enabled = prevEnabled;
+                }
+            }
+            }
+            finally
+            {
+                GUI.matrix = prevMatrix;
+                _labelStyle = origLabel;
+                _subLabelStyle = origSub;
+                _skillsLabelStyle = origSkills;
+                _buttonStyle = origBtn;
             }
         }
     }
@@ -1322,7 +2162,15 @@ public class InventoryHUD : MonoBehaviour
 
             RTSVillager v = h.GetComponent<RTSVillager>();
             EnemyUnit enemy = h.GetComponent<EnemyUnit>();
-            bool isEnemy = enemy != null;
+            PlayerSiegeUnit siegeUnit = h.GetComponent<PlayerSiegeUnit>();
+            bool isHostile = enemy != null
+                || (v != null && FactionUtility.IsHostile(v.factionId, GameCommandDispatcher.LocalPlayerFactionId))
+                || (siegeUnit != null && FactionUtility.IsHostile(siegeUnit.factionId, GameCommandDispatcher.LocalPlayerFactionId));
+            if (isHostile && !FogOfWarManager.IsWorldPositionVisible(h.transform.position))
+            {
+                continue;
+            }
+            bool isEnemy = isHostile;
             bool isSelected = v != null && v.IsSelected;
             bool isDamaged = h.currentHealth < h.maxHealth;
 
@@ -1331,15 +2179,18 @@ public class InventoryHUD : MonoBehaviour
                 continue;
             }
 
-            Vector3 worldPos = h.transform.position + Vector3.up * 1.45f;
+            bool isSiege = enemy != null && enemy.isSiegeRam;
+            bool isMounted = v != null && v.IsMounted;
+            float yOffset = isSiege ? 2.65f : (isMounted ? 1.48f : 1.18f);
+            Vector3 worldPos = h.transform.position + Vector3.up * yOffset;
             Vector3 screenPos = cam.WorldToScreenPoint(worldPos);
             if (screenPos.z <= 0f)
             {
                 continue;
             }
 
-            const float barW = 48f;
-            const float barH = 6f;
+            float barW = isSiege ? 68f : 48f;
+            float barH = isSiege ? 8f : 6f;
             Rect rect = new Rect(screenPos.x - barW * 0.5f, Screen.height - screenPos.y - barH * 0.5f, barW, barH);
             DrawHealthBarRect(rect, h.NormalizedHealth, forceRed: isEnemy);
         }
@@ -1355,6 +2206,765 @@ public class InventoryHUD : MonoBehaviour
                 ? _hpRedTexture
                 : (normalized > 0.55f ? _hpGreenTexture : (normalized > 0.28f ? _hpAmberTexture : _hpRedTexture));
             GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 1f, fillW, Mathf.Max(1f, rect.height - 2f)), fillTex);
+        }
+    }
+
+    private float _nextTotalsRefreshTime;
+
+    private void Update()
+    {
+        UpdateHoveredResourceNode();
+        RefreshVillageTotals();
+    }
+
+    /// <summary>
+    /// Top-left stock readouts show the village-wide total (Woodpile + Woodcutter Lodge, Stone Camp, Granary,
+    /// and workshop buffers) since all of it is spendable on construction & upgrades.
+    /// </summary>
+    private void RefreshVillageTotals()
+    {
+        if (Time.unscaledTime < _nextTotalsRefreshTime) return;
+        _nextTotalsRefreshTime = Time.unscaledTime + 0.25f;
+
+        _wood = VillageStockpile.GetTotal(ResourceType.Wood, stockpileInventory);
+        _stone = VillageStockpile.GetTotal(ResourceType.Stone, stockpileInventory);
+        _iron = VillageStockpile.GetTotal(ResourceType.Iron, stockpileInventory);
+        _food = VillageStockpile.GetTotal(ResourceType.Food, stockpileInventory);
+        _gold = VillageStockpile.GetTotal(ResourceType.Gold, stockpileInventory);
+        _planks = VillageStockpile.GetTotal(ResourceType.Planks, stockpileInventory);
+        _ironIngot = VillageStockpile.GetTotal(ResourceType.IronIngot, stockpileInventory);
+        _cutStone = VillageStockpile.GetTotal(ResourceType.CutStone, stockpileInventory);
+        _bread = VillageStockpile.GetTotal(ResourceType.Bread, stockpileInventory);
+        _meat = VillageStockpile.GetTotal(ResourceType.Meat, stockpileInventory);
+    }
+
+    private void UpdateHoveredResourceNode()
+    {
+        _hoveredNode = null;
+        _hoveredVillager = null;
+        _hoveredEnemy = null;
+        _hoveredSiege = null;
+
+        if (SettingsMenuHUD.IsMenuOpen || BuildingPlacer.IsAnyPlacing || DirtRoadSystem.IsPaintingRoads)
+        {
+            return;
+        }
+
+        Mouse mouse = Mouse.current;
+        Camera cam = Camera.main;
+        if (mouse == null || cam == null)
+        {
+            return;
+        }
+
+        Vector2 mousePos = mouse.position.ReadValue();
+        _hoveredMousePos = mousePos;
+
+        if (IsPointerOverHUD(mousePos) ||
+            BuildBarHUD.IsPointerOverHUD(mousePos) ||
+            TechTreeHUD.IsPointerOverHUD(mousePos) ||
+            TacticalMinimapHUD.IsPointerOverHUD(mousePos) ||
+            VillageToastHUD.IsPointerOverHUD(mousePos))
+        {
+            return;
+        }
+
+        Ray ray = cam.ScreenPointToRay(mousePos);
+        if (Physics.Raycast(ray, out RaycastHit hit, 250f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            RTSVillager hoveredV = hit.collider.GetComponentInParent<RTSVillager>();
+            if (hoveredV != null && hoveredV.IsAlive && hoveredV.gameObject.activeInHierarchy)
+            {
+                bool hostileV = FactionUtility.IsHostile(GameCommandDispatcher.LocalPlayerFactionId, hoveredV.factionId);
+                if (!hostileV || FogOfWarManager.IsWorldPositionVisible(hoveredV.transform.position))
+                {
+                    _hoveredVillager = hoveredV;
+                    return;
+                }
+            }
+
+            EnemyUnit hoveredE = hit.collider.GetComponentInParent<EnemyUnit>();
+            if (hoveredE != null && hoveredE.IsAlive && hoveredE.gameObject.activeInHierarchy)
+            {
+                if (FogOfWarManager.IsWorldPositionVisible(hoveredE.transform.position))
+                {
+                    _hoveredEnemy = hoveredE;
+                    return;
+                }
+            }
+
+            PlayerSiegeUnit hoveredS = hit.collider.GetComponentInParent<PlayerSiegeUnit>();
+            if (hoveredS != null && hoveredS.IsAlive && hoveredS.gameObject.activeInHierarchy)
+            {
+                bool hostileS = FactionUtility.IsHostile(GameCommandDispatcher.LocalPlayerFactionId, hoveredS.factionId);
+                if (!hostileS || FogOfWarManager.IsWorldPositionVisible(hoveredS.transform.position))
+                {
+                    _hoveredSiege = hoveredS;
+                    return;
+                }
+            }
+
+            HarvestableNode node = hit.collider.GetComponentInParent<HarvestableNode>();
+            if (node != null && node.gameObject.activeInHierarchy)
+            {
+                _hoveredNode = node;
+            }
+        }
+    }
+
+    private string BuildCombatComparisonLine(GameObject targetObj, int targetPower)
+    {
+        if (_selectedVillager == null || !_selectedVillager.IsAlive || _selectedVillagerCombatStats == null || targetObj == null)
+        {
+            return string.Empty;
+        }
+
+        int myPwr = _selectedVillagerCombatStats.PowerScore;
+        string vsHex = myPwr >= targetPower + 12 ? "#7BE88C" : (targetPower >= myPwr + 12 ? "#FF6B5A" : "#FFD966");
+        string vsVerdict = myPwr >= targetPower + 12 ? "Advantage" : (targetPower >= myPwr + 12 ? "Danger" : "Even");
+
+        DamageType dmgType = _selectedVillagerCombatStats.IsRangedSpecialist ? DamageType.Pierce : DamageType.Melee;
+        float counterMult = CombatMath.GetCounterMultiplier(_selectedVillager.gameObject, targetObj, dmgType, out bool isXbowPierce, out bool targetHasShield);
+
+        string counterTag = string.Empty;
+        if (isXbowPierce && targetHasShield)
+        {
+            counterTag = "  <color=#7CE0FF><b>[AP PIERCE]</b></color>";
+        }
+        else if (counterMult >= 1.20f)
+        {
+            int pct = Mathf.RoundToInt((counterMult - 1f) * 100f);
+            counterTag = $"  <color=#7BE88C><b>[COUNTER! +{pct}%]</b></color>";
+        }
+        else if (counterMult <= 0.75f)
+        {
+            counterTag = "  <color=#FF8870><b>[SHIELDED -40%]</b></color>";
+        }
+
+        return $"vs Selected: <color={vsHex}><b>{myPwr} vs {targetPower} ({vsVerdict})</b></color>{counterTag}";
+    }
+
+    private void DrawHoveredVillagerNameplate()
+    {
+        if (SettingsMenuHUD.IsMenuOpen)
+        {
+            return;
+        }
+
+        string line1 = null;
+        string line2 = string.Empty;
+        float plateW = 356f;
+
+        if (_hoveredEnemy != null && _hoveredEnemy.IsAlive)
+        {
+            Health eh = _hoveredEnemy.health != null ? _hoveredEnemy.health : _hoveredEnemy.GetComponent<Health>();
+            int curHp = eh != null ? eh.currentHealth : 80;
+            int maxHp = eh != null ? eh.maxHealth : 80;
+            int atk = _hoveredEnemy.isSiegeRam ? _hoveredEnemy.structureDamage : _hoveredEnemy.attackDamage;
+            string atkLabel = _hoveredEnemy.isSiegeRam ? "SIEGE" : "ATK";
+            string apTag = _hoveredEnemy.raiderRole == RaiderRole.RaiderCrossbowman ? " (+4 AP)" : string.Empty;
+            string badge = $"<color={_hoveredEnemy.GetTierBadgeHex()}><b>[{_hoveredEnemy.GetTierRoman()}]</b></color>";
+            line1 = $"<color=#FF5E45><b>HOSTILE</b></color>  {_hoveredEnemy.GetTieredRoleName(includeBadge: false)} {badge} — HP {curHp}/{maxHp} | {atkLabel} {atk}{apTag} | PWR {_hoveredEnemy.PowerScore}";
+            line2 = BuildCombatComparisonLine(_hoveredEnemy.gameObject, _hoveredEnemy.PowerScore);
+            plateW = 430f;
+        }
+        else if (_hoveredSiege != null && _hoveredSiege.IsAlive)
+        {
+            Health sh = _hoveredSiege.health != null ? _hoveredSiege.health : _hoveredSiege.GetComponent<Health>();
+            int curHp = sh != null ? sh.currentHealth : 240;
+            int maxHp = sh != null ? sh.maxHealth : 240;
+            bool isHostile = FactionUtility.IsHostile(GameCommandDispatcher.LocalPlayerFactionId, _hoveredSiege.factionId);
+            string tag = isHostile ? "<color=#FF5E45><b>HOSTILE</b></color>" : "<color=#8CD4FF><b>SIEGE</b></color>";
+            string badge = $"<color={_hoveredSiege.GetTierBadgeHex()}><b>[{_hoveredSiege.GetTierRoman()}]</b></color>";
+            line1 = $"{tag}  {_hoveredSiege.DisplayName} {badge} — HP {curHp}/{maxHp} | SIEGE {_hoveredSiege.siegeDamage} | PWR {_hoveredSiege.PowerScore}";
+            if (isHostile)
+            {
+                line2 = BuildCombatComparisonLine(_hoveredSiege.gameObject, _hoveredSiege.PowerScore);
+            }
+            plateW = 416f;
+        }
+        else if (_hoveredVillager != null && _hoveredVillager.IsAlive)
+        {
+            bool isHostile = FactionUtility.IsHostile(GameCommandDispatcher.LocalPlayerFactionId, _hoveredVillager.factionId);
+            string prefix = isHostile ? "<color=#FF5E45><b>RIVAL</b></color>  " : string.Empty;
+            if (_hoveredVillager.CommittedBranch != MilitaryBranch.None && _hoveredVillager.combatStats != null)
+            {
+                VillagerCombatStats cs = _hoveredVillager.combatStats;
+                Health hvHp = _hoveredVillager.GetComponent<Health>();
+                int hpVal = hvHp != null ? hvHp.currentHealth : cs.DerivedMaxHealth;
+                int tierNum = (int)cs.CurrentMilitiaTier;
+                string tierHex = tierNum >= 3 ? "#FF5E45" : (tierNum == 2 ? "#FFD966" : "#D0D4DA");
+                string roman = tierNum >= 3 ? "III" : (tierNum == 2 ? "II" : "I");
+                string apTag = cs.ArmorPenetration > 0 ? $" (+{cs.ArmorPenetration} AP)" : string.Empty;
+                string roleBase = cs.GetRoleLabel().Replace($" [{roman}]", string.Empty);
+                line1 = $"{prefix}{roleBase} <color={tierHex}><b>[{roman}]</b></color> — HP {hpVal} | ATK {cs.EffectiveAttack}{apTag} | PWR {cs.PowerScore}";
+                if (isHostile)
+                {
+                    line2 = BuildCombatComparisonLine(_hoveredVillager.gameObject, cs.PowerScore);
+                }
+                plateW = isHostile ? 420f : 368f;
+            }
+            else
+            {
+                string role = _hoveredVillager.HasCartUpgrade ? "Hauler (Cart)" : "Villager";
+                line1 = $"{prefix}{_hoveredVillager.name} — {role} ({_hoveredVillager.GetStatusLabel()})";
+                plateW = 326f;
+            }
+        }
+        else
+        {
+            return;
+        }
+
+        bool hasLine2 = !string.IsNullOrEmpty(line2);
+        float plateH = hasLine2 ? 44f : 26f;
+        float gx = Mathf.Clamp(_hoveredMousePos.x + 14f, 8f, Screen.width - plateW - 8f);
+        float gy = Mathf.Clamp((Screen.height - _hoveredMousePos.y) - (plateH + 6f), 8f, Screen.height - plateH - 8f);
+
+        Rect r = new Rect(gx, gy, plateW, plateH);
+        GUI.Box(r, GUIContent.none, _boxStyle);
+        bool prevWrap = _skillsLabelStyle.wordWrap;
+        bool prevRich = _skillsLabelStyle.richText;
+        _skillsLabelStyle.wordWrap = false;
+        _skillsLabelStyle.richText = true;
+        GUI.Label(new Rect(r.x + 8f, r.y + 4f, plateW - 16f, 18f), line1, _skillsLabelStyle);
+        if (hasLine2)
+        {
+            GUI.Label(new Rect(r.x + 8f, r.y + 22f, plateW - 16f, 18f), line2, _skillsLabelStyle);
+        }
+        _skillsLabelStyle.wordWrap = prevWrap;
+        _skillsLabelStyle.richText = prevRich;
+    }
+
+    private void DrawOpenTopDropdown(
+        int displayedFood, int dailyDemand, bool starving, int dailyFirewood, bool freezing,
+        int swords, int spears, int bows, int xbows, int shields)
+    {
+        if (_openDropdown == TopDropdownTab.None || SettingsMenuHUD.IsMenuOpen)
+        {
+            return;
+        }
+
+        if (_openDropdown == TopDropdownTab.Resources)
+        {
+            Rect r = new Rect(8f, 80f, 304f, 238f);
+            ActiveHudRects.Add(r);
+            GUI.Box(r, GUIContent.none, _boxStyle);
+
+            float y = r.y + 8f;
+            GUI.Label(new Rect(r.x + 10f, y, 270f, 18f), "RAW RESOURCES", _skillsLabelStyle); y += 20f;
+            GUI.Label(new Rect(r.x + 12f, y, 130f, 20f), $"Wood: {_wood}", _subLabelStyle);
+            GUI.Label(new Rect(r.x + 146f, y, 130f, 20f), $"Stone: {_stone}", _subLabelStyle); y += 20f;
+            GUI.Label(new Rect(r.x + 12f, y, 130f, 20f), $"Iron: {_iron}", _subLabelStyle);
+            GUI.Label(new Rect(r.x + 146f, y, 130f, 20f), $"Gold: {_gold}", _subLabelStyle); y += 24f;
+
+            GUI.Label(new Rect(r.x + 10f, y, 270f, 18f), "REFINED & CLOTHING", _skillsLabelStyle); y += 20f;
+            GUI.Label(new Rect(r.x + 12f, y, 130f, 20f), $"Planks: {_planks}", _subLabelStyle);
+            GUI.Label(new Rect(r.x + 146f, y, 130f, 20f), $"Cut Stone: {_cutStone}", _subLabelStyle); y += 20f;
+            GUI.Label(new Rect(r.x + 12f, y, 130f, 20f), $"Iron Ingots: {_ironIngot}", _subLabelStyle);
+            GUI.Label(new Rect(r.x + 146f, y, 130f, 20f), $"Wool: {VillageStockpile.GetTotal(ResourceType.Wool)}", _subLabelStyle); y += 20f;
+            GUI.Label(new Rect(r.x + 12f, y, 260f, 20f), $"Clothing: {VillageStockpile.GetTotal(ResourceType.Clothing)} (House Lv.2+ & Warmth)", _subLabelStyle); y += 24f;
+
+            GUI.Label(new Rect(r.x + 10f, y, 270f, 18f), "FOOD & WINTER UPKEEP", _skillsLabelStyle); y += 20f;
+            string foodSummary = starving
+                ? $"Total Food: {displayedFood} (STARVING! -{dailyDemand}/d)"
+                : $"Total Food: {displayedFood} (-{dailyDemand}/d)";
+            GUI.Label(new Rect(r.x + 12f, y, 268f, 20f), foodSummary, _subLabelStyle); y += 20f;
+            int variety = VillageFoodManager.Instance != null ? VillageFoodManager.Instance.GetActiveFoodSourceCount() : 0;
+            GUI.Label(new Rect(r.x + 12f, y, 268f, 18f), $"Rations:{_food}  Bread:{_bread}  Meat:{_meat}  (Variety:{variety})", _skillsLabelStyle); y += 18f;
+            string fireText = dailyFirewood > 0
+                ? (freezing ? $"Winter Firewood: FREEZING! (-{dailyFirewood}/d)" : $"Winter Firewood: -{dailyFirewood} Wood/d")
+                : "Winter Firewood: Not Winter";
+            GUI.Label(new Rect(r.x + 12f, y, 268f, 18f), fireText, _skillsLabelStyle);
+        }
+        else if (_openDropdown == TopDropdownTab.Arms)
+        {
+            Rect r = new Rect(358f, 80f, 210f, 132f);
+            ActiveHudRects.Add(r);
+            GUI.Box(r, GUIContent.none, _boxStyle);
+
+            float y = r.y + 8f;
+            GUI.Label(new Rect(r.x + 10f, y, 190f, 18f), "WEAPONS & GEAR STOCK", _skillsLabelStyle); y += 22f;
+            GUI.Label(new Rect(r.x + 12f, y, 186f, 19f), $"Swords:      {swords}", _subLabelStyle); y += 19f;
+            GUI.Label(new Rect(r.x + 12f, y, 186f, 19f), $"Spears:      {spears}", _subLabelStyle); y += 19f;
+            GUI.Label(new Rect(r.x + 12f, y, 186f, 19f), $"Bows:        {bows}", _subLabelStyle); y += 19f;
+            GUI.Label(new Rect(r.x + 12f, y, 186f, 19f), $"Crossbows:   {xbows}", _subLabelStyle); y += 19f;
+            GUI.Label(new Rect(r.x + 12f, y, 186f, 19f), $"Shields:     {shields}", _subLabelStyle);
+        }
+        else if (_openDropdown == TopDropdownTab.Population)
+        {
+            RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+            int civIdle = 0, civWork = 0;
+            List<RTSVillager> swordsmen = new List<RTSVillager>();
+            List<RTSVillager> spearmen = new List<RTSVillager>();
+            List<RTSVillager> archers = new List<RTSVillager>();
+            List<RTSVillager> xbowmen = new List<RTSVillager>();
+            List<RTSVillager> mounted = new List<RTSVillager>();
+            int musteredCount = 0;
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                RTSVillager v = all[i];
+                if (v == null || !v.IsAlive || !v.gameObject.activeInHierarchy) continue;
+                if (v.IsMustered) musteredCount++;
+                if (v.IsMounted) mounted.Add(v);
+                switch (v.CommittedBranch)
+                {
+                    case MilitaryBranch.Swordsman: swordsmen.Add(v); break;
+                    case MilitaryBranch.Spearman: spearmen.Add(v); break;
+                    case MilitaryBranch.Archer: archers.Add(v); break;
+                    case MilitaryBranch.Crossbowman: xbowmen.Add(v); break;
+                    default:
+                        if (v.CurrentState == RTSVillager.VillagerState.Idle) civIdle++;
+                        else civWork++;
+                        break;
+                }
+            }
+
+            Rect r = new Rect(456f, 80f, 276f, 232f);
+            ActiveHudRects.Add(r);
+            GUI.Box(r, GUIContent.none, _boxStyle);
+
+            float y = r.y + 8f;
+            GUI.Label(new Rect(r.x + 10f, y, 256f, 20f), $"CIVILIANS ({civIdle + civWork}) — Idle: {civIdle}  Work: {civWork}", _skillsLabelStyle); y += 22f;
+            if (GUI.Button(new Rect(r.x + 10f, y, 256f, 24f), $"Jump to Idle Villager ({civIdle})", _buttonStyle))
+            {
+                if (unitSelector == null) unitSelector = FindFirstObjectByType<RTSUnitSelector>();
+                unitSelector?.FocusNextIdleVillager();
+                _openDropdown = TopDropdownTab.None;
+            }
+            y += 30f;
+
+            GUI.Label(new Rect(r.x + 10f, y, 256f, 20f), $"MILITARY (Click to Select)  |  Mustered: {musteredCount}", _skillsLabelStyle); y += 22f;
+            DrawPopSelectRow(r.x + 10f, ref y, 256f, $"Swordsmen: {swordsmen.Count}", swordsmen);
+            DrawPopSelectRow(r.x + 10f, ref y, 256f, $"Spearmen: {spearmen.Count}", spearmen);
+            DrawPopSelectRow(r.x + 10f, ref y, 256f, $"Archers: {archers.Count}", archers);
+            DrawPopSelectRow(r.x + 10f, ref y, 256f, $"Crossbowmen: {xbowmen.Count}", xbowmen);
+            DrawPopSelectRow(r.x + 10f, ref y, 256f, $"Mounted Cavalry: {mounted.Count}", mounted);
+        }
+    }
+
+    private void DrawPopSelectRow(float x, ref float y, float w, string label, List<RTSVillager> units)
+    {
+        bool prevEn = GUI.enabled;
+        GUI.enabled = units.Count > 0;
+        if (GUI.Button(new Rect(x, y, w, 24f), label, _buttonStyle))
+        {
+            if (unitSelector == null) unitSelector = FindFirstObjectByType<RTSUnitSelector>();
+            if (unitSelector != null)
+            {
+                unitSelector.SelectUnits(units);
+            }
+            if (units.Count > 0 && units[0] != null)
+            {
+                RTSCameraController camCtrl = FindAnyObjectByType<RTSCameraController>();
+                camCtrl?.FocusOnPosition(units[0].transform.position);
+            }
+            _openDropdown = TopDropdownTab.None;
+        }
+        GUI.enabled = prevEn;
+        y += 26f;
+    }
+
+    private void DrawAutoTradeRulesList(TradingPostBuilding tp, ref float y)
+    {
+        if (tp == null || tp.autoTradeRules == null) return;
+        GUI.Label(new Rect(28f, y, 296f, 18f), "Auto-Trade Rules (Runs on Caravan Arrival):", _skillsLabelStyle);
+        y += 18f;
+
+        int maxShown = Mathf.Min(tp.autoTradeRules.Count, 5);
+        for (int i = 0; i < maxShown; i++)
+        {
+            AutoTradeRule rule = tp.autoTradeRules[i];
+            if (rule == null) continue;
+
+            GUI.Label(new Rect(28f, y + 2f, 76f, 20f), rule.resource.ToString(), _skillsLabelStyle);
+            if (!rule.routeUnlocked)
+            {
+                if (GUI.Button(new Rect(106f, y, 212f, 21f), $"Unlock Route ({rule.unlockGoldFee}G)", _buttonStyle))
+                {
+                    tp.TryUnlockTradeRoute(rule);
+                }
+            }
+            else
+            {
+                string modeLabel = rule.mode == TradeRuleMode.Off
+                    ? "Off"
+                    : (rule.mode == TradeRuleMode.ExportAbove ? $"Export >{rule.reserveLimit}" : $"Import <{rule.reserveLimit}");
+                if (GUI.Button(new Rect(106f, y, 134f, 21f), modeLabel, _buttonStyle))
+                {
+                    TradeRuleMode nextMode = (TradeRuleMode)(((int)rule.mode + 1) % 3);
+                    GameCommandDispatcher.Dispatch(new SetTradeRuleCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        tradingPostEntityId = GameCommandDispatcher.GetEntityId(tp),
+                        resource = rule.resource,
+                        newMode = nextMode,
+                        reserveLimit = rule.reserveLimit,
+                        localTradingPost = tp,
+                        localRule = rule
+                    });
+                }
+                if (GUI.Button(new Rect(244f, y, 34f, 21f), "-5", _buttonStyle))
+                {
+                    GameCommandDispatcher.Dispatch(new SetTradeRuleCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        tradingPostEntityId = GameCommandDispatcher.GetEntityId(tp),
+                        resource = rule.resource,
+                        newMode = rule.mode,
+                        reserveLimit = Mathf.Max(0, rule.reserveLimit - 5),
+                        localTradingPost = tp,
+                        localRule = rule
+                    });
+                }
+                if (GUI.Button(new Rect(282f, y, 36f, 21f), "+5", _buttonStyle))
+                {
+                    GameCommandDispatcher.Dispatch(new SetTradeRuleCmd
+                    {
+                        senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                        tradingPostEntityId = GameCommandDispatcher.GetEntityId(tp),
+                        resource = rule.resource,
+                        newMode = rule.mode,
+                        reserveLimit = rule.reserveLimit + 5,
+                        localTradingPost = tp,
+                        localRule = rule
+                    });
+                }
+            }
+            y += 23f;
+        }
+    }
+
+    private void DrawHoveredResourceNodeTooltip()
+    {
+        if (_hoveredNode == null || !_hoveredNode.gameObject.activeInHierarchy || SettingsMenuHUD.IsMenuOpen)
+        {
+            return;
+        }
+
+        const float tipW = 228f;
+        const float tipH = 74f;
+        float guiX = _hoveredMousePos.x + 18f;
+        float guiY = (Screen.height - _hoveredMousePos.y) + 14f;
+
+        if (guiX + tipW > Screen.width - 10f) guiX = _hoveredMousePos.x - tipW - 14f;
+        if (guiY + tipH > Screen.height - 10f) guiY = (Screen.height - _hoveredMousePos.y) - tipH - 12f;
+
+        Rect tipRect = new Rect(Mathf.Max(8f, guiX), Mathf.Max(8f, guiY), tipW, tipH);
+        GUI.Box(tipRect, GUIContent.none, _boxStyle);
+
+        Color resCol = GetResourceTintColor(_hoveredNode.resourceType);
+        Color prevContent = GUI.contentColor;
+
+        // Title line
+        GUI.contentColor = resCol;
+        GUI.Label(new Rect(tipRect.x + 10f, tipRect.y + 6f, tipW - 20f, 20f), _hoveredNode.GetDisplayLabel(), _labelStyle);
+
+        // Resource remaining readout
+        GUI.contentColor = Color.white;
+        string amountText = _hoveredNode.isUnlimited
+            ? $"{_hoveredNode.resourceType}: Unlimited"
+            : $"{_hoveredNode.resourceType}: {_hoveredNode.remainingYield} / {_hoveredNode.MaxYield}";
+        GUI.Label(new Rect(tipRect.x + 10f, tipRect.y + 26f, tipW - 20f, 18f), amountText, _subLabelStyle);
+
+        // Fill bar
+        float fillFrac = _hoveredNode.isUnlimited
+            ? 1f
+            : Mathf.Clamp01(_hoveredNode.remainingYield / (float)Mathf.Max(1, _hoveredNode.MaxYield));
+        DrawHealthBarRect(new Rect(tipRect.x + 10f, tipRect.y + 46f, tipW - 20f, 7f), fillFrac, forceRed: false);
+
+        // Status / hint line
+        GUI.contentColor = new Color(0.84f, 0.82f, 0.76f, 0.95f);
+        GUI.Label(new Rect(tipRect.x + 10f, tipRect.y + 54f, tipW - 20f, 18f), _hoveredNode.GetStatusDetail(), _skillsLabelStyle);
+
+        GUI.contentColor = prevContent;
+    }
+
+    private void DrawAltResourceNodeLabels()
+    {
+        Keyboard kb = Keyboard.current;
+        if (kb == null || (!kb.leftAltKey.isPressed && !kb.rightAltKey.isPressed) || SettingsMenuHUD.IsMenuOpen)
+        {
+            return;
+        }
+
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        Vector3 camPos = cam.transform.position;
+        IReadOnlyList<HarvestableNode> nodes = HarvestableNode.AllActiveNodes;
+        Color prevContent = GUI.contentColor;
+
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            HarvestableNode n = nodes[i];
+            if (n == null || !n.gameObject.activeInHierarchy || n.IsDepleted) continue;
+            if ((n.transform.position - camPos).sqrMagnitude > 65f * 65f) continue;
+
+            float yOff = n.resourceType == ResourceType.Wood ? 2.4f : 1.35f;
+            Vector3 sp = cam.WorldToScreenPoint(n.transform.position + Vector3.up * yOff);
+            if (sp.z <= 0f || sp.x < 0f || sp.x > Screen.width || sp.y < 0f || sp.y > Screen.height) continue;
+
+            string tag = n.isUnlimited ? $"{n.resourceType}: ∞" : $"{n.resourceType}: {n.remainingYield}";
+            const float tagW = 84f;
+            const float tagH = 18f;
+            Rect r = new Rect(sp.x - tagW * 0.5f, Screen.height - sp.y - tagH * 0.5f, tagW, tagH);
+            GUI.Box(r, GUIContent.none, _boxStyle);
+            GUI.contentColor = GetResourceTintColor(n.resourceType);
+            GUI.Label(new Rect(r.x + 4f, r.y + 1f, tagW - 8f, tagH), tag, _skillsLabelStyle);
+        }
+
+        // Also show [PopIcon] active / max staffing badges above every workplace & house while Alt is held.
+        DrawAltBuildingWorkerBadges(cam, camPos);
+
+        GUI.contentColor = prevContent;
+    }
+
+    private void DrawProductionLimitRow(ref float y, ref int limit, int currentStock, bool atLimit)
+    {
+        string limitText = limit <= 0
+            ? $"Limit: Unlimited (Stock: {currentStock})"
+            : (atLimit ? $"Limit: {limit} (PAUSED {currentStock}/{limit})" : $"Limit: {limit} (Stock: {currentStock})");
+
+        Color prevCol = GUI.contentColor;
+        if (atLimit) GUI.contentColor = new Color(1f, 0.78f, 0.32f);
+        GUI.Label(new Rect(28f, y + 2f, 184f, 20f), limitText, _skillsLabelStyle);
+        GUI.contentColor = prevCol;
+
+        if (GUI.Button(new Rect(214f, y, 32f, 22f), "-5", _buttonStyle))
+        {
+            limit = Mathf.Max(0, limit - 5);
+        }
+        if (GUI.Button(new Rect(250f, y, 32f, 22f), "+5", _buttonStyle))
+        {
+            limit += 5;
+        }
+        if (GUI.Button(new Rect(286f, y, 28f, 22f), "∞", _buttonStyle))
+        {
+            limit = 0;
+        }
+        y += 28f;
+    }
+
+    private void DrawAltBuildingWorkerBadges(Camera cam, Vector3 camPos)
+    {
+        EnsureResourceIcons();
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        for (int i = 0; i < landmarks.Length; i++)
+        {
+            LandmarkInfo lm = landmarks[i];
+            if (lm == null || !lm.gameObject.activeInHierarchy) continue;
+            if ((lm.transform.position - camPos).sqrMagnitude > 95f * 95f) continue;
+
+            ConstructionSite site = lm.GetComponent<ConstructionSite>();
+            if (site != null && !site.IsComplete) continue;
+
+            int active = -1;
+            int max = 0;
+
+            BlacksmithProduction bs = lm.GetComponent<BlacksmithProduction>();
+            if (bs != null) { active = bs.ActiveSmithCount; max = bs.maxSmiths; }
+            else
+            {
+                ShieldmakerProduction sm = lm.GetComponent<ShieldmakerProduction>();
+                if (sm != null) { active = sm.ActiveWorkerCount; max = sm.MaxWorkers; }
+                else
+                {
+                    RefineryProduction rp = lm.GetComponent<RefineryProduction>();
+                if (rp != null) { active = rp.ActiveWorkerCount; max = rp.maxWorkers; }
+                else
+                {
+                    FishermanHutBuilding fh = lm.GetComponent<FishermanHutBuilding>();
+                    if (fh != null) { active = fh.ActiveFishermanCount; max = fh.maxFishermen; }
+                    else
+                    {
+                        ForesterLodgeBuilding fl = lm.GetComponent<ForesterLodgeBuilding>();
+                        if (fl != null) { active = fl.ActiveForesterCount; max = fl.maxForesters; }
+                        else
+                        {
+                            WoodcutterCampBuilding wc = WoodcutterCampBuilding.ResolveOrAttach(lm.gameObject);
+                            if (wc != null) { active = wc.ActiveWoodcutterCount; max = wc.maxWoodcutters; }
+                            else
+                            {
+                                ResearchHallBuilding rh = lm.GetComponent<ResearchHallBuilding>();
+                                if (rh != null) { active = rh.ActiveScholarCount; max = rh.maxScholars; }
+                                else
+                                {
+                                    HouseBuilding hb = lm.GetComponent<HouseBuilding>();
+                                    if (hb != null) { active = hb.OccupiedSlots; max = hb.maxResidents; }
+                                    else
+                                    {
+                                        StorageNode sn = lm.GetComponent<StorageNode>();
+                                        if (sn != null && sn.role == StorageRole.Deposit && sn.maxAssignedHaulers > 0)
+                                        {
+                                            active = sn.assignedHaulers != null ? sn.assignedHaulers.Count : 0;
+                                            max = sn.maxAssignedHaulers;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+
+            if (active < 0 || max <= 0) continue;
+
+            Vector3 sp = cam.WorldToScreenPoint(lm.transform.position + Vector3.up * 4.1f);
+            if (sp.z <= 0f || sp.x < 0f || sp.x > Screen.width || sp.y < 0f || sp.y > Screen.height) continue;
+
+            const float pillW = 64f;
+            const float pillH = 22f;
+            Rect r = new Rect(sp.x - pillW * 0.5f, Screen.height - sp.y - pillH * 0.5f, pillW, pillH);
+            GUI.Box(r, GUIContent.none, _boxStyle);
+            if (_iconPop != null)
+            {
+                GUI.DrawTexture(new Rect(r.x + 4f, r.y + 3f, 16f, 16f), _iconPop);
+            }
+            GUI.contentColor = active >= max
+                ? new Color(0.54f, 0.94f, 0.56f)
+                : (active > 0 ? new Color(1f, 0.84f, 0.36f) : new Color(0.76f, 0.76f, 0.80f));
+            GUI.Label(new Rect(r.x + 23f, r.y + 2f, pillW - 26f, 18f), $"{active}/{max}", _aoeValStyle);
+        }
+    }
+
+    private void DispatchCitizenLoadout(
+        RTSVillager villager,
+        CitizenWeaponType weapon,
+        CitizenShieldType shield,
+        CitizenArmorType armor,
+        bool drafted)
+    {
+        if (villager == null || !villager.IsAlive) return;
+        GameCommandDispatcher.Dispatch(new SetCitizenLoadoutCmd
+        {
+            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+            unitEntityId = GameCommandDispatcher.GetEntityId(villager),
+            weaponType = (int)weapon,
+            shieldType = (int)shield,
+            armorType = (int)armor,
+            isDrafted = drafted,
+            localUnit = villager
+        });
+    }
+
+    private void EnsureParchmentStyles()
+    {
+        if (_parchmentTex == null)
+        {
+            _parchmentTex = BuildAgedParchmentTexture(128, 128);
+        }
+        if (_parchmentBtnTex == null)
+        {
+            _parchmentBtnTex = MakeSolidTexture(new Color(0.76f, 0.66f, 0.49f, 0.96f));
+        }
+        if (_parchmentBtnHoverTex == null)
+        {
+            _parchmentBtnHoverTex = MakeSolidTexture(new Color(0.84f, 0.74f, 0.56f, 0.98f));
+        }
+
+        if (_parchmentBoxStyle == null)
+        {
+            _parchmentBoxStyle = new GUIStyle(GUI.skin.box)
+            {
+                border = new RectOffset(10, 10, 10, 10)
+            };
+            _parchmentBoxStyle.normal.background = _parchmentTex;
+        }
+
+        if (_parchmentTitleStyle == null)
+        {
+            _parchmentTitleStyle = new GUIStyle(_labelStyle);
+            _parchmentTitleStyle.normal.textColor = new Color(0.16f, 0.10f, 0.05f, 1f); // Deep sepia ink
+        }
+
+        if (_parchmentSubStyle == null)
+        {
+            _parchmentSubStyle = new GUIStyle(_subLabelStyle);
+            _parchmentSubStyle.normal.textColor = new Color(0.24f, 0.15f, 0.08f, 1f);
+        }
+
+        if (_parchmentBodyStyle == null)
+        {
+            _parchmentBodyStyle = new GUIStyle(_skillsLabelStyle);
+            _parchmentBodyStyle.normal.textColor = new Color(0.28f, 0.19f, 0.10f, 1f);
+        }
+
+        if (_parchmentBtnStyle == null)
+        {
+            _parchmentBtnStyle = new GUIStyle(_buttonStyle);
+            _parchmentBtnStyle.normal.background = _parchmentBtnTex;
+            _parchmentBtnStyle.hover.background = _parchmentBtnHoverTex;
+            _parchmentBtnStyle.active.background = _parchmentBtnTex;
+            _parchmentBtnStyle.normal.textColor = new Color(0.16f, 0.10f, 0.05f, 1f);
+            _parchmentBtnStyle.hover.textColor = new Color(0.10f, 0.06f, 0.02f, 1f);
+            _parchmentBtnStyle.active.textColor = new Color(0.10f, 0.06f, 0.02f, 1f);
+        }
+    }
+
+    private static Texture2D BuildAgedParchmentTexture(int w, int h)
+    {
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+
+        Color[] pixels = new Color[w * h];
+        Color paperLight = new Color(0.91f, 0.84f, 0.69f, 0.97f);
+        Color paperWarm  = new Color(0.83f, 0.74f, 0.56f, 0.97f);
+        Color edgeBurn   = new Color(0.42f, 0.30f, 0.18f, 0.98f);
+        Color borderInk  = new Color(0.28f, 0.19f, 0.10f, 1.00f);
+
+        for (int y = 0; y < h; y++)
+        {
+            float ny = (float)y / (h - 1);
+            for (int x = 0; x < w; x++)
+            {
+                float nx = (float)x / (w - 1);
+                // Crisp outer dark border + thin inner ink rule.
+                if (x <= 1 || x >= w - 2 || y <= 1 || y >= h - 2)
+                {
+                    pixels[y * w + x] = borderInk;
+                    continue;
+                }
+                if (x == 5 || x == w - 6 || y == 5 || y == h - 6)
+                {
+                    pixels[y * w + x] = new Color(0.45f, 0.33f, 0.19f, 0.75f);
+                    continue;
+                }
+
+                // Multi-scale aged paper mottling + subtle horizontal fibers.
+                float n1 = Mathf.PerlinNoise(nx * 6.5f + 1.3f, ny * 6.5f + 2.7f);
+                float n2 = Mathf.PerlinNoise(nx * 24f + 7.1f, ny * 8f + 3.4f) * 0.35f;
+                float grain = Mathf.Clamp01(n1 * 0.75f + n2);
+
+                Color baseCol = Color.Lerp(paperWarm, paperLight, grain);
+
+                // Soft darkened sepia vignette along all 4 aged edges.
+                float edgeDist = Mathf.Min(Mathf.Min(nx, 1f - nx), Mathf.Min(ny, 1f - ny));
+                float vig = 1f - Mathf.SmoothStep(0.01f, 0.14f, edgeDist);
+                pixels[y * w + x] = Color.Lerp(baseCol, edgeBurn, vig * 0.42f);
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply();
+        return tex;
+    }
+
+    private static Color GetResourceTintColor(ResourceType type)
+    {
+        switch (type)
+        {
+            case ResourceType.Wood:  return new Color(0.86f, 0.72f, 0.48f, 1f);
+            case ResourceType.Stone: return new Color(0.82f, 0.85f, 0.88f, 1f);
+            case ResourceType.Iron:  return new Color(0.68f, 0.82f, 0.96f, 1f);
+            case ResourceType.Gold:  return new Color(1.00f, 0.86f, 0.32f, 1f);
+            case ResourceType.Food:  return new Color(0.62f, 0.92f, 0.54f, 1f);
+            default:                 return Color.white;
         }
     }
 
@@ -1450,6 +3060,310 @@ public class InventoryHUD : MonoBehaviour
     {
         Texture2D tex = new Texture2D(1, 1);
         tex.SetPixel(0, 0, color);
+        tex.Apply();
+        return tex;
+    }
+
+    private float DrawTradingPostPanel(float y)
+    {
+        TradingPostBuilding tp = _selectedLandmarkTradingPost;
+        if (tp == null) return y;
+
+        Color prevContent = GUI.contentColor;
+        if (!tp.IsMerchantPresent)
+        {
+            GUI.Label(new Rect(28f, y, 296f, 20f), $"Traveling Merchant: Arrives in {tp.GetFormattedTimerText()}", _subLabelStyle);
+            y += 22f;
+
+            Rect progBg = new Rect(28f, y, 286f, 10f);
+            GUI.DrawTexture(progBg, _hpBgTexture);
+            GUI.DrawTexture(new Rect(progBg.x, progBg.y, progBg.width * tp.NormalizedTravelProgress, progBg.height), _hpAmberTexture);
+            y += 16f;
+
+            GUI.Label(new Rect(28f, y, 296f, 20f), tp.LastAutoTradeSummary, _skillsLabelStyle);
+            y += 20f;
+            DrawAutoTradeRulesList(tp, ref y);
+            return y + 6f;
+        }
+
+        GUI.contentColor = new Color(1.0f, 0.85f, 0.34f, 1f);
+        GUI.Label(new Rect(28f, y, 296f, 20f), $"Merchant Here!  (Departs in {tp.GetFormattedTimerText()})", _subLabelStyle);
+        GUI.contentColor = prevContent;
+        y += 21f;
+
+        GUI.Label(new Rect(28f, y, 296f, 20f), $"Caravan Coin: {tp.MerchantGoldReserve}G  |  Iron: {tp.MerchantIronStock}  |  Food: {tp.MerchantFoodStock}", _skillsLabelStyle);
+        y += 22f;
+
+        GUI.Label(new Rect(28f, y, 296f, 18f), "Export Surplus (Earn Gold):", _skillsLabelStyle);
+        y += 20f;
+
+        ResourceType[] exports =
+        {
+            ResourceType.Wood, ResourceType.Stone,
+            ResourceType.Sword, ResourceType.Bow,
+            ResourceType.Spear, ResourceType.Crossbow
+        };
+
+        const float btnW = 140f;
+        const float btnH = 28f;
+        const float gapX = 8f;
+        const float gapY = 4f;
+
+        bool prevEnabled = GUI.enabled;
+        for (int i = 0; i < exports.Length; i++)
+        {
+            ResourceType res = exports[i];
+            int col = i % 2;
+            int row = i / 2;
+            bool canSell = tp.CanSell(res, out int batch, out int goldEarned);
+            string shortName = res == ResourceType.Crossbow ? "Xbow" : res.ToString();
+            string label = $"{batch} {shortName} -> +{goldEarned}G";
+
+            GUI.enabled = canSell;
+            if (GUI.Button(new Rect(28f + col * (btnW + gapX), y + row * (btnH + gapY), btnW, btnH), label, _buttonStyle))
+            {
+                tp.TrySell(res);
+            }
+        }
+        GUI.enabled = prevEnabled;
+        y += (btnH + gapY) * 3f + 4f;
+
+        GUI.Label(new Rect(28f, y, 296f, 18f), "Import Goods (Spend Gold):", _skillsLabelStyle);
+        y += 20f;
+
+        ResourceType[] imports = { ResourceType.Iron, ResourceType.Food };
+        for (int i = 0; i < imports.Length; i++)
+        {
+            ResourceType res = imports[i];
+            bool canBuy = tp.CanImport(res, out int batch, out int goldCost, out int stock);
+            string label = stock >= batch
+                ? $"Buy {batch} {res} ({goldCost}G)"
+                : $"{res} (Sold Out)";
+
+            GUI.enabled = canBuy;
+            if (GUI.Button(new Rect(28f + i * (btnW + gapX), y, btnW, btnH), label, _buttonStyle))
+            {
+                tp.TryImport(res);
+            }
+        }
+        GUI.enabled = prevEnabled;
+        return y + btnH + 8f;
+    }
+
+    private void DrawAoeResourceCell(float x, float y, Texture2D icon, int value, Color valueColor)
+    {
+        if (icon != null)
+        {
+            GUI.DrawTexture(new Rect(x, y, 18f, 18f), icon);
+        }
+
+        Color prev = GUI.contentColor;
+        GUI.contentColor = valueColor;
+        GUI.Label(new Rect(x + 21f, y - 1f, 38f, 20f), value.ToString(), _aoeValStyle);
+        GUI.contentColor = prev;
+    }
+
+    private void EnsureResourceIcons()
+    {
+        if (_aoeValStyle == null)
+        {
+            _aoeValStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _aoeValStyle.normal.textColor = Color.white;
+        }
+
+        if (_iconWood != null) return;
+
+        // 16x16 crisp AoE-style pixel icons (FilterMode.Point for razor-sharp retro-medieval clarity).
+        _iconWood = BuildPixelIcon(new[]
+        {
+            "................",
+            "................",
+            "....bbbbbb......",
+            "...bBBBBBBb.....",
+            "...bBrrrrBb.....",
+            "..bbBBBBBBbb....",
+            ".bBBBBbbBBBBb...",
+            ".bBrrBbBrrrrb...",
+            ".bBBBBbbBBBBb...",
+            ".bbbbbbbbbbbb...",
+            "..bBBBBBBBBb....",
+            "..bBrrBBrrBb....",
+            "..bBBBBBBBBb....",
+            "...bbbbbbbb.....",
+            "................",
+            "................"
+        }, c => c == 'b' ? new Color(0.28f, 0.16f, 0.08f)
+              : c == 'B' ? new Color(0.56f, 0.34f, 0.16f)
+              : c == 'r' ? new Color(0.84f, 0.66f, 0.40f) : Color.clear);
+
+        _iconStone = BuildPixelIcon(new[]
+        {
+            "................",
+            "................",
+            ".....gggggg.....",
+            "...ggLLLLLLgg...",
+            "..gLLllllllLLg..",
+            "..gLllGGGGllLg..",
+            ".gLLlGGGGGGllLg.",
+            ".gLllGGGGGGllLg.",
+            ".gLllGGddGGllLg.",
+            ".gLllGddddGllLg.",
+            "..gllGddddGllg..",
+            "..gGGddddddGGg..",
+            "...gggggggggg...",
+            "................",
+            "................",
+            "................"
+        }, c => c == 'g' ? new Color(0.24f, 0.26f, 0.30f)
+              : c == 'd' ? new Color(0.42f, 0.45f, 0.50f)
+              : c == 'G' ? new Color(0.58f, 0.62f, 0.68f)
+              : c == 'l' ? new Color(0.74f, 0.78f, 0.84f)
+              : c == 'L' ? new Color(0.90f, 0.93f, 0.96f) : Color.clear);
+
+        _iconIron = BuildPixelIcon(new[]
+        {
+            "................",
+            "................",
+            "................",
+            "....kkkkkkkk....",
+            "...kSSssssSSk...",
+            "..kSssBBBBssSk..",
+            "..kSsBWWWWBsSk..",
+            ".kSssBWWWWBssSk.",
+            ".kSssBBBBBBssSk.",
+            ".kSssbbbbbbssSk.",
+            "..kssbbbbbbssk..",
+            "..kkkkkkkkkkkk..",
+            "................",
+            "................",
+            "................",
+            "................"
+        }, c => c == 'k' ? new Color(0.14f, 0.18f, 0.26f)
+              : c == 'b' ? new Color(0.32f, 0.44f, 0.62f)
+              : c == 'B' ? new Color(0.48f, 0.64f, 0.86f)
+              : c == 's' ? new Color(0.66f, 0.78f, 0.94f)
+              : c == 'S' ? new Color(0.84f, 0.92f, 1.00f)
+              : c == 'W' ? Color.white : Color.clear);
+
+        _iconFood = BuildPixelIcon(new[]
+        {
+            "................",
+            "........gg......",
+            ".......gGGg.....",
+            "......gGGgg.....",
+            "....rrrggrrr....",
+            "...rRRRrrRRRr...",
+            "..rRRWWrrrrRRr..",
+            "..rRRWWRRRRRRr..",
+            "..rRRRRRRRRRRr..",
+            "..rRRRRRRddRRr..",
+            "...rRRRRdddRr...",
+            "...rRRRddddRr...",
+            "....rRddddRr....",
+            ".....rrrrrr.....",
+            "................",
+            "................"
+        }, c => c == 'g' ? new Color(0.18f, 0.46f, 0.18f)
+              : c == 'G' ? new Color(0.42f, 0.82f, 0.34f)
+              : c == 'r' ? new Color(0.48f, 0.10f, 0.10f)
+              : c == 'd' ? new Color(0.68f, 0.16f, 0.14f)
+              : c == 'R' ? new Color(0.90f, 0.24f, 0.20f)
+              : c == 'W' ? new Color(1.00f, 0.76f, 0.72f) : Color.clear);
+
+        _iconGold = BuildPixelIcon(new[]
+        {
+            "................",
+            "................",
+            ".....oooooo.....",
+            "...ooYYYYYYoo...",
+            "..oYYWWWWWWYYo..",
+            "..oYWWYYYYWWYo..",
+            ".oYYWYYYYYYWYYo.",
+            ".oYYWYYooYYWYYo.",
+            ".oYYWYYooYYWYYo.",
+            ".oYYWYYYYYYWYYo.",
+            "..oYYYYYYYYYYo..",
+            "..oYYooooooYYo..",
+            "...ooYYYYYYoo...",
+            ".....oooooo.....",
+            "................",
+            "................"
+        }, c => c == 'o' ? new Color(0.56f, 0.36f, 0.06f)
+              : c == 'Y' ? new Color(0.96f, 0.78f, 0.18f)
+              : c == 'W' ? new Color(1.00f, 0.96f, 0.64f) : Color.clear);
+
+        _iconArms = BuildPixelIcon(new[]
+        {
+            "................",
+            "............kk..",
+            "...........kSSk.",
+            "..........kSSSk.",
+            ".........kSSSk..",
+            "........kSSSk...",
+            ".......kSSSk....",
+            "......kSSSk.....",
+            "..gg.kSSSk......",
+            "...ggSSSk.......",
+            "....gGGg........",
+            "...bBggG........",
+            "..bBb..gg.......",
+            ".gGg............",
+            "................",
+            "................"
+        }, c => c == 'k' ? new Color(0.22f, 0.25f, 0.32f)
+              : c == 'S' ? new Color(0.86f, 0.90f, 0.96f)
+              : c == 'g' ? new Color(0.62f, 0.44f, 0.12f)
+              : c == 'G' ? new Color(0.96f, 0.80f, 0.28f)
+              : c == 'b' ? new Color(0.32f, 0.18f, 0.08f)
+              : c == 'B' ? new Color(0.58f, 0.34f, 0.16f) : Color.clear);
+
+        _iconPop = BuildPixelIcon(new[]
+        {
+            "................",
+            "......kkkk......",
+            ".....kSSSSk.....",
+            ".....kSSSSk.....",
+            ".....kSSSSk.....",
+            "......kkkk......",
+            "....kkkkkkkk....",
+            "...kTTTTTTTTk...",
+            "..kTTTTTTTTTTk..",
+            "..kTTTbbbbTTTk..",
+            "..kTTTTTTTTTTk..",
+            "..kTTTTTTTTTTk..",
+            "...kTTTTTTTTk...",
+            "...kkkkkkkkkk...",
+            "................",
+            "................"
+        }, c => c == 'k' ? new Color(0.18f, 0.14f, 0.10f)
+              : c == 'S' ? new Color(0.94f, 0.78f, 0.62f)
+              : c == 'T' ? new Color(0.34f, 0.56f, 0.84f)
+              : c == 'b' ? new Color(0.50f, 0.32f, 0.16f) : Color.clear);
+    }
+
+    private static Texture2D BuildPixelIcon(string[] rows, Func<char, Color> palette)
+    {
+        const int size = 16;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        for (int y = 0; y < size; y++)
+        {
+            string row = rows[size - 1 - y];
+            for (int x = 0; x < size; x++)
+            {
+                char ch = x < row.Length ? row[x] : '.';
+                tex.SetPixel(x, y, palette(ch));
+            }
+        }
         tex.Apply();
         return tex;
     }

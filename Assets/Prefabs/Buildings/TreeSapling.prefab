@@ -437,7 +437,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HarvestableTree
   resourceType: 0
   requiredSkill: 0
-  remainingYield: 3
+  remainingYield: 9
+  isRenewable: 0
+  isUnlimited: 0
   shrinkDuration: 0.4
   stumpPrefab: {fileID: 7093925151222277711, guid: f15d3893f69b1f34daaa326e2e0e3c7d, type: 3}
   cutHeight: 0.44
@@ -480,6 +482,7 @@ MonoBehaviour:
   saplingScale: 0.22
   youngScale: 0.54
   matureScale: 1
+  matureWoodYield: 9
   growthDaysElapsed: 0
   currentStage: 0
 --- !u!1 &3634342406642078774

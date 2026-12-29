@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: StorageHouse
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Storage House
+  category: 0
+  icon: {fileID: 2800000, guid: b7781d253923ccd43942525ae8150c72, type: 3}
+  description: 'Stores all non-food resources, refined materials, weapons & shields (+250 cap/level: 250 / 500 / 750).'
+  woodCost: 8
+  stoneCost: 4
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 5.2, y: 3.8, z: 4.6}
+  prefab: {fileID: 6411991546889870619, guid: 9281aa0762458b8469c8e13f47377108, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 1
+  baseStorageCapacity: 250
+  maxLevel: 3
+  requiredTechId: 

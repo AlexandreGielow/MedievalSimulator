@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 28c3bbddc4702174494a0372ea89ce2a
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 426260
+  packageName: Forest Stylized (Beech) - Free Sample
+  packageVersion: 1.0
+  assetPath: Assets/Sonny7 Creations/StylizedBeechForest/Editor/PipelineMaterialAutoSwitcher.cs
+  uploadId: 1086258

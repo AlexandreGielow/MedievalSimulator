@@ -15,13 +15,19 @@ MonoBehaviour:
   buildingName: Blacksmith
   category: 0
   icon: {fileID: 2800000, guid: 9aa5278b5f3e2044bb381b537ec6b97b, type: 3}
-  description: Forges Swords, Bows, Spears, and tech-gated Crossbows from Wood & Iron to arm villagers for military training.
+  description: Forges Swords, Spears & Crossbows from Iron Ingots & Planks (Bows use Wood & Iron).
   woodCost: 10
   stoneCost: 6
   ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
   footprintSize: {x: 4.8, y: 3.6, z: 4.5}
   prefab: {fileID: 8601997820238022457, guid: 19f9a75620787a44197d854d2cb98f1f, type: 3}
   requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
   hasInventory: 1
   baseStorageCapacity: 12
   maxLevel: 3

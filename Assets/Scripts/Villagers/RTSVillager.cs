@@ -37,11 +37,25 @@ public class RTSVillager : MonoBehaviour
         HaulingToDeposit,
         Depositing,
         WalkingToTraining,
+        WalkingToFetchWeapon,
         Training,
         WalkingToResearch,
         Researching,
         WalkingToSmith,
         Smithing,
+        WalkingToFetchInput,
+        ReturningWithInput,
+        AssignedHaulerIdle,
+        HaulingSupplyToWorkshop,
+        WalkingToFish,
+        Fishing,
+        ForesterSeekingSpot,
+        WalkingToPlantTree,
+        PlantingTree,
+        WalkingToGarrison,
+        Garrisoned,
+        WalkingToRepair,
+        RepairingDefense,
         WalkingToBuild,
         Building,
         MusteredMoving,
@@ -72,14 +86,37 @@ public class RTSVillager : MonoBehaviour
     [SerializeField] private VillagerState currentState = VillagerState.Idle;
     [SerializeField] private MilitaryBranch committedBranch = MilitaryBranch.None;
     [SerializeField] private bool isMounted = false;
+    [SerializeField] private bool hasShield = false;
+    [SerializeField] private bool hasCartUpgrade = false;
+    [SerializeField] private MilitaryBranch pendingMilitaryBranch = MilitaryBranch.None;
+    [SerializeField] private bool pendingShield = false;
+    [SerializeField] private int armorTier = 0;
+
+    private MilitaryTrainingBuilding _pendingTrainingBuilding;
+    private StorageNode _reservedWeaponNode;
+    private ResourceType _reservedWeaponType;
 
     [Header("Hybrid Cavalry Mount")]
     public Transform horseMountAnchor;
 
+    [Header("Shield Equipment")]
+    public Transform shieldAnchor;
+    public GameObject shieldVisualPrefab;
+
     [Header("Housing & Save Identity")]
+    public int factionId = FactionUtility.Player1FactionId;
     public bool isDynamicallySpawned;
     public string assignedHouseId;
+    public string assignedExtensionId;
+    public string assignedWorkplaceId;
+    public CitizenEquipment equipment = new CitizenEquipment();
     public int tunicMaterialIndex = -1;
+
+    private float _nextBackyardTendTime;
+
+    public string AssignedBuildingId => assignedWorkplaceId;
+    public ResourceType FetchResourceType => _fetchResourceType;
+    public StorageNode AssignedStorage => _assignedStorage;
 
     [Header("Work & Progression Settings")]
     public float baseChopDuration = 2.5f;
@@ -107,6 +144,7 @@ public class RTSVillager : MonoBehaviour
 
     private StorageNode _haulSource;
     private StorageNode _targetDeposit;
+    private StorageNode _lastWoodDeliveryNode;
     private ResourceType _haulResourceType = ResourceType.Wood;
     private bool _isHaulJob;
 
@@ -115,8 +153,22 @@ public class RTSVillager : MonoBehaviour
     private float _trainingCycleTimer;
     private ResearchHallBuilding _researchHall;
     private Vector3 _researchLookTarget;
-    private BlacksmithProduction _blacksmith;
+    private IProductionWorkshop _blacksmith;
     private Vector3 _blacksmithLookTarget;
+    private FishermanHutBuilding _fishermanHut;
+    private Vector3 _fishermanLookTarget;
+    private ForesterLodgeBuilding _foresterLodge;
+    private Vector3 _foresterPlantSpot;
+    private float _foresterScanTimer;
+    private DefensiveStructure _garrisonedTower;
+    private Vector3 _garrisonSlotPos;
+    private DefensiveStructure _repairTarget;
+    private StorageNode _assignedStorage;
+    private IProductionWorkshop _supplyTargetWorkshop;
+    private ResourceType _fetchResourceType;
+    private int _fetchTargetAmount;
+    private float _haulerScanTimer;
+    private float _smithFetchScanTimer;
     private ConstructionSite _constructionSite;
     private Quaternion _musterTargetFacing = Quaternion.identity;
     private bool _hasMusterFacing;
@@ -126,6 +178,10 @@ public class RTSVillager : MonoBehaviour
     private EnemyUnit _attackOffsetEnemy;
     private Vector3 _attackApproachOffset;
     private float _combatAttackTimer;
+    private float _navStuckTimer;
+    private int _navStuckRetries;
+    private Vector3 _navLastPos;
+    private float _nextRoutineCheckTime;
     private float _combatScanTimer;
     private float _combatRepathTimer;
 
@@ -146,13 +202,356 @@ public class RTSVillager : MonoBehaviour
     public MilitaryTrainingBuilding CurrentTrainingBuilding => _trainingBuilding;
     public bool IsAlive => health == null || health.IsAlive;
     public bool IsMustered => _isMustered;
+    public bool IsGarrisoned => currentState == VillagerState.Garrisoned && _garrisonedTower != null;
+    public DefensiveStructure GarrisonedTower => _garrisonedTower;
     public MilitaryBranch CommittedBranch => committedBranch;
     public bool IsMounted => isMounted;
+    public bool HasShield => hasShield;
+    public bool HasCartUpgrade => hasCartUpgrade;
+    public MilitaryBranch PendingMilitaryBranch => pendingMilitaryBranch;
+    public bool PendingShield => pendingShield;
+    public int ArmorTier => armorTier;
+    public bool CanUseShield => committedBranch == MilitaryBranch.Swordsman || committedBranch == MilitaryBranch.Spearman;
+
+    public bool TryEquipArmorFromTownStorage()
+    {
+        if (armorTier < 2 && VillageStockpile.Has(ResourceType.MailArmor, 1, stockpileInventory))
+        {
+            VillageStockpile.Remove(ResourceType.MailArmor, 1, stockpileInventory);
+            armorTier = 2;
+            combatStats?.RecalculateStats(healHealthDelta: false);
+            OnStatusChanged?.Invoke();
+            return true;
+        }
+        if (armorTier < 1 && VillageStockpile.Has(ResourceType.LeatherArmor, 1, stockpileInventory))
+        {
+            VillageStockpile.Remove(ResourceType.LeatherArmor, 1, stockpileInventory);
+            armorTier = 1;
+            combatStats?.RecalculateStats(healHealthDelta: false);
+            OnStatusChanged?.Invoke();
+            return true;
+        }
+        return false;
+    }
+
+    public void RestorePendingGearAndArmor(int savedPendingBranch, bool savedPendingShield, int savedArmorTier)
+    {
+        pendingMilitaryBranch = (MilitaryBranch)Mathf.Clamp(savedPendingBranch, 0, 4);
+        pendingShield = savedPendingShield;
+        armorTier = Mathf.Clamp(savedArmorTier, 0, 2);
+        combatStats?.RecalculateStats(healHealthDelta: false);
+        OnStatusChanged?.Invoke();
+    }
+
+    public const int CartUpgradePlanksCost = 2;
+    public const int CartUpgradeWoodFallbackCost = 4;
+
+    public bool CanAffordCartUpgrade()
+    {
+        if (hasCartUpgrade) return false;
+        return VillageStockpile.Has(ResourceType.Planks, CartUpgradePlanksCost, stockpileInventory) ||
+               VillageStockpile.Has(ResourceType.Wood, CartUpgradeWoodFallbackCost, stockpileInventory);
+    }
+
+    public bool TryPurchaseCartUpgrade()
+    {
+        if (hasCartUpgrade) return false;
+
+        if (VillageStockpile.Has(ResourceType.Planks, CartUpgradePlanksCost, stockpileInventory))
+        {
+            VillageStockpile.Remove(ResourceType.Planks, CartUpgradePlanksCost, stockpileInventory);
+        }
+        else if (VillageStockpile.Has(ResourceType.Wood, CartUpgradeWoodFallbackCost, stockpileInventory))
+        {
+            VillageStockpile.Remove(ResourceType.Wood, CartUpgradeWoodFallbackCost, stockpileInventory);
+        }
+        else
+        {
+            InventoryHUD.ShowStatusMessage($"Need {CartUpgradePlanksCost} Planks (or {CartUpgradeWoodFallbackCost} Wood) for Handcart!", 2.5f);
+            return false;
+        }
+
+        hasCartUpgrade = true;
+        ApplyCarryCapacityForSkill(_gatheredSkill);
+        SyncCarriedVisual();
+        VillageAudioManager.PlaySfx(VillageSfx.BuildHammer, transform.position, 0.75f);
+        InventoryHUD.ShowStatusMessage($"{name} equipped a Handcart (3x carrying capacity)!", 2.6f);
+        OnStatusChanged?.Invoke();
+        return true;
+    }
+
+    public void RestoreCartUpgrade(bool upgraded)
+    {
+        hasCartUpgrade = upgraded;
+        ApplyCarryCapacityForSkill(_gatheredSkill);
+        SyncCarriedVisual();
+        OnStatusChanged?.Invoke();
+    }
 
     private GameObject _horseVisual;
+    private GameObject _shieldVisual;
     private static Material _sharedHorseCoatMat;
     private static Material _sharedHorseManeMat;
     private static Material _sharedHorseSaddleMat;
+    private static Material _sharedShieldWoodMat;
+    private static Material _sharedShieldIronMat;
+
+    public bool TryEquipShieldFromTownStorage(bool showStatusMessage = false)
+    {
+        if (hasShield || !CanUseShield)
+        {
+            return false;
+        }
+
+        if (!BlacksmithProduction.TryConsumeVillageWeapon(ResourceType.Shield))
+        {
+            return false;
+        }
+
+        hasShield = true;
+        SyncShieldVisual();
+        if (combatStats != null)
+        {
+            combatStats.RecalculateStats(healHealthDelta: false);
+        }
+        HandleCombatStatsChanged();
+        OnStatusChanged?.Invoke();
+
+        if (showStatusMessage)
+        {
+            InventoryHUD.ShowStatusMessage($"{name} equipped a Shield (+6 Pierce DEF, +2 Melee DEF)!", 2.4f);
+        }
+
+        return true;
+    }
+
+    public void RestoreShieldState(bool equipped)
+    {
+        hasShield = equipped;
+        SyncShieldVisual();
+        if (combatStats != null)
+        {
+            combatStats.RecalculateStats(healHealthDelta: false);
+        }
+        HandleCombatStatsChanged();
+        OnStatusChanged?.Invoke();
+    }
+
+    public void SyncShieldVisual()
+    {
+        if (shieldAnchor == null)
+        {
+            Transform existing = transform.Find("ShieldAnchor");
+            if (existing != null)
+            {
+                shieldAnchor = existing;
+            }
+            else
+            {
+                GameObject anchorGo = new GameObject("ShieldAnchor");
+                anchorGo.transform.SetParent(transform, false);
+                anchorGo.transform.localPosition = new Vector3(-0.34f, 0.05f, 0.16f);
+                anchorGo.transform.localRotation = Quaternion.Euler(0f, -72f, 0f);
+                shieldAnchor = anchorGo.transform;
+            }
+        }
+
+        if (hasShield && _shieldVisual == null)
+        {
+            Transform existingVis = shieldAnchor.Find("ShieldVisual");
+            if (existingVis != null)
+            {
+                _shieldVisual = existingVis.gameObject;
+            }
+            else if (shieldVisualPrefab != null)
+            {
+                _shieldVisual = Instantiate(shieldVisualPrefab, shieldAnchor);
+                _shieldVisual.name = "ShieldVisual";
+                _shieldVisual.transform.localPosition = Vector3.zero;
+                _shieldVisual.transform.localRotation = Quaternion.identity;
+                _shieldVisual.transform.localScale = Vector3.one * 0.72f;
+                Collider[] cols = _shieldVisual.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < cols.Length; i++) Destroy(cols[i]);
+            }
+            else
+            {
+                _shieldVisual = BuildFallbackShieldVisual(shieldAnchor, factionId);
+            }
+        }
+
+        bool showShield = hasShield && (_isMustered || _targetEnemy != null || currentState == VillagerState.ChasingEnemy || currentState == VillagerState.MusteredMoving || currentState == VillagerState.MusteredStandby);
+        shieldAnchor.gameObject.SetActive(showShield);
+        SyncCitizenEquipment();
+    }
+
+    public void SyncCitizenEquipment()
+    {
+        if (equipment == null) equipment = new CitizenEquipment();
+        equipment.weaponType = CitizenEquipment.FromMilitaryBranch(committedBranch);
+        equipment.shieldType = hasShield ? CitizenShieldType.WoodenShield : CitizenShieldType.None;
+        equipment.armorType = (CitizenArmorType)Mathf.Clamp(armorTier, 0, 3);
+        equipment.isDrafted = _isMustered;
+    }
+
+    public void RestoreCitizenEquipment(int weapon, int shield, int armor, bool drafted)
+    {
+        if (equipment == null) equipment = new CitizenEquipment();
+        equipment.weaponType = (CitizenWeaponType)Mathf.Clamp(weapon, 0, 4);
+        equipment.shieldType = (CitizenShieldType)Mathf.Clamp(shield, 0, 1);
+        equipment.armorType = (CitizenArmorType)Mathf.Clamp(armor, 0, 3);
+        equipment.isDrafted = drafted;
+
+        if (equipment.shieldType != CitizenShieldType.None && !hasShield)
+        {
+            hasShield = true;
+        }
+        if ((int)equipment.armorType > armorTier)
+        {
+            armorTier = (int)equipment.armorType;
+        }
+        SyncShieldVisual();
+    }
+
+    public void ApplyCitizenLoadout(CitizenWeaponType weapon, CitizenShieldType shield, CitizenArmorType armor, bool drafted)
+    {
+        if (!IsAlive) return;
+        if (equipment == null) equipment = new CitizenEquipment();
+
+        // 1. Weapon selection (pull from town storage when switching to a new weapon type).
+        MilitaryBranch targetBranch = MilitaryBranch.None;
+        ResourceType requiredWeaponRes = ResourceType.Sword;
+        bool needsWeaponItem = false;
+        switch (weapon)
+        {
+            case CitizenWeaponType.Sword:    targetBranch = MilitaryBranch.Swordsman;   requiredWeaponRes = ResourceType.Sword;    needsWeaponItem = true; break;
+            case CitizenWeaponType.Spear:    targetBranch = MilitaryBranch.Spearman;    requiredWeaponRes = ResourceType.Spear;    needsWeaponItem = true; break;
+            case CitizenWeaponType.Bow:      targetBranch = MilitaryBranch.Archer;      requiredWeaponRes = ResourceType.Bow;      needsWeaponItem = true; break;
+            case CitizenWeaponType.Crossbow: targetBranch = MilitaryBranch.Crossbowman; requiredWeaponRes = ResourceType.Crossbow; needsWeaponItem = true; break;
+        }
+
+        if (targetBranch != committedBranch)
+        {
+            if (needsWeaponItem)
+            {
+                if (VillageStockpile.GetTotal(requiredWeaponRes) > 0 && VillageStockpile.Remove(requiredWeaponRes, 1) > 0)
+                {
+                    committedBranch = targetBranch;
+                }
+                else
+                {
+                    InventoryHUD.ShowStatusMessage($"No {requiredWeaponRes} in town storage for {name}!", 2.2f);
+                    weapon = CitizenEquipment.FromMilitaryBranch(committedBranch);
+                }
+            }
+            else
+            {
+                committedBranch = MilitaryBranch.None;
+            }
+        }
+
+        // 2. Shield selection (pull from town storage if equipping a new shield).
+        if (shield == CitizenShieldType.WoodenShield)
+        {
+            if (!hasShield)
+            {
+                if (!CanUseShield)
+                {
+                    InventoryHUD.ShowStatusMessage("Only Swordsmen & Spearmen can equip Shields!", 2.0f);
+                    shield = CitizenShieldType.None;
+                }
+                else if (!TryEquipShieldFromTownStorage(showStatusMessage: false))
+                {
+                    InventoryHUD.ShowStatusMessage($"No Shield in town storage for {name}!", 2.2f);
+                    shield = CitizenShieldType.None;
+                }
+            }
+        }
+        else if (hasShield)
+        {
+            hasShield = false;
+        }
+
+        // 3. Armor tier selection.
+        armorTier = Mathf.Clamp((int)armor, 0, 3);
+        equipment.weaponType = weapon;
+        equipment.shieldType = hasShield ? CitizenShieldType.WoodenShield : CitizenShieldType.None;
+        equipment.armorType = (CitizenArmorType)armorTier;
+        equipment.isDrafted = drafted;
+
+        if (combatStats != null)
+        {
+            combatStats.RecalculateStats(healHealthDelta: false);
+        }
+        HandleCombatStatsChanged();
+
+        // 4. Draft / Stand Down toggle without losing household or workplace assignments.
+        if (drafted && !_isMustered)
+        {
+            CommandMusterInPlace();
+        }
+        else if (!drafted && _isMustered)
+        {
+            StandDown(setIdle: true);
+        }
+        else
+        {
+            ApplyMusterGear(_isMustered);
+        }
+
+        SyncCitizenEquipment();
+        OnStatusChanged?.Invoke();
+    }
+
+    private static GameObject BuildFallbackShieldVisual(Transform parent, int factionId)
+    {
+        if (_sharedShieldWoodMat == null)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            _sharedShieldWoodMat = new Material(lit);
+            _sharedShieldWoodMat.SetColor("_BaseColor", new Color(0.46f, 0.27f, 0.14f, 1f));
+            _sharedShieldWoodMat.SetFloat("_Smoothness", 0.25f);
+            _sharedShieldWoodMat.enableInstancing = true;
+        }
+        if (_sharedShieldIronMat == null)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            _sharedShieldIronMat = new Material(lit);
+            _sharedShieldIronMat.SetColor("_BaseColor", new Color(0.48f, 0.50f, 0.54f, 1f));
+            _sharedShieldIronMat.SetFloat("_Metallic", 0.65f);
+            _sharedShieldIronMat.SetFloat("_Smoothness", 0.45f);
+            _sharedShieldIronMat.enableInstancing = true;
+        }
+
+        GameObject root = new GameObject("ShieldVisual");
+        root.transform.SetParent(parent, false);
+
+        // Faction heraldry crest painted onto the shield face (P1 Royal Blue, P2/Enemy Crimson).
+        GameObject crest = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        crest.name = "FactionCrest";
+        crest.transform.SetParent(root.transform, false);
+        crest.transform.localPosition = new Vector3(0f, 0f, 0.045f);
+        crest.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        crest.transform.localScale = new Vector3(0.36f, 0.02f, 0.36f);
+        Destroy(crest.GetComponent<Collider>());
+        crest.GetComponent<Renderer>().sharedMaterial = FactionUtility.GetFactionBannerMaterial(factionId);
+
+        GameObject board = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        board.name = "ShieldBoard";
+        board.transform.SetParent(root.transform, false);
+        board.transform.localScale = new Vector3(0.42f, 0.62f, 0.06f);
+        Destroy(board.GetComponent<Collider>());
+        board.GetComponent<Renderer>().sharedMaterial = _sharedShieldWoodMat;
+
+        GameObject boss = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        boss.name = "ShieldBoss";
+        boss.transform.SetParent(root.transform, false);
+        boss.transform.localPosition = new Vector3(0f, 0.04f, 0.035f);
+        boss.transform.localScale = new Vector3(0.16f, 0.16f, 0.08f);
+        Destroy(boss.GetComponent<Collider>());
+        boss.GetComponent<Renderer>().sharedMaterial = _sharedShieldIronMat;
+
+        return root;
+    }
 
     public void SetMounted(bool mounted)
     {
@@ -353,9 +752,9 @@ public class RTSVillager : MonoBehaviour
 
     public string GetStatusLabel()
     {
-        if (_combatAttackTimer > 0f)
+        if (!IsAlive)
         {
-            _combatAttackTimer -= Time.deltaTime;
+            return "Fallen";
         }
 
         switch (currentState)
@@ -364,14 +763,42 @@ public class RTSVillager : MonoBehaviour
                 return _trainingBuilding != null ? $"Training at {_trainingBuilding.name}" : "Training";
             case VillagerState.WalkingToTraining:
                 return _trainingBuilding != null ? $"Heading to {_trainingBuilding.name}" : "Heading to Training";
+            case VillagerState.WalkingToFetchWeapon:
+                return $"Fetching {_reservedWeaponType} for {pendingMilitaryBranch}";
             case VillagerState.Researching:
                 return _researchHall != null ? $"Researching at {_researchHall.name}" : "Researching";
             case VillagerState.WalkingToResearch:
                 return _researchHall != null ? $"Heading to {_researchHall.name}" : "Heading to Research";
             case VillagerState.Smithing:
-                return _blacksmith != null ? $"Forging at {_blacksmith.name}" : "Smithing";
+                return _blacksmith != null ? $"Working at {_blacksmith.WorkshopName}" : "Crafting";
+            case VillagerState.WalkingToFetchInput:
+                return $"Fetching {_fetchResourceType} (0/{Mathf.Max(1, _fetchTargetAmount)})";
+            case VillagerState.ReturningWithInput:
+                return $"Carrying {_fetchResourceType} to {(_blacksmith != null ? _blacksmith.WorkshopName : "Workshop")}";
+            case VillagerState.AssignedHaulerIdle:
+                return _assignedStorage != null ? $"Hauler at {_assignedStorage.name}" : "Hauler Standby";
+            case VillagerState.HaulingSupplyToWorkshop:
+                return $"Delivering {_fetchResourceType} to {(_supplyTargetWorkshop != null ? _supplyTargetWorkshop.WorkshopName : "Workshop")}";
             case VillagerState.WalkingToSmith:
-                return _blacksmith != null ? $"Heading to {_blacksmith.name}" : "Heading to Blacksmith";
+                return _blacksmith != null ? $"Heading to {_blacksmith.WorkshopName}" : "Heading to Workshop";
+            case VillagerState.WalkingToFish:
+                return _fishermanHut != null ? $"Heading to {_fishermanHut.name}" : "Heading to Dock";
+            case VillagerState.Fishing:
+                return _fishermanHut != null ? $"Fishing at {_fishermanHut.name}" : "Fishing";
+            case VillagerState.ForesterSeekingSpot:
+                return _foresterLodge != null ? $"Forester at {_foresterLodge.name}" : "Forester Standby";
+            case VillagerState.WalkingToPlantTree:
+                return "Heading to plant sapling";
+            case VillagerState.PlantingTree:
+                return "Planting sapling";
+            case VillagerState.WalkingToGarrison:
+                return _garrisonedTower != null ? $"Heading to {_garrisonedTower.name}" : "Heading to Watchtower";
+            case VillagerState.Garrisoned:
+                return _garrisonedTower != null ? $"Garrisoned in {_garrisonedTower.name}" : "Garrisoned";
+            case VillagerState.WalkingToRepair:
+                return _repairTarget != null ? $"Heading to repair {_repairTarget.name}" : "Heading to Repair";
+            case VillagerState.RepairingDefense:
+                return _repairTarget != null ? $"Repairing {_repairTarget.name}" : "Repairing";
             case VillagerState.Building:
                 return _constructionSite != null ? $"Building {_constructionSite.name}" : "Building";
             case VillagerState.WalkingToBuild:
@@ -428,7 +855,8 @@ public class RTSVillager : MonoBehaviour
             mult *= SmelterBuilding.GetGlobalOreSpeedMultiplier();
         }
 
-        return baseChopDuration / mult;
+        float pacingGather = Mathf.Max(0.1f, GamePacingProfile.Active.gatherSpeedMultiplier);
+        return baseChopDuration / (mult * pacingGather);
     }
 
     private void Awake()
@@ -547,6 +975,7 @@ public class RTSVillager : MonoBehaviour
     {
         ResolveStockpile();
         SyncMountVisuals();
+        SyncShieldVisual();
         ApplyCarryCapacityForSkill(_gatheredSkill);
         HandleCombatStatsChanged();
         SyncCarriedVisual();
@@ -595,6 +1024,7 @@ public class RTSVillager : MonoBehaviour
 
     public void CommandMoveTo(Vector3 point)
     {
+        if (_garrisonedTower != null) LeaveGarrison();
         if (_agent == null || !_agent.isOnNavMesh)
         {
             return;
@@ -627,6 +1057,7 @@ public class RTSVillager : MonoBehaviour
     /// </summary>
     public void CommandMusterMove(Vector3 formationPoint, Quaternion facing)
     {
+        if (_garrisonedTower != null) LeaveGarrison();
         if (!IsAlive || _agent == null || !_agent.isOnNavMesh)
         {
             return;
@@ -641,6 +1072,7 @@ public class RTSVillager : MonoBehaviour
         _musterTargetFacing = facing;
         _hasMusterFacing = true;
 
+        TryEquipShieldFromTownStorage(showStatusMessage: false);
         ApplyMusterGear(true);
         SyncCarriedVisual();
 
@@ -698,6 +1130,7 @@ public class RTSVillager : MonoBehaviour
 
         _isMustered = true;
         _hasMusterFacing = false;
+        TryEquipShieldFromTownStorage(showStatusMessage: false);
         ApplyMusterGear(true);
         SyncCarriedVisual();
         SetState(VillagerState.MusteredStandby, GetPrimaryCombatSkill());
@@ -731,8 +1164,28 @@ public class RTSVillager : MonoBehaviour
         }
     }
 
+    public bool IsTargetingNode(HarvestableNode node)
+    {
+        return node != null && _targetNode == node;
+    }
+
+    private void SetTargetNode(HarvestableNode nextNode)
+    {
+        if (_targetNode != null && _targetNode != nextNode)
+        {
+            _targetNode.ReleaseHarvester(this);
+        }
+
+        _targetNode = nextNode;
+        if (_targetNode != null)
+        {
+            _targetNode.ReserveHarvester(this);
+        }
+    }
+
     public void CommandGather(HarvestableNode node)
     {
+        if (_garrisonedTower != null) LeaveGarrison();
         if (node == null || !node.CanHarvest || _agent == null || !_agent.isOnNavMesh)
         {
             return;
@@ -743,7 +1196,7 @@ public class RTSVillager : MonoBehaviour
         LeaveTrainingBuilding();
         ClearTaskTargets();
 
-        _targetNode = node;
+        SetTargetNode(node);
         _gatheredResourceType = node.resourceType;
         _gatheredSkill = node.requiredSkill;
         ApplyCarryCapacityForSkill(_gatheredSkill);
@@ -807,12 +1260,18 @@ public class RTSVillager : MonoBehaviour
                 if (mountGold > 0) MilitaryTrainingBuilding.TryConsumeTreasuryGold(mountGold);
                 CommitToMilitaryBranch(grantedBranch);
                 SetMounted(true);
-                InventoryHUD.ShowStatusMessage($"{name} armed with {usedWeapon} & mounted as Mounted {grantedBranch}!", 2.8f);
+                bool gotShield = TryEquipShieldFromTownStorage(showStatusMessage: false);
+                InventoryHUD.ShowStatusMessage(
+                    gotShield
+                        ? $"{name} armed with {usedWeapon} + Shield & mounted as Mounted {grantedBranch}!"
+                        : $"{name} armed with {usedWeapon} & mounted as Mounted {grantedBranch}!",
+                    2.8f);
             }
             else if (!isMounted)
             {
                 if (mountGold > 0) MilitaryTrainingBuilding.TryConsumeTreasuryGold(mountGold);
                 SetMounted(true);
+                TryEquipShieldFromTownStorage(showStatusMessage: false);
                 InventoryHUD.ShowStatusMessage($"{name} mounted up as Mounted {committedBranch}!", 2.8f);
             }
         }
@@ -836,6 +1295,31 @@ public class RTSVillager : MonoBehaviour
             if (building.requiresWeaponToCommit)
             {
                 ResourceType reqWeapon = building.GetRequiredWeapon();
+                // Physical Weapon Pickup Pipeline: reserve the weapon in storage and walk to pick it up before training!
+                if (LogisticsManager.Instance != null &&
+                    LogisticsManager.Instance.TryFindSourceForResource(reqWeapon, 1, transform.position, this, out StorageNode weaponSource))
+                {
+                    if (goldReq > 0) MilitaryTrainingBuilding.TryConsumeTreasuryGold(goldReq);
+                    StandDown(false);
+                    RestoreChopVisuals();
+                    LeaveResearchHall();
+                    LeaveBlacksmith();
+                    ClearTaskTargets();
+
+                    weaponSource.ReserveOutgoing(this, reqWeapon, 1);
+                    _reservedWeaponNode = weaponSource;
+                    _reservedWeaponType = reqWeapon;
+                    pendingMilitaryBranch = targetBranch;
+                    pendingShield = (targetBranch == MilitaryBranch.Swordsman || targetBranch == MilitaryBranch.Spearman);
+                    _pendingTrainingBuilding = building;
+
+                    Vector3 pickupDest = GetBuildingApproachPoint(weaponSource.transform, buildingStopOffset);
+                    _agent.SetDestination(pickupDest);
+                    SetState(VillagerState.WalkingToFetchWeapon, null);
+                    InventoryHUD.ShowStatusMessage($"{name} heading to pick up {reqWeapon} for {targetBranch} training!", 2.4f);
+                    return;
+                }
+
                 if (!building.TryConsumeRequiredWeapon())
                 {
                     InventoryHUD.ShowStatusMessage($"Need 1 {reqWeapon} (craft at Blacksmith) to train as {targetBranch}!", 3.0f);
@@ -844,8 +1328,19 @@ public class RTSVillager : MonoBehaviour
 
                 if (goldReq > 0) MilitaryTrainingBuilding.TryConsumeTreasuryGold(goldReq);
                 CommitToMilitaryBranch(targetBranch);
-                InventoryHUD.ShowStatusMessage($"{name} armed with {reqWeapon} — committed as {targetBranch}!", 2.8f);
+                bool gotShield = TryEquipShieldFromTownStorage(showStatusMessage: false);
+                TryEquipArmorFromTownStorage();
+                InventoryHUD.ShowStatusMessage(
+                    gotShield
+                        ? $"{name} armed with {reqWeapon} + Shield — committed as {targetBranch}!"
+                        : $"{name} armed with {reqWeapon} — committed as {targetBranch}!",
+                    2.8f);
             }
+        }
+        else
+        {
+            TryEquipShieldFromTownStorage(showStatusMessage: true);
+            TryEquipArmorFromTownStorage();
         }
 
         StandDown(false);
@@ -884,7 +1379,12 @@ public class RTSVillager : MonoBehaviour
 
     public void CommandWorkAtBlacksmith(BlacksmithProduction smithy)
     {
-        if (smithy == null || !smithy.isActiveAndEnabled || _agent == null || !_agent.isOnNavMesh)
+        CommandWorkAtWorkshop(smithy);
+    }
+
+    public void CommandWorkAtWorkshop(IProductionWorkshop workshop)
+    {
+        if (workshop == null || !workshop.IsWorkshopActive || _agent == null || !_agent.isOnNavMesh)
         {
             return;
         }
@@ -897,28 +1397,253 @@ public class RTSVillager : MonoBehaviour
             _trainingBuilding = null;
         }
         LeaveResearchHall();
-        if (_blacksmith != null && _blacksmith != smithy)
+        LeaveAssignedStorage();
+        LeaveFishermanHut();
+        LeaveForesterLodge();
+        if (_blacksmith != null && _blacksmith != workshop)
         {
             LeaveBlacksmith();
         }
 
         ClearTaskTargets();
 
-        if (!smithy.TryRegisterSmith(this, out Vector3 standPos, out Vector3 lookTarget))
+        if (!workshop.TryRegisterWorker(this, out Vector3 standPos, out Vector3 lookTarget))
         {
-            InventoryHUD.ShowStatusMessage("Blacksmith forge slots full!");
+            InventoryHUD.ShowStatusMessage($"{workshop.WorkshopName} worker slots full!");
             UnequipTool();
             SetState(VillagerState.Idle, null);
             return;
         }
 
-        _blacksmith = smithy;
+        _blacksmith = workshop;
         _blacksmithLookTarget = lookTarget;
+        SaveableEntity wsSave = workshop.WorkshopTransform != null ? workshop.WorkshopTransform.GetComponent<SaveableEntity>() : null;
+        assignedWorkplaceId = wsSave != null ? wsSave.Id : string.Empty;
 
-        Vector3 destination = SampleNavMeshPoint(standPos, smithy.transform.position);
+        Vector3 destination = SampleNavMeshPoint(standPos, workshop.WorkshopTransform.position);
         _agent.SetDestination(destination);
-        EquipTool(ToolType.Pickaxe, false);
+        EquipTool(workshop.PreferredWorkTool, false);
         SetState(VillagerState.WalkingToSmith, SkillType.Crafting);
+    }
+
+    public void CommandWorkAtFishermanHut(FishermanHutBuilding hut)
+    {
+        if (hut == null || !hut.isActiveAndEnabled || _agent == null || !_agent.isOnNavMesh)
+        {
+            return;
+        }
+
+        StandDown(false);
+        RestoreChopVisuals();
+        if (_trainingBuilding != null)
+        {
+            _trainingBuilding.UnregisterTrainee(this);
+            _trainingBuilding = null;
+        }
+        LeaveResearchHall();
+        LeaveBlacksmith();
+        LeaveAssignedStorage();
+        if (_fishermanHut != null && _fishermanHut != hut)
+        {
+            LeaveFishermanHut();
+        }
+
+        ClearTaskTargets();
+
+        if (!hut.TryRegisterFisherman(this, out Vector3 standPos, out Vector3 lookTarget))
+        {
+            InventoryHUD.ShowStatusMessage("Fisherman's Hut slots full!");
+            UnequipTool();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        _fishermanHut = hut;
+        _fishermanLookTarget = lookTarget;
+        SaveableEntity hutSave = hut.GetComponent<SaveableEntity>();
+        assignedWorkplaceId = hutSave != null ? hutSave.Id : string.Empty;
+
+        Vector3 destination = SampleNavMeshPoint(standPos, hut.transform.position);
+        _agent.SetDestination(destination);
+        UnequipTool();
+        SetState(VillagerState.WalkingToFish, SkillType.Farming);
+    }
+
+    public void CommandWorkAtForesterLodge(ForesterLodgeBuilding lodge)
+    {
+        if (lodge == null || !lodge.isActiveAndEnabled || _agent == null || !_agent.isOnNavMesh)
+        {
+            return;
+        }
+
+        StandDown(false);
+        RestoreChopVisuals();
+        if (_trainingBuilding != null)
+        {
+            _trainingBuilding.UnregisterTrainee(this);
+            _trainingBuilding = null;
+        }
+        LeaveResearchHall();
+        LeaveBlacksmith();
+        LeaveAssignedStorage();
+        LeaveFishermanHut();
+        if (_foresterLodge != null && _foresterLodge != lodge)
+        {
+            LeaveForesterLodge();
+        }
+
+        ClearTaskTargets();
+
+        if (!lodge.TryRegisterForester(this))
+        {
+            InventoryHUD.ShowStatusMessage("Forester's Lodge slots full!");
+            UnequipTool();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        _foresterLodge = lodge;
+        _foresterScanTimer = 0f;
+        SaveableEntity lodgeSave = lodge.GetComponent<SaveableEntity>();
+        assignedWorkplaceId = lodgeSave != null ? lodgeSave.Id : string.Empty;
+
+        Vector3 standbyPos = GetBuildingApproachPoint(lodge.transform, buildingStopOffset);
+        _agent.SetDestination(standbyPos);
+        UnequipTool();
+        SetState(VillagerState.ForesterSeekingSpot, SkillType.Woodcutting);
+    }
+
+    public void CommandGarrisonTower(DefensiveStructure tower)
+    {
+        if (tower == null || !tower.isActiveAndEnabled || !tower.SupportsGarrison)
+        {
+            return;
+        }
+
+        if (_garrisonedTower != null && _garrisonedTower != tower)
+        {
+            LeaveGarrison();
+        }
+
+        if (_agent == null || !_agent.isOnNavMesh)
+        {
+            return;
+        }
+
+        StandDown(false);
+        RestoreChopVisuals();
+        if (_trainingBuilding != null)
+        {
+            _trainingBuilding.UnregisterTrainee(this);
+            _trainingBuilding = null;
+        }
+        LeaveResearchHall();
+        LeaveBlacksmith();
+        LeaveAssignedStorage();
+        LeaveFishermanHut();
+        LeaveForesterLodge();
+        ClearTaskTargets();
+
+        if (!tower.TryGarrisonUnit(this, out Vector3 slotWorldPos))
+        {
+            InventoryHUD.ShowStatusMessage("Watchtower garrison full!");
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        _garrisonedTower = tower;
+        _garrisonSlotPos = slotWorldPos;
+        SaveableEntity towerSave = tower.GetComponent<SaveableEntity>();
+        assignedWorkplaceId = towerSave != null ? towerSave.Id : string.Empty;
+
+        Vector3 baseApproach = GetBuildingApproachPoint(tower.transform, buildingStopOffset);
+        _agent.SetDestination(baseApproach);
+        ToolType rangedTool = committedBranch == MilitaryBranch.Crossbowman ? ToolType.Crossbow : ToolType.Bow;
+        EquipTool(rangedTool, false);
+        SetState(VillagerState.WalkingToGarrison, SkillType.Archery);
+    }
+
+    public void ExitGarrisonToBase(DefensiveStructure tower)
+    {
+        if (_garrisonedTower != tower && _garrisonedTower != null)
+        {
+            return;
+        }
+
+        LeaveGarrison();
+        UnequipTool();
+        SetState(VillagerState.Idle, null);
+    }
+
+    public void CommandRepairDefense(DefensiveStructure defense)
+    {
+        if (_garrisonedTower != null) LeaveGarrison();
+        if (defense == null || !defense.isActiveAndEnabled || !defense.NeedsRepair || _agent == null || !_agent.isOnNavMesh)
+        {
+            return;
+        }
+
+        StandDown(false);
+        RestoreChopVisuals();
+        LeaveTrainingBuilding();
+        ClearTaskTargets();
+
+        _repairTarget = defense;
+        Vector3 approach = GetBuildingApproachPoint(defense.transform, buildingStopOffset);
+        _agent.SetDestination(approach);
+        EquipTool(ToolType.Axe, false);
+        SetState(VillagerState.WalkingToRepair, SkillType.Building);
+    }
+
+    /// <summary>
+    /// Assigns this villager as a Dedicated Storage / Granary Hauler at a Deposit StorageNode.
+    /// Equips the handcart and continuously shuttles workshop inputs (Supply Demand) and
+    /// camp/refinery/orchard surpluses (Collect Surplus).
+    /// </summary>
+    public void CommandAssignStorageHauler(StorageNode deposit)
+    {
+        if (deposit == null || !deposit.isActiveAndEnabled || deposit.role != StorageRole.Deposit || _agent == null || !_agent.isOnNavMesh)
+        {
+            return;
+        }
+
+        StandDown(false);
+        RestoreChopVisuals();
+        if (_trainingBuilding != null)
+        {
+            _trainingBuilding.UnregisterTrainee(this);
+            _trainingBuilding = null;
+        }
+        LeaveResearchHall();
+        LeaveBlacksmith();
+        LeaveConstructionSite();
+        if (_assignedStorage != null && _assignedStorage != deposit)
+        {
+            LeaveAssignedStorage();
+        }
+
+        ClearTaskTargets();
+        UnequipTool();
+
+        if (!deposit.TryRegisterHauler(this))
+        {
+            InventoryHUD.ShowStatusMessage($"{deposit.name} hauler slots full!");
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        _assignedStorage = deposit;
+        SaveableEntity depSave = deposit.GetComponent<SaveableEntity>();
+        assignedWorkplaceId = depSave != null ? depSave.Id : string.Empty;
+        _haulerScanTimer = 0f;
+
+        ApplyCarryCapacityForSkill(_gatheredSkill);
+        SyncCarriedVisual();
+
+        Vector3 standbyPos = GetBuildingApproachPoint(deposit.transform, buildingStopOffset + 0.6f);
+        _agent.SetDestination(standbyPos);
+        SetState(VillagerState.AssignedHaulerIdle, null);
+        InventoryHUD.ShowStatusMessage($"{name} assigned as Hauler at {deposit.name}!", 2.2f);
     }
 
     public void CommandBuild(ConstructionSite site)
@@ -1160,19 +1885,47 @@ public class RTSVillager : MonoBehaviour
 
     private void Update()
     {
-        if (_agent == null || !_agent.isOnNavMesh)
-        {
-            return;
-        }
-
         if (_combatAttackTimer > 0f)
         {
             _combatAttackTimer -= Time.deltaTime;
         }
 
+        // Guard against any 0-HP zombie villager (e.g., loaded from an older save or missed death callback).
+        if (!IsAlive)
+        {
+            HandleDied(null);
+            return;
+        }
+
+        // Garrisoned archers/crossbowmen disable NavMeshAgent to stand atop Watchtowers & Stone Walls,
+        // so UpdateGarrisoned MUST run before the _agent.isOnNavMesh guard!
+        if (currentState == VillagerState.Garrisoned)
+        {
+            UpdateGarrisoned();
+            return;
+        }
+
+        if (_agent == null || !_agent.isOnNavMesh)
+        {
+            return;
+        }
+
+        if (Time.time >= _nextRoadCheckTime)
+        {
+            _nextRoadCheckTime = Time.time + 0.25f;
+            RoadTier tier = DirtRoadSystem.GetRoadTierAt(transform.position);
+            if (tier != _currentRoadTier)
+            {
+                _currentRoadTier = tier;
+                SyncAgentMoveSpeed();
+                OnStatusChanged?.Invoke();
+            }
+        }
+
         switch (currentState)
         {
             case VillagerState.Idle:
+                UpdateIdleDailyRoutine();
                 break;
 
             case VillagerState.Moving:
@@ -1211,6 +1964,10 @@ public class RTSVillager : MonoBehaviour
                 UpdateWalkingToTraining();
                 break;
 
+            case VillagerState.WalkingToFetchWeapon:
+                UpdateWalkingToFetchWeapon();
+                break;
+
             case VillagerState.Training:
                 UpdateTraining();
                 break;
@@ -1229,6 +1986,58 @@ public class RTSVillager : MonoBehaviour
 
             case VillagerState.Smithing:
                 UpdateSmithing();
+                break;
+
+            case VillagerState.WalkingToFetchInput:
+                UpdateWalkingToFetchInput();
+                break;
+
+            case VillagerState.ReturningWithInput:
+                UpdateReturningWithInput();
+                break;
+
+            case VillagerState.AssignedHaulerIdle:
+                UpdateAssignedHaulerIdle();
+                break;
+
+            case VillagerState.HaulingSupplyToWorkshop:
+                UpdateHaulingSupplyToWorkshop();
+                break;
+
+            case VillagerState.WalkingToFish:
+                UpdateWalkingToFish();
+                break;
+
+            case VillagerState.Fishing:
+                UpdateFishing();
+                break;
+
+            case VillagerState.ForesterSeekingSpot:
+                UpdateForesterSeekingSpot();
+                break;
+
+            case VillagerState.WalkingToPlantTree:
+                UpdateWalkingToPlantTree();
+                break;
+
+            case VillagerState.PlantingTree:
+                UpdatePlantingTree();
+                break;
+
+            case VillagerState.WalkingToGarrison:
+                UpdateWalkingToGarrison();
+                break;
+
+            case VillagerState.Garrisoned:
+                UpdateGarrisoned();
+                break;
+
+            case VillagerState.WalkingToRepair:
+                UpdateWalkingToRepair();
+                break;
+
+            case VillagerState.RepairingDefense:
+                UpdateRepairingDefense();
                 break;
 
             case VillagerState.WalkingToBuild:
@@ -1369,9 +2178,20 @@ public class RTSVillager : MonoBehaviour
             int baseDmg = combatStats != null ? combatStats.EffectiveAttack : 8;
             int armorPen = combatStats != null ? combatStats.ArmorPenetration : 0;
             SkillType attackSkill = GetPrimaryCombatSkill();
-            int dmg = CombatMath.ApplyCombatModifiers(baseDmg, attackSkill, transform.position, _targetEnemy.transform.position, out _);
             bool isRanged = combatStats != null && combatStats.IsRangedSpecialist;
             bool isCrossbow = combatStats != null && combatStats.IsCrossbowSpecialist;
+            DamageType dmgType = isRanged ? DamageType.Pierce : DamageType.Melee;
+            int dmg = CombatMath.CalculateDamage(
+                gameObject,
+                _targetEnemy.gameObject,
+                baseDmg,
+                dmgType,
+                attackSkill,
+                transform.position,
+                _targetEnemy.transform.position,
+                applyTechBonus: true,
+                out float armorIgnoreFrac,
+                out bool hitShielded);
             _combatAttackTimer = cd;
 
             if (_targetEnemy.health != null)
@@ -1380,11 +2200,12 @@ public class RTSVillager : MonoBehaviour
                 {
                     float mountHeight = isMounted ? 0.72f : 0f;
                     Vector3 spawnOrigin = transform.position + Vector3.up * (0.45f + mountHeight) + transform.forward * 0.4f;
-                    SimpleProjectile.SpawnArrow(spawnOrigin, _targetEnemy.health, dmg, gameObject, isCrossbow ? 32f : 24f, armorPen, isCrossbow);
+                    SimpleProjectile.SpawnArrow(spawnOrigin, _targetEnemy.health, dmg, gameObject, isCrossbow ? 32f : 24f, armorPen, isCrossbow, armorIgnoreFrac, hitShielded);
                 }
                 else
                 {
-                    _targetEnemy.health.TakeDamage(dmg, gameObject, armorPen);
+                    _targetEnemy.health.TakeDamage(dmg, gameObject, dmgType, armorIgnoreFrac, armorPen);
+                    VillageAudioManager.PlaySfx(VillageSfx.SwordClash, _targetEnemy.transform.position, 0.75f);
                 }
 
                 if (villagerSkills != null && xpPerCombatHit > 0)
@@ -1405,6 +2226,7 @@ public class RTSVillager : MonoBehaviour
         {
             EnemyUnit e = enemies[i];
             if (e == null || !e.IsAlive) continue;
+            if (!FactionUtility.IsHostile(factionId, e.factionId)) continue;
 
             Vector3 d = e.transform.position - transform.position;
             d.y = 0f;
@@ -1450,6 +2272,93 @@ public class RTSVillager : MonoBehaviour
         }
     }
 
+    private void UpdateIdleDailyRoutine()
+    {
+        if (_isMustered || Time.unscaledTime < _nextRoutineCheckTime) return;
+        _nextRoutineCheckTime = Time.unscaledTime + 4.5f;
+
+        ImmigrationManager imm = ImmigrationManager.Instance;
+        if (imm == null || !imm.enableDailyRoutine) return;
+
+        TimeManager tm = TimeManager.Instance;
+        if (tm == null || tm.IsPaused) return;
+
+        float tod = tm.timeOfDay;
+        bool isDusk = tod >= 0.72f && tod < 0.82f;
+        bool isNight = tod >= 0.82f || tod < 0.22f;
+
+        // Daytime peace-mode loop: citizens without an external job tend their house's Backyard Extension.
+        if (!isDusk && !isNight)
+        {
+            if (string.IsNullOrEmpty(assignedWorkplaceId) &&
+                !string.IsNullOrEmpty(assignedHouseId) &&
+                Time.unscaledTime >= _nextBackyardTendTime)
+            {
+                HouseBuilding home = ImmigrationManager.FindHouseById(assignedHouseId);
+                if (home != null && home.HasBackyardExtension)
+                {
+                    assignedExtensionId = home.ExtensionId;
+                    Vector3 workSpot = home.GetBackyardWorkSpot(this);
+                    Vector3 delta = workSpot - transform.position;
+                    delta.y = 0f;
+                    if (delta.sqrMagnitude <= 2.4f * 2.4f)
+                    {
+                        home.ApplyResidentTendingBoost(this);
+                        _nextBackyardTendTime = Time.unscaledTime + 16f;
+                    }
+                    else
+                    {
+                        Vector3 dest = SampleNavMeshPoint(workSpot, home.transform.position);
+                        _agent.SetDestination(dest);
+                        SetState(VillagerState.Moving, SkillType.Farming);
+                        _nextBackyardTendTime = Time.unscaledTime + 5.5f;
+                    }
+                }
+            }
+            return;
+        }
+
+        Vector3? gatherTarget = null;
+        if (isNight && !string.IsNullOrEmpty(assignedHouseId))
+        {
+            HouseBuilding[] houses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+            for (int i = 0; i < houses.Length; i++)
+            {
+                SaveableEntity se = houses[i] != null ? houses[i].GetComponent<SaveableEntity>() : null;
+                if (se != null && se.Id == assignedHouseId)
+                {
+                    gatherTarget = houses[i].transform.position;
+                    break;
+                }
+            }
+        }
+
+        if (!gatherTarget.HasValue && isDusk && TavernBuilding.ActiveTaverns.Count > 0 && TavernBuilding.ActiveTaverns[0] != null)
+        {
+            gatherTarget = TavernBuilding.ActiveTaverns[0].transform.position;
+        }
+
+        if (!gatherTarget.HasValue)
+        {
+            GameObject cf = GameObject.Find("Campfire");
+            if (cf != null) gatherTarget = cf.transform.position;
+        }
+
+        if (gatherTarget.HasValue)
+        {
+            Vector3 d = gatherTarget.Value - transform.position;
+            d.y = 0f;
+            if (d.sqrMagnitude > 6.5f * 6.5f)
+            {
+                float ang = (Mathf.Abs(name.GetHashCode()) % 360) * Mathf.Deg2Rad;
+                Vector3 standSpot = gatherTarget.Value + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * 3.4f;
+                Vector3 dest = SampleNavMeshPoint(standSpot, gatherTarget.Value);
+                _agent.SetDestination(dest);
+                SetState(VillagerState.Moving, null);
+            }
+        }
+    }
+
     private void UpdateMoving()
     {
         if (HasArrived())
@@ -1463,12 +2372,16 @@ public class RTSVillager : MonoBehaviour
     {
         if (_targetNode == null || _targetNode.IsDepleted)
         {
-            _targetNode = null;
+            SetTargetNode(null);
             _agent.ResetPath();
 
             if (villagerInventory != null && villagerInventory.TotalItems > 0)
             {
                 StartHaulingGatheredResource();
+            }
+            else if (_gatheredResourceType == ResourceType.Wood && TryRetargetNextWoodTree())
+            {
+                return;
             }
             else
             {
@@ -1478,10 +2391,37 @@ public class RTSVillager : MonoBehaviour
             return;
         }
 
-        if (!HasArrived())
+        if (!HasArrivedAtNode(_targetNode))
         {
+            // Recover automatically if NavMeshAgent stalls, loses path, or gets wedged near trees.
+            Vector3 moved = transform.position - _navLastPos;
+            moved.y = 0f;
+            if (moved.sqrMagnitude > 0.04f)
+            {
+                _navLastPos = transform.position;
+                _navStuckTimer = 0f;
+                _navStuckRetries = 0;
+            }
+            else
+            {
+                _navStuckTimer += Time.deltaTime;
+                if ((!_agent.hasPath && !_agent.pathPending) || _navStuckTimer >= 2.0f)
+                {
+                    _navStuckTimer = 0f;
+                    _navStuckRetries++;
+                    if (_navStuckRetries >= 2 && _gatheredResourceType == ResourceType.Wood && TryRetargetNextWoodTree())
+                    {
+                        _navStuckRetries = 0;
+                        return;
+                    }
+                    MoveToTargetNode();
+                }
+            }
             return;
         }
+
+        _navStuckTimer = 0f;
+        _navStuckRetries = 0;
 
         _agent.ResetPath();
         FaceTargetHorizontally(_targetNode.transform.position);
@@ -1502,11 +2442,15 @@ public class RTSVillager : MonoBehaviour
         if (_targetNode == null || _targetNode.IsDepleted)
         {
             RestoreChopVisuals();
-            _targetNode = null;
+            SetTargetNode(null);
 
             if (villagerInventory != null && villagerInventory.TotalItems > 0)
             {
                 StartHaulingGatheredResource();
+            }
+            else if (_gatheredResourceType == ResourceType.Wood && TryRetargetNextWoodTree())
+            {
+                return;
             }
             else
             {
@@ -1539,10 +2483,14 @@ public class RTSVillager : MonoBehaviour
         bool harvested = _targetNode.HarvestOne(transform.position);
         if (!harvested)
         {
-            _targetNode = null;
+            SetTargetNode(null);
             if (villagerInventory != null && villagerInventory.TotalItems > 0)
             {
                 StartHaulingGatheredResource();
+            }
+            else if (_gatheredResourceType == ResourceType.Wood && TryRetargetNextWoodTree())
+            {
+                return;
             }
             else
             {
@@ -1584,6 +2532,10 @@ public class RTSVillager : MonoBehaviour
         Transform dropTransform = _targetDeposit != null ? _targetDeposit.transform : woodpile;
         if (!HasArrivedAtBuilding(dropTransform))
         {
+            if (dropTransform != null && !_agent.pathPending && !_agent.hasPath)
+            {
+                _agent.SetDestination(GetBuildingApproachPoint(dropTransform, buildingStopOffset));
+            }
             return;
         }
 
@@ -1732,6 +2684,72 @@ public class RTSVillager : MonoBehaviour
         CompleteGatheredDeposit();
     }
 
+    private void UpdateWalkingToFetchWeapon()
+    {
+        if (_reservedWeaponNode == null || !_reservedWeaponNode.isActiveAndEnabled || _reservedWeaponNode.inventory == null)
+        {
+            ReleaseReservedWeapon();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        if (!HasArrivedAtBuilding(_reservedWeaponNode.transform))
+        {
+            return;
+        }
+
+        _agent.ResetPath();
+        int taken = _reservedWeaponNode.inventory.Remove(_reservedWeaponType, 1);
+        _reservedWeaponNode.ReleaseReservationsFor(this);
+        _reservedWeaponNode = null;
+
+        if (taken <= 0)
+        {
+            InventoryHUD.ShowStatusMessage($"{name}: {_reservedWeaponType} was no longer in storage.", 2.4f);
+            pendingMilitaryBranch = MilitaryBranch.None;
+            pendingShield = false;
+            _pendingTrainingBuilding = null;
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        MilitaryBranch branchToCommit = pendingMilitaryBranch;
+        MilitaryTrainingBuilding targetBuilding = _pendingTrainingBuilding;
+        pendingMilitaryBranch = MilitaryBranch.None;
+        pendingShield = false;
+        _pendingTrainingBuilding = null;
+
+        CommitToMilitaryBranch(branchToCommit);
+        bool gotShield = TryEquipShieldFromTownStorage(showStatusMessage: false);
+        bool gotArmor = TryEquipArmorFromTownStorage();
+        EquipTool(GetBestWeapon(), false);
+
+        string gearNote = gotShield ? " + Shield" : "";
+        if (gotArmor) gearNote += armorTier >= 2 ? " + Mail" : " + Leather";
+        InventoryHUD.ShowStatusMessage($"{name} equipped {_reservedWeaponType}{gearNote} — heading to train!", 2.5f);
+
+        if (targetBuilding != null && targetBuilding.isActiveAndEnabled)
+        {
+            CommandTrain(targetBuilding);
+        }
+        else
+        {
+            SetState(VillagerState.Idle, null);
+        }
+    }
+
+    private void ReleaseReservedWeapon()
+    {
+        if (_reservedWeaponNode != null)
+        {
+            _reservedWeaponNode.ReleaseReservationsFor(this);
+            _reservedWeaponNode = null;
+        }
+        pendingMilitaryBranch = MilitaryBranch.None;
+        pendingShield = false;
+        _pendingTrainingBuilding = null;
+    }
+
     private void UpdateWalkingToTraining()
     {
         if (_trainingBuilding == null || !_trainingBuilding.isActiveAndEnabled)
@@ -1761,7 +2779,7 @@ public class RTSVillager : MonoBehaviour
             ? GetBestWeapon()
             : _trainingBuilding.GetBranchWeaponTool();
         EquipTool(activeTrainWeapon, activeTrainWeapon != ToolType.None);
-        _trainingCycleTimer = Mathf.Max(0.5f, _trainingBuilding.cycleDuration);
+        _trainingCycleTimer = Mathf.Max(0.35f, _trainingBuilding.cycleDuration * GamePacingProfile.Active.trainingTimeMultiplier);
         SetState(VillagerState.Training, _trainingBuilding.trainedSkill);
     }
 
@@ -1814,7 +2832,7 @@ public class RTSVillager : MonoBehaviour
                 villagerSkills.AddXp(_trainingBuilding.trainedSkill, xpGain);
             }
 
-            _trainingCycleTimer = Mathf.Max(0.5f, _trainingBuilding.cycleDuration);
+            _trainingCycleTimer = Mathf.Max(0.35f, _trainingBuilding.cycleDuration * GamePacingProfile.Active.trainingTimeMultiplier);
         }
     }
 
@@ -1828,7 +2846,398 @@ public class RTSVillager : MonoBehaviour
 
         LeaveResearchHall();
         LeaveBlacksmith();
+        LeaveFishermanHut();
+        LeaveForesterLodge();
+        LeaveGarrison();
         LeaveConstructionSite();
+        LeaveAssignedStorage();
+    }
+
+    private void LeaveAssignedStorage()
+    {
+        if (_assignedStorage != null)
+        {
+            _assignedStorage.UnregisterHauler(this);
+            _assignedStorage = null;
+        }
+
+        if (_supplyTargetWorkshop != null)
+        {
+            _supplyTargetWorkshop.ReleaseIncomingInput(this);
+            _supplyTargetWorkshop = null;
+        }
+
+        if (_blacksmith == null && _fishermanHut == null)
+        {
+            assignedWorkplaceId = string.Empty;
+        }
+    }
+
+    private void LeaveFishermanHut()
+    {
+        if (_fishermanHut != null)
+        {
+            _fishermanHut.UnregisterFisherman(this);
+            _fishermanHut = null;
+        }
+
+        if (_blacksmith == null && _assignedStorage == null && _foresterLodge == null)
+        {
+            assignedWorkplaceId = string.Empty;
+        }
+    }
+
+    private void LeaveForesterLodge()
+    {
+        if (_foresterLodge != null)
+        {
+            _foresterLodge.UnregisterForester(this);
+            _foresterLodge = null;
+        }
+
+        if (_blacksmith == null && _assignedStorage == null && _fishermanHut == null)
+        {
+            assignedWorkplaceId = string.Empty;
+        }
+    }
+
+    private void UpdateForesterSeekingSpot()
+    {
+        if (_foresterLodge == null || !_foresterLodge.isActiveAndEnabled)
+        {
+            LeaveForesterLodge();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        TimeManager tm = TimeManager.Instance;
+        if (tm != null && (tm.IsPaused || tm.IsWinter))
+        {
+            return;
+        }
+
+        _foresterScanTimer -= Time.deltaTime;
+        if (_foresterScanTimer > 0f)
+        {
+            return;
+        }
+
+        _foresterScanTimer = 2.0f;
+        if (_foresterLodge.TryFindPlantSpot(out Vector3 plantSpot))
+        {
+            _foresterPlantSpot = plantSpot;
+            Vector3 dest = SampleNavMeshPoint(plantSpot, _foresterLodge.transform.position);
+            _agent.SetDestination(dest);
+            SetState(VillagerState.WalkingToPlantTree, SkillType.Woodcutting);
+        }
+    }
+
+    private void UpdateWalkingToPlantTree()
+    {
+        if (_foresterLodge == null || !_foresterLodge.isActiveAndEnabled)
+        {
+            LeaveForesterLodge();
+            _agent.ResetPath();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        if (!HasArrived())
+        {
+            return;
+        }
+
+        _agent.ResetPath();
+        FaceTargetHorizontally(_foresterPlantSpot);
+        float skillMult = villagerSkills != null ? villagerSkills.GetEfficiencyMultiplier(SkillType.Woodcutting) : 1f;
+        _stateTimer = Mathf.Max(1.5f, _foresterLodge.plantWorkSeconds / Mathf.Max(0.5f, skillMult));
+        EquipTool(ToolType.Axe, true);
+        SetState(VillagerState.PlantingTree, SkillType.Woodcutting);
+    }
+
+    private void UpdatePlantingTree()
+    {
+        if (_foresterLodge == null || !_foresterLodge.isActiveAndEnabled)
+        {
+            LeaveForesterLodge();
+            UnequipTool();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        TimeManager tm = TimeManager.Instance;
+        if (tm != null && tm.IsPaused)
+        {
+            return;
+        }
+
+        float timeMult = tm != null ? Mathf.Max(0f, tm.speedMultiplier) : 1f;
+        _stateTimer -= Time.deltaTime * timeMult;
+        if (_stateTimer > 0f)
+        {
+            return;
+        }
+
+        UnequipTool();
+        _foresterLodge.PlantSaplingAt(_foresterPlantSpot, this);
+        _foresterScanTimer = 1.6f;
+        SetState(VillagerState.ForesterSeekingSpot, SkillType.Woodcutting);
+    }
+
+    private void LeaveGarrison()
+    {
+        if (_garrisonedTower == null)
+        {
+            return;
+        }
+
+        DefensiveStructure oldTower = _garrisonedTower;
+        _garrisonedTower = null;
+        oldTower.UngarrisonUnit(this);
+
+        if (_agent != null && !_agent.enabled)
+        {
+            Vector3 exitPos = oldTower != null
+                ? GetBuildingApproachPoint(oldTower.transform, buildingStopOffset + 0.5f)
+                : transform.position;
+            exitPos.y = TerrainUtility.SampleHeight(exitPos);
+            transform.position = exitPos;
+            _agent.enabled = true;
+            if (_agent.isOnNavMesh)
+            {
+                _agent.Warp(exitPos);
+                _agent.ResetPath();
+            }
+        }
+
+        if (_blacksmith == null && _assignedStorage == null && _fishermanHut == null && _foresterLodge == null)
+        {
+            assignedWorkplaceId = string.Empty;
+        }
+    }
+
+    private void UpdateWalkingToGarrison()
+    {
+        if (_garrisonedTower == null || !_garrisonedTower.isActiveAndEnabled)
+        {
+            LeaveGarrison();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        if (!HasArrivedAtBuilding(_garrisonedTower.transform))
+        {
+            return;
+        }
+
+        if (_agent != null)
+        {
+            if (_agent.isOnNavMesh) _agent.ResetPath();
+            _agent.enabled = false;
+        }
+
+        transform.position = _garrisonSlotPos;
+        ToolType rangedTool = committedBranch == MilitaryBranch.Crossbowman ? ToolType.Crossbow : ToolType.Bow;
+        EquipTool(rangedTool, false);
+        SetState(VillagerState.Garrisoned, SkillType.Archery);
+    }
+
+    private void UpdateGarrisoned()
+    {
+        if (_garrisonedTower == null || !_garrisonedTower.isActiveAndEnabled)
+        {
+            LeaveGarrison();
+            UnequipTool();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        transform.position = _garrisonSlotPos;
+
+        float baseRange = combatStats != null ? combatStats.AttackRange : 12f;
+        float towerRange = _garrisonedTower.GetEffectiveTowerRange(baseRange);
+        EnemyUnit target = FindNearestActiveEnemy(towerRange);
+        if (target == null || target.health == null || !target.health.IsAlive)
+        {
+            if (toolController != null) toolController.SetSwinging(false);
+            return;
+        }
+
+        FaceTargetHorizontally(target.transform.position);
+
+        if (_combatAttackTimer > 0f)
+        {
+            return;
+        }
+
+        bool isCrossbow = committedBranch == MilitaryBranch.Crossbowman;
+        float cooldown = combatStats != null ? combatStats.AttackCooldown : (isCrossbow ? 1.85f : 1.35f);
+        _combatAttackTimer = Mathf.Max(0.45f, cooldown * 0.92f);
+
+        Vector3 fireOrigin = transform.position + Vector3.up * 1.15f;
+        int rawDamage = combatStats != null ? Mathf.Max(10, combatStats.EffectiveAttack) : 12;
+        int armorPen = combatStats != null ? combatStats.ArmorPenetration : (isCrossbow ? 4 : 0);
+        int finalDamage = CombatMath.CalculateDamage(
+            gameObject,
+            target.gameObject,
+            rawDamage,
+            DamageType.Pierce,
+            SkillType.Archery,
+            fireOrigin,
+            target.transform.position,
+            applyTechBonus: true,
+            out float armorIgnoreFrac,
+            out bool hitShielded);
+
+        if (toolController != null) toolController.SetSwinging(true);
+        SimpleProjectile.SpawnArrow(fireOrigin, target.health, finalDamage, gameObject, isCrossbow ? 34f : 26f, armorPen, isCrossbow, armorIgnoreFrac, hitShielded);
+
+        if (villagerSkills != null)
+        {
+            villagerSkills.AddXp(SkillType.Archery, 5);
+        }
+    }
+
+    private void UpdateWalkingToRepair()
+    {
+        if (_repairTarget == null || !_repairTarget.isActiveAndEnabled || !_repairTarget.NeedsRepair)
+        {
+            _repairTarget = null;
+            if (!TryChainNextDamagedDefense())
+            {
+                _agent.ResetPath();
+                UnequipTool();
+                SetState(VillagerState.Idle, null);
+            }
+            return;
+        }
+
+        if (!HasArrivedAtBuilding(_repairTarget.transform))
+        {
+            return;
+        }
+
+        _agent.ResetPath();
+        FaceTargetHorizontally(_repairTarget.transform.position);
+        float buildMult = villagerSkills != null ? villagerSkills.GetEfficiencyMultiplier(SkillType.Building) : 1f;
+        _stateTimer = Mathf.Max(0.8f, 2.2f / Mathf.Max(0.5f, buildMult));
+        EquipTool(ToolType.Axe, true);
+        SetState(VillagerState.RepairingDefense, SkillType.Building);
+    }
+
+    private void UpdateRepairingDefense()
+    {
+        if (_repairTarget == null || !_repairTarget.isActiveAndEnabled || !_repairTarget.NeedsRepair)
+        {
+            _repairTarget = null;
+            UnequipTool();
+            if (!TryChainNextDamagedDefense())
+            {
+                SetState(VillagerState.Idle, null);
+            }
+            return;
+        }
+
+        TimeManager tm = TimeManager.Instance;
+        if (tm != null && tm.IsPaused) return;
+
+        FaceTargetHorizontally(_repairTarget.transform.position);
+        float timeMult = tm != null ? Mathf.Max(0f, tm.speedMultiplier) : 1f;
+        _stateTimer -= Time.deltaTime * timeMult;
+        if (_stateTimer > 0f) return;
+
+        if (!_repairTarget.TryConsumeRepairMaterial())
+        {
+            ResourceType needed = _repairTarget.GetRepairResourceType();
+            InventoryHUD.ShowStatusMessage($"Paused repairs — need {needed}!", 2.5f);
+            _repairTarget = null;
+            UnequipTool();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        _repairTarget.Repair(35);
+        VillageAudioManager.PlaySfx(VillageSfx.BuildHammer, _repairTarget.transform.position, 0.72f);
+        if (villagerSkills != null)
+        {
+            villagerSkills.AddXp(SkillType.Building, 6);
+        }
+
+        if (!_repairTarget.NeedsRepair)
+        {
+            _repairTarget = null;
+            UnequipTool();
+            if (!TryChainNextDamagedDefense())
+            {
+                SetState(VillagerState.Idle, null);
+            }
+            return;
+        }
+
+        float buildMult = villagerSkills != null ? villagerSkills.GetEfficiencyMultiplier(SkillType.Building) : 1f;
+        _stateTimer = Mathf.Max(0.8f, 2.2f / Mathf.Max(0.5f, buildMult));
+    }
+
+    private bool TryChainNextDamagedDefense()
+    {
+        if (_agent == null || !_agent.isOnNavMesh || !IsAlive || _isMustered) return false;
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure best = null;
+        float bestDistSq = 45f * 45f;
+
+        for (int i = 0; i < defenses.Length; i++)
+        {
+            DefensiveStructure d = defenses[i];
+            if (d == null || !d.isActiveAndEnabled || !d.NeedsRepair) continue;
+            float distSq = (d.transform.position - transform.position).sqrMagnitude;
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                best = d;
+            }
+        }
+
+        if (best == null) return false;
+
+        _repairTarget = best;
+        Vector3 approach = GetBuildingApproachPoint(best.transform, buildingStopOffset);
+        _agent.SetDestination(approach);
+        EquipTool(ToolType.Axe, false);
+        SetState(VillagerState.WalkingToRepair, SkillType.Building);
+        return true;
+    }
+
+    private void UpdateWalkingToFish()
+    {
+        if (_fishermanHut == null || !_fishermanHut.isActiveAndEnabled)
+        {
+            LeaveFishermanHut();
+            _agent.ResetPath();
+            UnequipTool();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        if (HasArrived())
+        {
+            _agent.ResetPath();
+            FaceTargetHorizontally(_fishermanLookTarget);
+            UnequipTool();
+            SetState(VillagerState.Fishing, SkillType.Farming);
+        }
+    }
+
+    private void UpdateFishing()
+    {
+        if (_fishermanHut == null || !_fishermanHut.isActiveAndEnabled)
+        {
+            LeaveFishermanHut();
+            UnequipTool();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        FaceTargetHorizontally(_fishermanLookTarget);
     }
 
     private void LeaveConstructionSite()
@@ -1881,14 +3290,19 @@ public class RTSVillager : MonoBehaviour
     {
         if (_blacksmith != null)
         {
-            _blacksmith.UnregisterSmith(this);
+            _blacksmith.UnregisterWorker(this);
             _blacksmith = null;
+        }
+
+        if (_assignedStorage == null)
+        {
+            assignedWorkplaceId = string.Empty;
         }
     }
 
     private void UpdateWalkingToSmith()
     {
-        if (_blacksmith == null || !_blacksmith.isActiveAndEnabled)
+        if (_blacksmith == null || !_blacksmith.IsWorkshopActive)
         {
             LeaveBlacksmith();
             _agent.ResetPath();
@@ -1897,18 +3311,19 @@ public class RTSVillager : MonoBehaviour
             return;
         }
 
-        if (HasArrived())
+        if (HasArrived() || HasArrivedAtBuilding(_blacksmith.WorkshopTransform))
         {
             _agent.ResetPath();
             FaceTargetHorizontally(_blacksmithLookTarget);
-            EquipTool(ToolType.Pickaxe, _blacksmith.IsCraftingActive);
+            _smithFetchScanTimer = 0.05f;
+            EquipTool(_blacksmith.PreferredWorkTool, _blacksmith.IsProducing);
             SetState(VillagerState.Smithing, SkillType.Crafting);
         }
     }
 
     private void UpdateSmithing()
     {
-        if (_blacksmith == null || !_blacksmith.isActiveAndEnabled)
+        if (_blacksmith == null || !_blacksmith.IsWorkshopActive)
         {
             LeaveBlacksmith();
             UnequipTool();
@@ -1919,7 +3334,337 @@ public class RTSVillager : MonoBehaviour
         FaceTargetHorizontally(_blacksmithLookTarget);
         if (toolController != null)
         {
-            toolController.SetSwinging(_blacksmith.IsCraftingActive);
+            toolController.SetSwinging(_blacksmith.IsProducing);
+        }
+
+        // Self-fetching: if workshop lacks recipe ingredients, walk to storage, reserve & haul them back!
+        if (!_blacksmith.IsProducing)
+        {
+            _smithFetchScanTimer -= Time.deltaTime;
+            if (_smithFetchScanTimer <= 0f)
+            {
+                _smithFetchScanTimer = 0.75f;
+                TryStartSmithSelfFetch();
+            }
+        }
+    }
+
+    private void TryStartSmithSelfFetch()
+    {
+        if (_blacksmith == null || LogisticsManager.Instance == null || villagerInventory == null)
+        {
+            return;
+        }
+
+        if (!_blacksmith.TryGetMissingRecipeInput(this, out ResourceType missingType, out int missingAmt))
+        {
+            // If workshop output buffer is full, self-haul finished outputs to the nearest Deposit so production never stalls!
+            StorageNode outNode = _blacksmith.OutputStorageNode;
+            if (outNode != null && outNode.inventory != null && outNode.inventory.maxCapacity > 0 &&
+                outNode.inventory.TotalItems >= outNode.inventory.maxCapacity &&
+                outNode.TryGetAnyStoredResource(out ResourceType outRes) &&
+                TryFindDepositFor(outRes, transform.position, out StorageNode outDeposit))
+            {
+                int freeCap = villagerInventory.maxCapacity > 0
+                    ? Mathf.Max(0, villagerInventory.maxCapacity - villagerInventory.TotalItems)
+                    : outNode.inventory.GetAmount(outRes);
+                int toTake = Mathf.Min(outNode.inventory.GetAmount(outRes), Mathf.Max(1, freeCap));
+                if (toTake > 0)
+                {
+                    int taken = outNode.inventory.Remove(outRes, toTake);
+                    if (taken > 0)
+                    {
+                        villagerInventory.Add(outRes, taken);
+                        _haulResourceType = outRes;
+                        _targetDeposit = outDeposit;
+                        _isHaulJob = true;
+                        UnequipTool();
+                        SyncCarriedVisual();
+                        StartHaulingToDeposit(outDeposit);
+                    }
+                }
+            }
+            return;
+        }
+
+        if (!LogisticsManager.Instance.TryFindSourceForResource(missingType, 1, transform.position, this, out StorageNode source, excludeNode: _blacksmith.OutputStorageNode))
+        {
+            return;
+        }
+
+        int desired = Mathf.Max(1, missingAmt);
+        int reserved = source.ReserveOutgoing(this, missingType, desired);
+        if (reserved <= 0)
+        {
+            return;
+        }
+
+        _blacksmith.ReserveIncomingInput(this, missingType, reserved);
+        _haulSource = source;
+        _supplyTargetWorkshop = _blacksmith;
+        _fetchResourceType = missingType;
+        _fetchTargetAmount = reserved;
+        _isHaulJob = reserved > 2;
+        ApplyCarryCapacityForSkill(_gatheredSkill);
+        UnequipTool();
+        SyncCarriedVisual();
+
+        Vector3 approach = GetBuildingApproachPoint(source.transform, buildingStopOffset);
+        _agent.SetDestination(approach);
+        SetState(VillagerState.WalkingToFetchInput, null);
+    }
+
+    private void UpdateWalkingToFetchInput()
+    {
+        IProductionWorkshop targetWs = _supplyTargetWorkshop != null ? _supplyTargetWorkshop : _blacksmith;
+        if (_haulSource == null || !_haulSource.isActiveAndEnabled || targetWs == null || !targetWs.IsWorkshopActive)
+        {
+            ReleaseLogisticsReservations();
+            ReturnToWorkplaceAfterLogistics();
+            return;
+        }
+
+        if (!HasArrivedAtBuilding(_haulSource.transform))
+        {
+            return;
+        }
+
+        _agent.ResetPath();
+        FaceTargetHorizontally(_haulSource.transform.position);
+
+        // If the villager still holds unrelated items from a prior task, drop them into the storage first so they don't block fetching.
+        if (villagerInventory != null && villagerInventory.maxCapacity > 0 && villagerInventory.TotalItems >= villagerInventory.maxCapacity)
+        {
+            Inventory dropTarget = (_haulSource.role == StorageRole.Deposit && _haulSource.inventory != null)
+                ? _haulSource.inventory
+                : stockpileInventory;
+            if (dropTarget != null)
+            {
+                foreach (ResourceType rt in System.Enum.GetValues(typeof(ResourceType)))
+                {
+                    int held = villagerInventory.GetAmount(rt);
+                    if (held > 0)
+                    {
+                        int moved = dropTarget.Add(rt, held);
+                        if (moved > 0) villagerInventory.Remove(rt, moved);
+                    }
+                }
+            }
+        }
+
+        int cap = villagerInventory != null && villagerInventory.maxCapacity > 0
+            ? Mathf.Max(0, villagerInventory.maxCapacity - villagerInventory.TotalItems)
+            : _fetchTargetAmount;
+        int toTake = Mathf.Min(Mathf.Max(1, _fetchTargetAmount), cap);
+        int taken = (toTake > 0 && _haulSource.inventory != null) ? _haulSource.inventory.Remove(_fetchResourceType, toTake) : 0;
+        _haulSource.ReleaseReservationsFor(this);
+        _haulSource = null;
+
+        if (taken <= 0)
+        {
+            targetWs.ReleaseIncomingInput(this);
+            ReturnToWorkplaceAfterLogistics();
+            return;
+        }
+
+        if (villagerInventory != null)
+        {
+            villagerInventory.Add(_fetchResourceType, taken);
+        }
+        _fetchTargetAmount = taken;
+        SyncCarriedVisual();
+
+        Vector3 wsPos = GetBuildingApproachPoint(targetWs.WorkshopTransform, buildingStopOffset);
+        _agent.SetDestination(wsPos);
+
+        if (_assignedStorage != null && _blacksmith == null)
+        {
+            SetState(VillagerState.HaulingSupplyToWorkshop, null);
+        }
+        else
+        {
+            SetState(VillagerState.ReturningWithInput, null);
+        }
+    }
+
+    private void UpdateReturningWithInput()
+    {
+        if (_blacksmith == null || !_blacksmith.IsWorkshopActive)
+        {
+            ReleaseLogisticsReservations();
+            LeaveBlacksmith();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        if (!HasArrivedAtBuilding(_blacksmith.WorkshopTransform))
+        {
+            return;
+        }
+
+        _agent.ResetPath();
+        DeliverCarriedInputToWorkshop(_blacksmith);
+
+        // Resume crafting/refining automatically (trigger immediate re-check for multi-ingredient recipes).
+        _isHaulJob = false;
+        _supplyTargetWorkshop = null;
+        _smithFetchScanTimer = 0.05f;
+        ApplyCarryCapacityForSkill(_gatheredSkill);
+        SyncCarriedVisual();
+        FaceTargetHorizontally(_blacksmithLookTarget);
+        EquipTool(_blacksmith.PreferredWorkTool, _blacksmith.IsProducing);
+        SetState(VillagerState.Smithing, SkillType.Crafting);
+    }
+
+    private void UpdateHaulingSupplyToWorkshop()
+    {
+        if (_supplyTargetWorkshop == null || !_supplyTargetWorkshop.IsWorkshopActive)
+        {
+            ReleaseLogisticsReservations();
+            ReturnToWorkplaceAfterLogistics();
+            return;
+        }
+
+        if (!HasArrivedAtBuilding(_supplyTargetWorkshop.WorkshopTransform))
+        {
+            return;
+        }
+
+        _agent.ResetPath();
+        DeliverCarriedInputToWorkshop(_supplyTargetWorkshop);
+        _supplyTargetWorkshop = null;
+        ReturnToWorkplaceAfterLogistics();
+    }
+
+    private void DeliverCarriedInputToWorkshop(IProductionWorkshop ws)
+    {
+        if (ws == null) return;
+        ws.ReleaseIncomingInput(this);
+
+        if (villagerInventory != null)
+        {
+            int carried = villagerInventory.GetAmount(_fetchResourceType);
+            if (carried > 0)
+            {
+                int removed = villagerInventory.Remove(_fetchResourceType, carried);
+                if (removed > 0)
+                {
+                    ws.AddLocalInput(_fetchResourceType, removed);
+                }
+            }
+        }
+        SyncCarriedVisual();
+    }
+
+    private void UpdateAssignedHaulerIdle()
+    {
+        if (_assignedStorage == null || !_assignedStorage.isActiveAndEnabled)
+        {
+            LeaveAssignedStorage();
+            SetState(VillagerState.Idle, null);
+            return;
+        }
+
+        _haulerScanTimer -= Time.deltaTime;
+        if (_haulerScanTimer > 0f)
+        {
+            return;
+        }
+        _haulerScanTimer = 0.9f;
+
+        LogisticsManager lm = LogisticsManager.Instance;
+        if (lm == null) return;
+
+        // Priority 1: Supply Demand — deliver missing ingredients to any active workshop!
+        if (lm.TryFindSupplyDemandJob(_assignedStorage, this, out StorageNode supplySource, out IProductionWorkshop targetWs, out ResourceType reqType, out int reqAmt))
+        {
+            _isHaulJob = true;
+            ApplyCarryCapacityForSkill(_gatheredSkill);
+            int maxCarry = villagerInventory != null && villagerInventory.maxCapacity > 0 ? villagerInventory.maxCapacity : reqAmt;
+            int reserved = supplySource.ReserveOutgoing(this, reqType, Mathf.Min(reqAmt, maxCarry));
+            if (reserved > 0)
+            {
+                targetWs.ReserveIncomingInput(this, reqType, reserved);
+                _haulSource = supplySource;
+                _supplyTargetWorkshop = targetWs;
+                _fetchResourceType = reqType;
+                _fetchTargetAmount = reserved;
+                SyncCarriedVisual();
+
+                Vector3 approach = GetBuildingApproachPoint(supplySource.transform, buildingStopOffset);
+                _agent.SetDestination(approach);
+                SetState(VillagerState.WalkingToFetchInput, null);
+                return;
+            }
+        }
+
+        // Priority 2: Collect Surplus — haul finished goods from camps/orchards/workshops back to assigned storage!
+        if (lm.TryFindSurplusPickupForDeposit(_assignedStorage, transform.position, this, out StorageNode surplusSource, out ResourceType surplusType))
+        {
+            _isHaulJob = true;
+            ApplyCarryCapacityForSkill(_gatheredSkill);
+            int maxCarry = villagerInventory != null && villagerInventory.maxCapacity > 0 ? villagerInventory.maxCapacity : 8;
+            int reservedOut = surplusSource.ReserveOutgoing(this, surplusType, maxCarry);
+            if (reservedOut > 0)
+            {
+                _assignedStorage.ReserveIncoming(this, surplusType, reservedOut);
+                _haulSource = surplusSource;
+                _targetDeposit = _assignedStorage;
+                _haulResourceType = surplusType;
+                SyncCarriedVisual();
+                MoveToPickupSource(_haulSource);
+                return;
+            }
+        }
+    }
+
+    private void ReturnToWorkplaceAfterLogistics()
+    {
+        _isHaulJob = false;
+        _haulSource = null;
+        _targetDeposit = null;
+
+        if (_assignedStorage != null && _assignedStorage.isActiveAndEnabled)
+        {
+            _haulerScanTimer = 0.35f;
+            ApplyCarryCapacityForSkill(_gatheredSkill);
+            SyncCarriedVisual();
+            Vector3 standbyPos = GetBuildingApproachPoint(_assignedStorage.transform, buildingStopOffset + 0.6f);
+            _agent.SetDestination(standbyPos);
+            SetState(VillagerState.AssignedHaulerIdle, null);
+            return;
+        }
+
+        if (_blacksmith != null && _blacksmith.IsWorkshopActive)
+        {
+            ApplyCarryCapacityForSkill(_gatheredSkill);
+            SyncCarriedVisual();
+            Vector3 smithPos = GetBuildingApproachPoint(_blacksmith.WorkshopTransform, buildingStopOffset);
+            _agent.SetDestination(smithPos);
+            SetState(VillagerState.WalkingToSmith, SkillType.Crafting);
+            return;
+        }
+
+        ApplyCarryCapacityForSkill(_gatheredSkill);
+        SyncCarriedVisual();
+        SetState(VillagerState.Idle, null);
+    }
+
+    private void ReleaseLogisticsReservations()
+    {
+        if (LogisticsManager.Instance != null)
+        {
+            LogisticsManager.Instance.ReleaseAllReservationsFor(this);
+        }
+
+        if (_blacksmith != null)
+        {
+            _blacksmith.ReleaseIncomingInput(this);
+        }
+
+        if (_supplyTargetWorkshop != null)
+        {
+            _supplyTargetWorkshop.ReleaseIncomingInput(this);
         }
     }
 
@@ -1995,6 +3740,22 @@ public class RTSVillager : MonoBehaviour
             }
         }
 
+        ReleaseLogisticsReservations();
+
+        // Dedicated Storage Haulers immediately loop back to scan for Supply Demand & Collect Surplus!
+        if (_assignedStorage != null && _assignedStorage.isActiveAndEnabled)
+        {
+            ReturnToWorkplaceAfterLogistics();
+            return;
+        }
+
+        // Assigned workshop workers (Ore Smelter / Sawpit / Stonecutter / Blacksmith) return to resume production!
+        if (_blacksmith != null && _blacksmith.IsWorkshopActive)
+        {
+            ReturnToWorkplaceAfterLogistics();
+            return;
+        }
+
         if (_haulSource != null && _haulSource.isActiveAndEnabled && _haulSource.TryGetAnyStoredResource(out ResourceType nextType))
         {
             if (TryFindDepositFor(nextType, _haulSource.transform.position, out StorageNode nextDeposit))
@@ -2049,9 +3810,13 @@ public class RTSVillager : MonoBehaviour
             }
         }
 
-        if (depositedAmount > 0 && villagerSkills != null && xpPerUnitDeposited > 0)
+        if (depositedAmount > 0)
         {
-            villagerSkills.AddXp(_gatheredSkill, xpPerUnitDeposited * depositedAmount);
+            FloatingTextHUD.SpawnResource(transform.position, _gatheredResourceType, depositedAmount);
+            if (villagerSkills != null && xpPerUnitDeposited > 0)
+            {
+                villagerSkills.AddXp(_gatheredSkill, xpPerUnitDeposited * depositedAmount);
+            }
         }
 
         if (depositedAmount <= 0 && villagerInventory != null && villagerInventory.IsFull)
@@ -2061,6 +3826,12 @@ public class RTSVillager : MonoBehaviour
             _targetDeposit = null;
             SetState(VillagerState.Idle, null);
             return;
+        }
+
+        // Remember the delivery building used for Wood so smart re-targeting clears outward from it.
+        if (_gatheredResourceType == ResourceType.Wood && _targetDeposit != null && _targetDeposit.isActiveAndEnabled)
+        {
+            _lastWoodDeliveryNode = _targetDeposit;
         }
 
         // Automatically return to the same resource node until depleted or re-ordered.
@@ -2073,10 +3844,104 @@ public class RTSVillager : MonoBehaviour
         }
         else
         {
-            _targetNode = null;
+            SetTargetNode(null);
             _targetDeposit = null;
+            if (_gatheredResourceType == ResourceType.Wood && TryRetargetNextWoodTree())
+            {
+                return;
+            }
             SetState(VillagerState.Idle, null);
         }
+    }
+
+    /// <summary>
+    /// Smart auto-continue woodcutting: after felling a tree, automatically targets the next
+    /// closest mature HarvestableTree scored primarily by distance to the active delivery building
+    /// (Woodcutter camp / Woodpile / Storehouse) with a spread penalty for already-reserved trees.
+    /// </summary>
+    private bool TryRetargetNextWoodTree(float maxSearchRadius = 60f)
+    {
+        if (_agent == null || !_agent.isOnNavMesh || !IsAlive || _isMustered)
+        {
+            return false;
+        }
+
+        Vector3 deliveryAnchor = ResolveWoodDeliveryAnchor();
+        float maxRadiusSq = maxSearchRadius * maxSearchRadius;
+
+        HarvestableNode bestTree = null;
+        float bestScore = float.MaxValue;
+
+        List<HarvestableNode> woodNodes = HarvestableNode.ActiveWoodNodes;
+        for (int i = woodNodes.Count - 1; i >= 0; i--)
+        {
+            HarvestableNode candidate = woodNodes[i];
+            if (candidate == null)
+            {
+                woodNodes.RemoveAt(i);
+                continue;
+            }
+
+            if (!candidate.isActiveAndEnabled || candidate.resourceType != ResourceType.Wood || !candidate.CanHarvest)
+            {
+                continue;
+            }
+
+            Vector3 cPos = candidate.transform.position;
+            float distDeliverySq = (cPos - deliveryAnchor).sqrMagnitude;
+            float distSelfSq = (cPos - transform.position).sqrMagnitude;
+            if (distDeliverySq > maxRadiusSq && distSelfSq > maxRadiusSq)
+            {
+                continue;
+            }
+
+            float distDelivery = Mathf.Sqrt(distDeliverySq);
+            float distSelf = Mathf.Sqrt(distSelfSq);
+            int otherWorkers = candidate.GetReservedHarvesterCount(this);
+
+            // Primary weight: distance to delivery building; small tie-breaker: distance from villager;
+            // spread penalty: prefer unreserved trees so multiple woodcutters fan out cleanly.
+            float score = distDelivery + (distSelf * 0.18f) + (otherWorkers * 12.0f);
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestTree = candidate;
+            }
+        }
+
+        if (bestTree == null)
+        {
+            return false;
+        }
+
+        SetTargetNode(bestTree);
+        _gatheredResourceType = ResourceType.Wood;
+        _gatheredSkill = SkillType.Woodcutting;
+        ApplyCarryCapacityForSkill(SkillType.Woodcutting);
+        MoveToTargetNode();
+        return true;
+    }
+
+    private Vector3 ResolveWoodDeliveryAnchor()
+    {
+        if (_lastWoodDeliveryNode != null && _lastWoodDeliveryNode.isActiveAndEnabled && _lastWoodDeliveryNode.Accepts(ResourceType.Wood))
+        {
+            return _lastWoodDeliveryNode.transform.position;
+        }
+
+        if (TryFindGatherDropoffFor(ResourceType.Wood, transform.position, out StorageNode nearestDrop))
+        {
+            _lastWoodDeliveryNode = nearestDrop;
+            return nearestDrop.transform.position;
+        }
+
+        ResolveStockpile();
+        if (woodpile != null)
+        {
+            return woodpile.position;
+        }
+
+        return transform.position;
     }
 
     private void StartHaulingGatheredResource()
@@ -2225,9 +4090,12 @@ public class RTSVillager : MonoBehaviour
     private void ClearTaskTargets()
     {
         bool wasHauling = _isHaulJob;
-        _targetNode = null;
+        ReleaseLogisticsReservations();
+        SetTargetNode(null);
+        _repairTarget = null;
         _haulSource = null;
         _targetDeposit = null;
+        _supplyTargetWorkshop = null;
         _isHaulJob = false;
 
         if (wasHauling)
@@ -2268,20 +4136,13 @@ public class RTSVillager : MonoBehaviour
         }
 
         int techBonus = TechManager.Instance != null ? TechManager.Instance.GetCarryCapacityBonus() : 0;
-        int handcartBonus = 0;
-        if (_isHaulJob)
+        int totalCap = baseCap + techBonus;
+        if (hasCartUpgrade)
         {
-            if (_haulSource != null && _haulSource.supportsHandcartHauling)
-            {
-                handcartBonus = _haulSource.handcartBonusCapacity;
-            }
-            else
-            {
-                handcartBonus = defaultHandcartCarryBonus;
-            }
+            totalCap *= 3;
         }
 
-        villagerInventory.maxCapacity = baseCap + techBonus + handcartBonus;
+        villagerInventory.maxCapacity = Mathf.Max(1, totalCap);
     }
 
     private void HandleTechUnlocked(TechDefinition tech)
@@ -2382,7 +4243,7 @@ public class RTSVillager : MonoBehaviour
             return;
         }
 
-        bool useHandcart = _isHaulJob || villagerInventory.TotalItems > 3;
+        bool useHandcart = hasCartUpgrade;
         if (useHandcart && _handcartVisual != null)
         {
             if (carriedLog != null) carriedLog.SetActive(false);
@@ -2397,9 +4258,9 @@ public class RTSVillager : MonoBehaviour
             _handcartVisual.SetHandcartState(false, false, ResourceType.Wood);
         }
 
-        bool hasWood = villagerInventory.HasAmount(ResourceType.Wood, 1);
-        bool hasStone = villagerInventory.HasAmount(ResourceType.Stone, 1);
-        bool hasIron = villagerInventory.HasAmount(ResourceType.Iron, 1);
+        bool hasWood = villagerInventory.HasAmount(ResourceType.Wood, 1) || villagerInventory.HasAmount(ResourceType.Planks, 1);
+        bool hasStone = villagerInventory.HasAmount(ResourceType.Stone, 1) || villagerInventory.HasAmount(ResourceType.CutStone, 1);
+        bool hasIron = villagerInventory.HasAmount(ResourceType.Iron, 1) || villagerInventory.HasAmount(ResourceType.IronIngot, 1);
         bool hasFood = villagerInventory.HasAmount(ResourceType.Food, 1);
         bool hasGold = villagerInventory.HasAmount(ResourceType.Gold, 1);
 
@@ -2497,6 +4358,36 @@ public class RTSVillager : MonoBehaviour
         desired.y = TerrainUtility.SampleHeight(desired);
 
         return SampleNavMeshPoint(desired, targetCenter);
+    }
+
+    private bool HasArrivedAtNode(HarvestableNode node)
+    {
+        if (HasArrived())
+        {
+            return true;
+        }
+
+        if (node == null || _agent == null || _agent.pathPending)
+        {
+            return false;
+        }
+
+        Collider col = node.GetComponent<Collider>();
+        Vector3 nearest = col != null && col.enabled ? col.ClosestPoint(transform.position) : node.transform.position;
+        Vector3 delta = transform.position - nearest;
+        delta.y = 0f;
+
+        float reachDist = 1.95f;
+        if (delta.sqrMagnitude <= reachDist * reachDist)
+        {
+            bool slowed = !_agent.hasPath || _agent.velocity.sqrMagnitude < 0.35f || _agent.remainingDistance <= 1.35f;
+            if (slowed)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool HasArrivedAtBuilding(Transform building)
@@ -2606,7 +4497,11 @@ public class RTSVillager : MonoBehaviour
     {
         if (mustered)
         {
-            EquipTool(GetBestWeapon(), false);
+            SyncCitizenEquipment();
+            ToolType weapon = equipment != null && equipment.weaponType != CitizenWeaponType.None
+                ? equipment.ToToolType()
+                : GetBestWeapon();
+            EquipTool(weapon, false);
             if (_appearance == null) _appearance = GetComponent<VillagerAppearance>();
             if (_appearance != null)
             {
@@ -2622,18 +4517,52 @@ public class RTSVillager : MonoBehaviour
                 _appearance.ApplyAppearance(_appearance.outfitPresetIndex, _appearance.dyeColorIndex, null);
             }
         }
+        SyncShieldVisual();
+    }
+
+    private float _nextRoadCheckTime;
+    private RoadTier _currentRoadTier;
+
+    public bool IsOnDirtRoad => _currentRoadTier != RoadTier.None;
+    public RoadTier CurrentRoadTier => _currentRoadTier;
+    public string HomeHouseId => assignedHouseId;
+
+    public string GetHomeDisplayName()
+    {
+        if (string.IsNullOrEmpty(assignedHouseId))
+        {
+            return "Homeless";
+        }
+
+        HouseBuilding house = ImmigrationManager.FindHouseById(assignedHouseId);
+        if (house == null)
+        {
+            return "Homeless";
+        }
+
+        LandmarkInfo lm = house.GetComponent<LandmarkInfo>();
+        return lm != null && !string.IsNullOrEmpty(lm.DisplayName) ? lm.DisplayName : house.name;
     }
 
     private void HandleCombatStatsChanged()
     {
-        if (_agent != null && combatStats != null)
-        {
-            _agent.speed = _baseAgentSpeed * Mathf.Max(0.5f, combatStats.SpeedMultiplier);
-        }
+        SyncAgentMoveSpeed();
+    }
+
+    private void SyncAgentMoveSpeed()
+    {
+        if (_agent == null) return;
+        float statMult = combatStats != null ? Mathf.Max(0.5f, combatStats.SpeedMultiplier) : 1f;
+        float roadMult = DirtRoadSystem.GetRoadSpeedMultiplier(_currentRoadTier);
+        float snowMult = (_currentRoadTier == RoadTier.None && WeatherManager.Instance != null)
+            ? WeatherManager.Instance.OffRoadMoveSpeedMultiplier
+            : 1f;
+        _agent.speed = _baseAgentSpeed * statMult * roadMult * snowMult;
     }
 
     private void HandleDied(GameObject killer)
     {
+        ReleaseReservedWeapon();
         RestoreChopVisuals();
         LeaveTrainingBuilding();
         UnequipTool();

@@ -14,16 +14,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TechDefinition
   techId: stone_masonry
   displayName: Stone Masonry
-  description: Mortared foundations reinforce all Palisade Walls, Wooden Gates, and Watchtowers.
+  description: Unlocks Stone Walls & Lv. 2 fortified upgrades (+25% defense HP).
   icon: {fileID: 0}
   category: 2
-  woodCost: 6
-  stoneCost: 10
+  requiredKeepLevel: 2
+  woodCost: 10
+  stoneCost: 14
   ironCost: 0
   foodCost: 0
-  goldCost: 4
-  researchSeconds: 28
-  prerequisites: []
+  goldCost: 8
+  researchSeconds: 26
+  prerequisites:
+  - {fileID: 11400000, guid: 855d756db0260784f8fed9d141852076, type: 2}
   gatherSpeedBonus: 0
   woodGatherSpeedBonus: 0
   miningGatherSpeedBonus: 0
@@ -31,5 +33,6 @@ MonoBehaviour:
   carryCapacityBonus: 0
   meleeDamageBonus: 0
   rangedDamageBonus: 0
-  wallHpBonus: 0.35
+  wallHpBonus: 0.25
+  tradeAndTaxBonus: 0
   unlocksBuildingId: Stone Wall

@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: edd2a943cedd79b48a91b5f49ae0118e
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 426260
+  packageName: Forest Stylized (Beech) - Free Sample
+  packageVersion: 1.0
+  assetPath: Assets/Sonny7 Creations/StylizedBeechForest/Shaders/TreeTrunkCorruptionLayer_Universal_U6.shader
+  uploadId: 1086258

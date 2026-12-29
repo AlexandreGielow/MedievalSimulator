@@ -13,16 +13,21 @@ public class VillageFoodManager : MonoBehaviour
 
     [Header("Upkeep Settings")]
     [Min(0)] public int foodPerVillagerPerDay = 1;
-    [Min(1)] public int starvationDamagePerDay = 10;
+    [Min(1)] public int starvationDamagePerDay = 6;
+    [Min(0)] public int winterFirewoodPerHousePerDay = 1;
 
     [Header("Runtime Status (Read Only)")]
     [SerializeField] private bool isStarving;
     [SerializeField] private int consecutiveStarvingDays;
     [SerializeField] private int lastDailyConsumption;
+    [SerializeField] private bool isFreezing;
+    [SerializeField] private int lastDailyFirewoodConsumption;
 
     public bool IsStarving => isStarving;
     public int ConsecutiveStarvingDays => consecutiveStarvingDays;
     public int LastDailyConsumption => lastDailyConsumption;
+    public bool IsFreezing => isFreezing;
+    public int LastDailyFirewoodConsumption => lastDailyFirewoodConsumption;
 
     public event Action OnFoodStateChanged;
 
@@ -81,7 +86,9 @@ public class VillageFoodManager : MonoBehaviour
                 if (node == null || !node.isActiveAndEnabled || node.inventory == null) continue;
                 if (counted.Add(node.inventory))
                 {
-                    total += node.inventory.GetAmount(ResourceType.Food);
+                    total += node.inventory.GetAmount(ResourceType.Food)
+                           + node.inventory.GetAmount(ResourceType.Bread)
+                           + node.inventory.GetAmount(ResourceType.Meat);
                 }
             }
         }
@@ -92,7 +99,9 @@ public class VillageFoodManager : MonoBehaviour
             Inventory wpInv = wp.GetComponent<Inventory>();
             if (wpInv != null && counted.Add(wpInv))
             {
-                total += wpInv.GetAmount(ResourceType.Food);
+                total += wpInv.GetAmount(ResourceType.Food)
+                       + wpInv.GetAmount(ResourceType.Bread)
+                       + wpInv.GetAmount(ResourceType.Meat);
             }
         }
 
@@ -114,9 +123,242 @@ public class VillageFoodManager : MonoBehaviour
         return aliveCount * foodPerVillagerPerDay;
     }
 
+    public bool HasActiveBackyardFoodSource(BackyardExtensionType extType)
+    {
+        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+        for (int i = 0; i < houses.Length; i++)
+        {
+            if (houses[i] != null && houses[i].isActiveAndEnabled && houses[i].ExtensionType == extType)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool HasActiveOrchardFoodSource() => HasActiveBackyardFoodSource(BackyardExtensionType.AppleOrchard);
+
+    public bool HasActiveFishFoodSource()
+    {
+        for (int i = FishermanHutBuilding.ActiveHuts.Count - 1; i >= 0; i--)
+        {
+            FishermanHutBuilding hut = FishermanHutBuilding.ActiveHuts[i];
+            if (hut == null)
+            {
+                FishermanHutBuilding.ActiveHuts.RemoveAt(i);
+                continue;
+            }
+
+            if (hut.isActiveAndEnabled && (hut.ActiveFishermanCount > 0 || (hut.bufferInventory != null && hut.bufferInventory.GetAmount(ResourceType.Food) > 0)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Counts distinct active food sources in the village:
+    /// 1) Farm Fields (Wheat), 2) Wild Berry Bushes (Berries), 3) Backyard Apple Orchards (Apples),
+    /// 4) Fisherman's Huts (Fish), 5) Chicken Coops (Eggs), 6) Vegetable Gardens (Vegetables).
+    /// </summary>
+    public int GetActiveFoodSourceCount()
+    {
+        int sources = 0;
+
+        FarmFieldPlot[] farms = FindObjectsByType<FarmFieldPlot>(FindObjectsSortMode.None);
+        for (int i = 0; i < farms.Length; i++)
+        {
+            if (farms[i] != null && farms[i].isActiveAndEnabled)
+            {
+                sources++;
+                break;
+            }
+        }
+
+        BerryBushRegrowth[] bushes = FindObjectsByType<BerryBushRegrowth>(FindObjectsSortMode.None);
+        for (int i = 0; i < bushes.Length; i++)
+        {
+            if (bushes[i] != null && bushes[i].isActiveAndEnabled)
+            {
+                sources++;
+                break;
+            }
+        }
+
+        if (HasActiveBackyardFoodSource(BackyardExtensionType.AppleOrchard)) sources++;
+        if (HasActiveBackyardFoodSource(BackyardExtensionType.ChickenCoop)) sources++;
+        if (HasActiveBackyardFoodSource(BackyardExtensionType.VegetableGarden)) sources++;
+        if (HasActiveFishFoodSource()) sources++;
+        if (VillageStockpile.GetTotal(ResourceType.Bread) > 0) sources++;
+        if (VillageStockpile.GetTotal(ResourceType.Meat) > 0 || LivestockPastureBuilding.ActivePastures.Count > 0) sources++;
+
+        return sources;
+    }
+
+    public int GetDailyFirewoodDemand()
+    {
+        TimeManager tm = TimeManager.Instance;
+        if (tm == null || !tm.IsWinter || winterFirewoodPerHousePerDay <= 0)
+        {
+            return 0;
+        }
+
+        int occupiedHouses = 0;
+        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+        for (int i = 0; i < houses.Length; i++)
+        {
+            HouseBuilding h = houses[i];
+            if (h != null && h.isActiveAndEnabled && h.OccupiedSlots > 0)
+            {
+                occupiedHouses++;
+            }
+        }
+
+        int baseDemand = occupiedHouses * winterFirewoodPerHousePerDay;
+        if (baseDemand > 0 && VillageStockpile.GetTotal(ResourceType.Clothing) >= occupiedHouses)
+        {
+            return Mathf.Max(1, Mathf.CeilToInt(baseDemand * 0.5f));
+        }
+        return baseDemand;
+    }
+
+    public int GetTotalVillageWood()
+    {
+        int total = 0;
+        HashSet<Inventory> counted = new HashSet<Inventory>();
+
+        LogisticsManager lm = LogisticsManager.Instance;
+        if (lm != null)
+        {
+            IReadOnlyList<StorageNode> nodes = lm.RegisteredNodes;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                StorageNode node = nodes[i];
+                if (node == null || !node.isActiveAndEnabled || node.inventory == null) continue;
+                if (counted.Add(node.inventory))
+                {
+                    total += node.inventory.GetAmount(ResourceType.Wood);
+                }
+            }
+        }
+
+        GameObject wp = GameObject.Find("Woodpile");
+        if (wp != null)
+        {
+            Inventory wpInv = wp.GetComponent<Inventory>();
+            if (wpInv != null && counted.Add(wpInv))
+            {
+                total += wpInv.GetAmount(ResourceType.Wood);
+            }
+        }
+
+        return total;
+    }
+
     private void HandleDayChanged(int month, int day)
     {
         ProcessDailyFoodUpkeep();
+        ProcessDailyFirewoodUpkeep();
+    }
+
+    public void ProcessDailyFirewoodUpkeep()
+    {
+        TimeManager tm = TimeManager.Instance;
+        if (tm == null || !tm.IsWinter || winterFirewoodPerHousePerDay <= 0)
+        {
+            if (isFreezing)
+            {
+                isFreezing = false;
+                lastDailyFirewoodConsumption = 0;
+                OnFoodStateChanged?.Invoke();
+            }
+            return;
+        }
+
+        int neededWood = GetDailyFirewoodDemand();
+        if (neededWood <= 0)
+        {
+            isFreezing = false;
+            lastDailyFirewoodConsumption = 0;
+            return;
+        }
+
+        int burned = ConsumeWoodFromVillageStorage(neededWood);
+        lastDailyFirewoodConsumption = burned;
+
+        if (burned < neededWood)
+        {
+            isFreezing = true;
+            InventoryHUD.ShowStatusMessage("Cold Snap! Out of Firewood — chop Wood to heat houses!", 4.0f);
+            VillageToastHUD.Push("Villagers Freezing!", "Out of Firewood — chop Wood to heat houses.", ToastCategory.Alert, Vector3.zero, duration: 9f, dedupeKey: "village_freezing", dedupeCooldownSeconds: 25f);
+        }
+        else
+        {
+            isFreezing = false;
+            int remainingWood = GetTotalVillageWood();
+            if (remainingWood < neededWood * 2)
+            {
+                InventoryHUD.ShowStatusMessage($"Low Firewood warning: {remainingWood} Wood left (-{neededWood}/day in Winter)", 3.0f);
+            }
+        }
+
+        OnFoodStateChanged?.Invoke();
+    }
+
+    private int ConsumeWoodFromVillageStorage(int amountNeeded)
+    {
+        if (amountNeeded <= 0) return 0;
+
+        int remaining = amountNeeded;
+        List<Inventory> woodBuffers = new List<Inventory>();
+        Inventory woodpileInv = null;
+
+        LogisticsManager lm = LogisticsManager.Instance;
+        if (lm != null)
+        {
+            IReadOnlyList<StorageNode> nodes = lm.RegisteredNodes;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                StorageNode node = nodes[i];
+                if (node == null || !node.isActiveAndEnabled || node.inventory == null) continue;
+
+                if (node.gameObject.name == "Woodpile")
+                {
+                    woodpileInv = node.inventory;
+                }
+                else if (node.Accepts(ResourceType.Wood) && !woodBuffers.Contains(node.inventory))
+                {
+                    woodBuffers.Add(node.inventory);
+                }
+            }
+        }
+
+        // Draw from Woodcutter buffers first, then fall back to main Woodpile.
+        for (int i = 0; i < woodBuffers.Count && remaining > 0; i++)
+        {
+            int taken = woodBuffers[i].Remove(ResourceType.Wood, remaining);
+            remaining -= taken;
+        }
+
+        if (remaining > 0)
+        {
+            if (woodpileInv == null)
+            {
+                GameObject wp = GameObject.Find("Woodpile");
+                if (wp != null) woodpileInv = wp.GetComponent<Inventory>();
+            }
+
+            if (woodpileInv != null)
+            {
+                int taken = woodpileInv.Remove(ResourceType.Wood, remaining);
+                remaining -= taken;
+            }
+        }
+
+        return amountNeeded - remaining;
     }
 
     public void ProcessDailyFoodUpkeep()
@@ -171,6 +413,9 @@ public class VillageFoodManager : MonoBehaviour
             }
 
             InventoryHUD.ShowStatusMessage("Famine! Out of Food — gather berries or build Farm Fields!", 4.2f);
+            RTSVillager firstHungry = alive.Count > 0 ? alive[0] : null;
+            Vector3 focusPos = firstHungry != null ? firstHungry.transform.position : Vector3.zero;
+            VillageToastHUD.Push("Villagers Starving!", "Out of Food — gather food or build farms.", ToastCategory.Alert, focusPos, firstHungry, duration: 9f, dedupeKey: "village_starving", dedupeCooldownSeconds: 25f);
         }
         else
         {
@@ -237,27 +482,20 @@ public class VillageFoodManager : MonoBehaviour
             }
         }
 
-        // 1. Draw from dedicated Granaries first.
+        // 1. Draw Bread, Meat, and Food from dedicated Granaries / Pastures / Bakeries first.
+        ResourceType[] edibleTypes = { ResourceType.Bread, ResourceType.Meat, ResourceType.Food };
         for (int i = 0; i < granaries.Count && remaining > 0; i++)
         {
-            int taken = granaries[i].Remove(ResourceType.Food, remaining);
-            remaining -= taken;
+            for (int e = 0; e < edibleTypes.Length && remaining > 0; e++)
+            {
+                remaining -= granaries[i].Remove(edibleTypes[e], remaining);
+            }
         }
 
-        // 2. Fall back to main Woodpile stockpile if needed.
-        if (remaining > 0)
+        // 2. Fall back to main Woodpile stockpile (and any ProducerBuffers via VillageStockpile) if needed.
+        for (int e = 0; e < edibleTypes.Length && remaining > 0; e++)
         {
-            if (woodpileInv == null)
-            {
-                GameObject wp = GameObject.Find("Woodpile");
-                if (wp != null) woodpileInv = wp.GetComponent<Inventory>();
-            }
-
-            if (woodpileInv != null)
-            {
-                int taken = woodpileInv.Remove(ResourceType.Food, remaining);
-                remaining -= taken;
-            }
+            remaining -= VillageStockpile.Remove(edibleTypes[e], remaining, woodpileInv);
         }
 
         return amountNeeded - remaining;

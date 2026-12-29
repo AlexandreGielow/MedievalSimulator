@@ -11,5 +11,16 @@ public enum ResourceType
     Sword,
     Bow,
     Spear,
-    Crossbow
+    Crossbow,
+    Planks,
+    IronIngot,
+    CutStone,
+    Shield,
+    Bread,
+    Meat,
+    Leather,
+    LeatherArmor,
+    MailArmor,
+    Wool,
+    Clothing
 }

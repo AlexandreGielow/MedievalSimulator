@@ -13,14 +13,15 @@ public class RTSCameraController : MonoBehaviour
     [Header("Panning (WASD / Arrow Keys)")]
     [SerializeField] private float panSpeed = 25f;
     [SerializeField] private float panSmoothing = 10f;
-    [SerializeField] private float panBoundsHalfExtent = 64f;
+    [SerializeField] private float panBoundsHalfExtent = 112f;
     [SerializeField] private float heightFollowSmoothing = 6f;
+    [SerializeField] private bool autoFocusPlayerVillageOnStart = true;
 
     [Header("Zoom (Mouse Scroll Wheel)")]
     [SerializeField] private float zoomSpeed = 6f;
     [SerializeField] private float zoomSmoothing = 10f;
     [SerializeField] private float minZoom = 10f;
-    [SerializeField] private float maxZoom = 60f;
+    [SerializeField] private float maxZoom = 82f;
 
     [Header("Rotation (Middle Mouse Drag / Q & E)")]
     [SerializeField] private float keyRotationSpeed = 90f;
@@ -63,8 +64,58 @@ public class RTSCameraController : MonoBehaviour
         _targetZoom = _currentZoom;
     }
 
+    private void Start()
+    {
+        Terrain t = Terrain.activeTerrain ?? FindAnyObjectByType<Terrain>();
+        if (t != null && t.terrainData != null)
+        {
+            float half = Mathf.Min(t.terrainData.size.x, t.terrainData.size.z) * 0.44f;
+            if (half > panBoundsHalfExtent)
+            {
+                panBoundsHalfExtent = half;
+            }
+        }
+
+        if (autoFocusPlayerVillageOnStart)
+        {
+            Transform focus = null;
+            if (KeepBuilding.Instance != null)
+            {
+                focus = KeepBuilding.Instance.transform;
+            }
+            else
+            {
+                GameObject campfire = GameObject.Find("Campfire");
+                if (campfire != null) focus = campfire.transform;
+            }
+
+            if (focus != null)
+            {
+                Vector3 pos = focus.position;
+                pos.x = Mathf.Clamp(pos.x, -panBoundsHalfExtent, panBoundsHalfExtent);
+                pos.z = Mathf.Clamp(pos.z, -panBoundsHalfExtent, panBoundsHalfExtent);
+                pos.y = TerrainUtility.SampleHeight(pos);
+                _targetPosition = pos;
+                transform.position = pos;
+            }
+        }
+    }
+
+    public void FocusOnPosition(Vector3 worldPos)
+    {
+        _targetPosition.x = Mathf.Clamp(worldPos.x, -panBoundsHalfExtent, panBoundsHalfExtent);
+        _targetPosition.z = Mathf.Clamp(worldPos.z, -panBoundsHalfExtent, panBoundsHalfExtent);
+    }
+
     private void Update()
     {
+        if (TitleScreenHUD.IsTitleActive)
+        {
+            _targetYaw += 6.5f * Time.unscaledDeltaTime;
+            ApplySmoothing();
+            return;
+        }
+
         HandlePanInput();
         HandleRotationInput();
         HandleZoomInput();

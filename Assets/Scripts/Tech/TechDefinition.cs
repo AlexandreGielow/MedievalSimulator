@@ -22,6 +22,7 @@ public class TechDefinition : ScriptableObject
     [TextArea(2, 4)] public string description = string.Empty;
     public Sprite icon;
     public TechCategory category = TechCategory.Economy;
+    [Range(1, 3)] public int requiredKeepLevel = 1; // 1 = Age I Campfire, 2 = Age II Wooden Hall, 3 = Age III Stone Keep
 
     [Header("Research Cost & Time")]
     [Min(0)] public int woodCost = 6;
@@ -51,37 +52,40 @@ public class TechDefinition : ScriptableObject
     public float rangedDamageBonus = 0f;
     [Tooltip("Defensive structure (Wall, Gate, Watchtower) max HP bonus (e.g. 0.35 = +35%).")]
     public float wallHpBonus = 0f;
+    [Tooltip("Trade gold & tax yield multiplier bonus (e.g. 0.20 = +20%).")]
+    public float tradeAndTaxBonus = 0f;
     [Tooltip("Optional building definition name unlocked by this tech.")]
     public string unlocksBuildingId = string.Empty;
 
+    public string GetAgeLabel()
+    {
+        if (requiredKeepLevel >= 3) return "Age III (Stone Keep)";
+        if (requiredKeepLevel == 2) return "Age II (Wooden Hall)";
+        return "Age I (Campfire)";
+    }
+
+    public float EffectiveResearchSeconds => Mathf.Max(1f, researchSeconds * GamePacingProfile.Active.researchTimeMultiplier);
+
     public bool CanAfford(Inventory stockpile, VillageFoodManager foodManager = null)
     {
-        if (woodCost > 0 && (stockpile == null || !stockpile.HasAmount(ResourceType.Wood, woodCost)))
-        {
-            return false;
-        }
+        GamePacingProfile p = GamePacingProfile.Active;
+        int w = p.ScaleResearchCost(woodCost);
+        int s = p.ScaleResearchCost(stoneCost);
+        int i = p.ScaleResearchCost(ironCost);
+        int g = p.ScaleResearchCost(goldCost);
+        int f = p.ScaleResearchCost(foodCost);
 
-        if (stoneCost > 0 && (stockpile == null || !stockpile.HasAmount(ResourceType.Stone, stoneCost)))
-        {
-            return false;
-        }
+        if (w > 0 && !VillageStockpile.Has(ResourceType.Wood, w, stockpile)) return false;
+        if (s > 0 && !VillageStockpile.Has(ResourceType.Stone, s, stockpile)) return false;
+        if (i > 0 && !VillageStockpile.Has(ResourceType.Iron, i, stockpile)) return false;
+        if (g > 0 && !VillageStockpile.Has(ResourceType.Gold, g, stockpile)) return false;
 
-        if (ironCost > 0 && (stockpile == null || !stockpile.HasAmount(ResourceType.Iron, ironCost)))
-        {
-            return false;
-        }
-
-        if (goldCost > 0 && (stockpile == null || !stockpile.HasAmount(ResourceType.Gold, goldCost)))
-        {
-            return false;
-        }
-
-        if (foodCost > 0)
+        if (f > 0)
         {
             int totalFood = foodManager != null
                 ? foodManager.GetTotalVillageFood()
-                : (stockpile != null ? stockpile.GetAmount(ResourceType.Food) : 0);
-            if (totalFood < foodCost)
+                : VillageStockpile.GetTotal(ResourceType.Food, stockpile);
+            if (totalFood < f)
             {
                 return false;
             }
@@ -97,20 +101,27 @@ public class TechDefinition : ScriptableObject
             return false;
         }
 
-        if (woodCost > 0 && stockpile != null) stockpile.Remove(ResourceType.Wood, woodCost);
-        if (stoneCost > 0 && stockpile != null) stockpile.Remove(ResourceType.Stone, stoneCost);
-        if (ironCost > 0 && stockpile != null) stockpile.Remove(ResourceType.Iron, ironCost);
-        if (goldCost > 0 && stockpile != null) stockpile.Remove(ResourceType.Gold, goldCost);
+        GamePacingProfile p = GamePacingProfile.Active;
+        int w = p.ScaleResearchCost(woodCost);
+        int s = p.ScaleResearchCost(stoneCost);
+        int i = p.ScaleResearchCost(ironCost);
+        int g = p.ScaleResearchCost(goldCost);
+        int f = p.ScaleResearchCost(foodCost);
 
-        if (foodCost > 0)
+        if (w > 0) VillageStockpile.Remove(ResourceType.Wood, w, stockpile);
+        if (s > 0) VillageStockpile.Remove(ResourceType.Stone, s, stockpile);
+        if (i > 0) VillageStockpile.Remove(ResourceType.Iron, i, stockpile);
+        if (g > 0) VillageStockpile.Remove(ResourceType.Gold, g, stockpile);
+
+        if (f > 0)
         {
             if (foodManager != null)
             {
-                foodManager.ConsumeVillageFood(foodCost);
+                foodManager.ConsumeVillageFood(f);
             }
-            else if (stockpile != null)
+            else
             {
-                stockpile.Remove(ResourceType.Food, foodCost);
+                VillageStockpile.Remove(ResourceType.Food, f, stockpile);
             }
         }
 
@@ -129,13 +140,38 @@ public class TechDefinition : ScriptableObject
 
     public string GetCostLabel()
     {
-        StringBuilder sb = new StringBuilder(32);
-        if (woodCost > 0) AppendPart(sb, $"{woodCost}W");
-        if (stoneCost > 0) AppendPart(sb, $"{stoneCost}S");
-        if (ironCost > 0) AppendPart(sb, $"{ironCost}I");
-        if (foodCost > 0) AppendPart(sb, $"{foodCost}F");
-        if (goldCost > 0) AppendPart(sb, $"{goldCost}G");
+        StringBuilder sb = new StringBuilder(48);
+        if (woodCost > 0) AppendPart(sb, $"{woodCost} Wood");
+        if (stoneCost > 0) AppendPart(sb, $"{stoneCost} Stone");
+        if (ironCost > 0) AppendPart(sb, $"{ironCost} Iron");
+        if (foodCost > 0) AppendPart(sb, $"{foodCost} Food");
+        if (goldCost > 0) AppendPart(sb, $"{goldCost} Gold");
         return sb.Length > 0 ? sb.ToString() : "Free";
+    }
+
+    /// <summary>
+    /// Full resource names with color-coded Have / Need readouts (green when affordable, red when missing).
+    /// </summary>
+    public string GetDetailedRichCostLabel(Inventory stockpile, VillageFoodManager foodManager = null)
+    {
+        StringBuilder sb = new StringBuilder(128);
+        AppendRichCost(sb, "Wood", woodCost, VillageStockpile.GetTotal(ResourceType.Wood, stockpile));
+        AppendRichCost(sb, "Stone", stoneCost, VillageStockpile.GetTotal(ResourceType.Stone, stockpile));
+        AppendRichCost(sb, "Iron", ironCost, VillageStockpile.GetTotal(ResourceType.Iron, stockpile));
+        int totalFood = foodManager != null
+            ? foodManager.GetTotalVillageFood()
+            : VillageStockpile.GetTotal(ResourceType.Food, stockpile);
+        AppendRichCost(sb, "Food", foodCost, totalFood);
+        AppendRichCost(sb, "Gold", goldCost, VillageStockpile.GetTotal(ResourceType.Gold, stockpile));
+        return sb.Length > 0 ? sb.ToString() : "<color=#7BE082>Free</color>";
+    }
+
+    private static void AppendRichCost(StringBuilder sb, string label, int need, int have)
+    {
+        if (need <= 0) return;
+        if (sb.Length > 0) sb.Append("  ");
+        string hex = have >= need ? "#7BE082" : "#FF7066";
+        sb.Append("<color=").Append(hex).Append('>').Append(label).Append(": ").Append(have).Append('/').Append(need).Append("</color>");
     }
 
     public string GetBonusSummary()

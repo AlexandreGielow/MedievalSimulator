@@ -35,11 +35,23 @@ public class TechManager : MonoBehaviour
 
     public TechDefinition ActiveTech => activeTech;
     public float ResearchProgress => researchProgress;
-    public float NormalizedProgress => activeTech != null && activeTech.researchSeconds > 0.01f
-        ? Mathf.Clamp01(researchProgress / activeTech.researchSeconds)
+    public float NormalizedProgress => activeTech != null && activeTech.EffectiveResearchSeconds > 0.01f
+        ? Mathf.Clamp01(researchProgress / activeTech.EffectiveResearchSeconds)
         : 0f;
     public int UnlockedCount => _unlockedTechIds.Count;
-    public bool HasResearchHall => ResearchHallBuilding.ActiveHalls.Count > 0;
+    public bool HasResearchHall
+    {
+        get
+        {
+            for (int i = ResearchHallBuilding.ActiveHalls.Count - 1; i >= 0; i--)
+            {
+                if (ResearchHallBuilding.ActiveHalls[i] == null) ResearchHallBuilding.ActiveHalls.RemoveAt(i);
+            }
+            if (ResearchHallBuilding.ActiveHalls.Count > 0) return true;
+            ResearchHallBuilding any = FindAnyObjectByType<ResearchHallBuilding>();
+            return any != null && any.isActiveAndEnabled;
+        }
+    }
 
     public event Action<TechDefinition> OnTechUnlocked;
     public event Action OnTechStateChanged;
@@ -88,7 +100,7 @@ public class TechManager : MonoBehaviour
         float speedMult = GetResearchSpeedMultiplier();
         researchProgress += Time.deltaTime * timeMult * speedMult;
 
-        if (researchProgress >= Mathf.Max(0.1f, activeTech.researchSeconds))
+        if (researchProgress >= Mathf.Max(0.1f, activeTech.EffectiveResearchSeconds))
         {
             CompleteActiveResearch();
         }
@@ -120,6 +132,28 @@ public class TechManager : MonoBehaviour
             }
         }
         return total;
+    }
+
+    public float GetTradeAndTaxBonusMultiplier()
+    {
+        float bonus = 0f;
+        for (int i = 0; i < allTechs.Count; i++)
+        {
+            TechDefinition td = allTechs[i];
+            if (td != null && IsTechUnlocked(td.techId)) bonus += td.tradeAndTaxBonus;
+        }
+        return 1f + bonus;
+    }
+
+    public bool StartResearchById(string techId)
+    {
+        if (string.IsNullOrEmpty(techId)) return false;
+        if (_techById.Count == 0) RebuildLookup();
+        if (_techById.TryGetValue(techId, out TechDefinition tech) && tech != null)
+        {
+            return StartResearch(tech);
+        }
+        return false;
     }
 
     public bool IsTechUnlocked(string techId)
@@ -207,9 +241,16 @@ public class TechManager : MonoBehaviour
         return string.Join(" ", parts);
     }
 
+    public bool IsKeepLevelMet(TechDefinition tech)
+    {
+        if (tech == null) return false;
+        return KeepBuilding.CurrentKeepLevel >= Mathf.Clamp(tech.requiredKeepLevel, 1, 3);
+    }
+
     public bool ArePrerequisitesMet(TechDefinition tech)
     {
         if (tech == null) return false;
+        if (!IsKeepLevelMet(tech)) return false;
         if (tech.prerequisites == null || tech.prerequisites.Length == 0) return true;
 
         for (int i = 0; i < tech.prerequisites.Length; i++)
@@ -259,6 +300,12 @@ public class TechManager : MonoBehaviour
         if (activeTech != null)
         {
             reason = $"Already researching {activeTech.displayName}.";
+            return false;
+        }
+
+        if (!IsKeepLevelMet(tech))
+        {
+            reason = $"Requires Keep Lv. {tech.requiredKeepLevel} ({tech.GetAgeLabel()})!";
             return false;
         }
 
@@ -443,7 +490,17 @@ public class TechManager : MonoBehaviour
             researchProgress = Mathf.Clamp(savedProgress, 0f, Mathf.Max(0.1f, activeTech.researchSeconds));
         }
 
+        // Notify listeners for every restored tech so villagers, walls, and tools immediately reflect unlocked bonuses.
+        foreach (string id in _unlockedTechIds)
+        {
+            if (_techById.TryGetValue(id, out TechDefinition unlockedTech) && unlockedTech != null)
+            {
+                OnTechUnlocked?.Invoke(unlockedTech);
+            }
+        }
+
         OnTechStateChanged?.Invoke();
+        Debug.Log($"[TechManager] Restored {_unlockedTechIds.Count} unlocked tech(s) from save.");
     }
 
     private void CompleteActiveResearch()

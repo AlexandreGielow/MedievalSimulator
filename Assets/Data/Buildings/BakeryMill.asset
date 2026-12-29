@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: BakeryMill
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Bakery Mill
+  category: 0
+  icon: {fileID: 2800000, guid: 96800ff012c9ce946855361a48a915cf, type: 3}
+  description: Refines 1 Food into 3 Bread (3x food multiplier & Bread variety bonus).
+  woodCost: 10
+  stoneCost: 6
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 4.8, y: 5.2, z: 4.8}
+  prefab: {fileID: 951549539125733207, guid: ca4572f1004fbcc4dada066edd87ec5c, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 1
+  baseStorageCapacity: 30
+  maxLevel: 3
+  requiredTechId: 

@@ -19,9 +19,15 @@ MonoBehaviour:
   woodCost: 5
   stoneCost: 0
   ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
   footprintSize: {x: 3.6, y: 2.4, z: 3.2}
   prefab: {fileID: 7986433925176207457, guid: f4080a27de2e9c246988cbb73b67ace3, type: 3}
   requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
   hasInventory: 1
   baseStorageCapacity: 25
   maxLevel: 3

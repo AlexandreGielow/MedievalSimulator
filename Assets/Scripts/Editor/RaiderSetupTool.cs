@@ -22,7 +22,7 @@ public static class RaiderSetupTool
     private const string SwordPrefabPath = "Assets/Prefabs/Tools/Tool_Sword.prefab";
     private const string AxePrefabPath = "Assets/Prefabs/Tools/Tool_Axe.prefab";
 
-    private const float TargetRaiderHeight = 1.94f;
+    private const float TargetRaiderHeight = 1.80f;
     private const float CapsuleFeetLocalY = -1.0f;
 
     private static readonly HashSet<string> RaiderParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

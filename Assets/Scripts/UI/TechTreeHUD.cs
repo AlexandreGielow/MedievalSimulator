@@ -23,9 +23,11 @@ public class TechTreeHUD : MonoBehaviour
     private static readonly List<Rect> ActiveHudRects = new List<Rect>(4);
 
     [SerializeField] private bool isPanelOpen = false;
+    public bool IsOpen => isPanelOpen;
 
     private RTSUnitSelector _selector;
-    private readonly List<TechDefinition> _branchBuffer = new List<TechDefinition>(6);
+    private readonly List<TechDefinition> _branchBuffer = new List<TechDefinition>(12);
+    private int _selectedBranchFilter = -1; // -1 = All, 0..3 = TechCategory
 
     private GUIStyle _headerStyle;
     private GUIStyle _subHeaderStyle;
@@ -52,6 +54,20 @@ public class TechTreeHUD : MonoBehaviour
     private Texture2D _lineMutedTex;
 
     public bool IsPanelOpen => isPanelOpen;
+
+    public static TechTreeHUD EnsureInstance()
+    {
+        if (Instance != null) return Instance;
+        TechTreeHUD existing = FindAnyObjectByType<TechTreeHUD>();
+        if (existing != null)
+        {
+            Instance = existing;
+            return existing;
+        }
+        GameObject gm = GameObject.Find("GameManager");
+        if (gm != null) return gm.AddComponent<TechTreeHUD>();
+        return new GameObject("TechTreeHUD").AddComponent<TechTreeHUD>();
+    }
 
     public static bool IsPointerOverHUD(Vector2 screenPosition)
     {
@@ -120,9 +136,9 @@ public class TechTreeHUD : MonoBehaviour
         Keyboard kb = Keyboard.current;
         if (kb == null) return;
 
-        if (kb.tKey.wasPressedThisFrame)
+        if (kb.tKey.wasPressedThisFrame && !SettingsMenuHUD.IsMenuOpen)
         {
-            TechManager mgr = TechManager.Instance;
+            TechManager mgr = TechManager.Instance != null ? TechManager.Instance : FindAnyObjectByType<TechManager>();
             if (isPanelOpen)
             {
                 isPanelOpen = false;
@@ -185,7 +201,7 @@ public class TechTreeHUD : MonoBehaviour
 
     private void OnGUI()
     {
-        TechManager mgr = TechManager.Instance;
+        TechManager mgr = TechManager.Instance != null ? TechManager.Instance : FindAnyObjectByType<TechManager>();
         if (mgr == null || mgr.allTechs == null || mgr.allTechs.Count == 0)
         {
             return;
@@ -237,10 +253,10 @@ public class TechTreeHUD : MonoBehaviour
 
     private void DrawFullTechTreePanel(TechManager mgr)
     {
-        float panelW = Mathf.Min(Screen.width - 48f, 820f);
-        float panelH = Mathf.Min(Screen.height - 150f, 456f);
+        float panelW = Mathf.Min(Screen.width - 36f, 920f);
+        float panelH = Mathf.Min(Screen.height - 110f, 560f);
         float panelX = (Screen.width - panelW) * 0.5f;
-        float panelY = Mathf.Max(62f, (Screen.height - panelH) * 0.48f);
+        float panelY = Mathf.Max(52f, (Screen.height - panelH) * 0.48f);
 
         Rect borderRect = new Rect(panelX - 2f, panelY - 2f, panelW + 4f, panelH + 4f);
         Rect panelRect = new Rect(panelX, panelY, panelW, panelH);
@@ -249,13 +265,15 @@ public class TechTreeHUD : MonoBehaviour
         GUI.DrawTexture(borderRect, _goldBorderTex);
         GUI.DrawTexture(panelRect, _panelBgTex);
 
-        // Header bar.
+        // Header bar with current Keep Age badge.
         Rect headerRect = new Rect(panelX, panelY, panelW, 40f);
         GUI.DrawTexture(headerRect, _headerBgTex);
 
         int scholars = mgr.GetTotalActiveScholars();
         float speedMult = mgr.GetResearchSpeedMultiplier();
-        string title = $"TECHNOLOGY TREE   |   Unlocked: {mgr.UnlockedCount}/{mgr.allTechs.Count}   |   Scholars: {scholars} ({speedMult:0.0}x Speed)";
+        int keepLvl = KeepBuilding.CurrentKeepLevel;
+        string ageLabel = keepLvl >= 3 ? "Age III: Stone Keep" : (keepLvl == 2 ? "Age II: Wooden Hall" : "Age I: Campfire");
+        string title = $"TECHNOLOGY TREE   |   {ageLabel} (Keep Lv.{keepLvl})   |   Unlocked: {mgr.UnlockedCount}/{mgr.allTechs.Count}   |   Scholars: {scholars} ({speedMult:0.0}x)";
         GUI.Label(new Rect(panelX + 14f, panelY + 8f, panelW - 96f, 24f), title, _headerStyle);
 
         if (GUI.Button(new Rect(panelX + panelW - 76f, panelY + 7f, 64f, 26f), "Close", _buttonStyle))
@@ -266,7 +284,7 @@ public class TechTreeHUD : MonoBehaviour
 
         // Active research bar strip.
         float stripY = panelY + 46f;
-        Rect stripRect = new Rect(panelX + 12f, stripY, panelW - 24f, 46f);
+        Rect stripRect = new Rect(panelX + 12f, stripY, panelW - 24f, 44f);
         GUI.DrawTexture(stripRect, _headerBgTex);
 
         if (mgr.ActiveTech != null)
@@ -278,11 +296,11 @@ public class TechTreeHUD : MonoBehaviour
             string activeLabel = $"Researching: {mgr.ActiveTech.displayName}  —  {mgr.ActiveTech.GetBonusSummary()}  ({pct}%, ~{eta:0}s left)";
             GUI.Label(new Rect(stripRect.x + 10f, stripRect.y + 4f, stripRect.width - 106f, 20f), activeLabel, _subHeaderStyle);
 
-            Rect barBg = new Rect(stripRect.x + 10f, stripRect.y + 28f, stripRect.width - 112f, 10f);
+            Rect barBg = new Rect(stripRect.x + 10f, stripRect.y + 26f, stripRect.width - 112f, 10f);
             GUI.DrawTexture(barBg, _progressBgTex);
             GUI.DrawTexture(new Rect(barBg.x, barBg.y, barBg.width * mgr.NormalizedProgress, barBg.height), _progressFillTex);
 
-            if (GUI.Button(new Rect(stripRect.xMax - 88f, stripRect.y + 9f, 78f, 28f), "Cancel", _buttonStyle))
+            if (GUI.Button(new Rect(stripRect.xMax - 88f, stripRect.y + 8f, 78f, 28f), "Cancel", _buttonStyle))
             {
                 mgr.CancelActiveResearch(refund: true);
             }
@@ -290,66 +308,76 @@ public class TechTreeHUD : MonoBehaviour
         else
         {
             string hint = mgr.HasResearchHall
-                ? "Select an Available technology below to start research.  Tip: Right-click a Research Hall with villagers to assign Scholars (+50% speed each)."
-                : "Construct a Research Hall (Economy tab in Build Menu [B]) to unlock research.";
-            GUI.Label(new Rect(stripRect.x + 10f, stripRect.y + 12f, stripRect.width - 20f, 22f), hint, _subHeaderStyle);
+                ? "Select an Available technology below. Upgrade your Keep (Campfire -> Wooden Hall -> Stone Keep) to unlock Age II & Age III!"
+                : "Construct a Research Hall (Civic tab in Build Menu [B]) to unlock research.";
+            GUI.Label(new Rect(stripRect.x + 10f, stripRect.y + 11f, stripRect.width - 20f, 22f), hint, _subHeaderStyle);
         }
 
-        // 4 Branch columns.
-        float colsY = stripY + 56f;
-        float colsH = panelRect.yMax - colsY - 12f;
-        float gap = 10f;
-        float colW = (panelW - 24f - gap * (BranchOrder.Length - 1)) / BranchOrder.Length;
-
-        for (int b = 0; b < BranchOrder.Length; b++)
+        // Branch filter bar (All / Economy / Military / Defense / Civic).
+        float filterY = stripY + 50f;
+        string[] filterNames = { "All Branches", "Economy", "Military", "Defense", "Civic" };
+        float fx = panelX + 12f;
+        for (int f = 0; f < filterNames.Length; f++)
         {
-            TechCategory branch = BranchOrder[b];
-            float colX = panelX + 12f + b * (colW + gap);
+            int filterVal = f - 1;
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = _selectedBranchFilter == filterVal ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+            if (GUI.Button(new Rect(fx, filterY, 104f, 24f), filterNames[f], _buttonStyle))
+            {
+                _selectedBranchFilter = filterVal;
+            }
+            GUI.backgroundColor = prevBg;
+            fx += 110f;
+        }
 
-            // Branch header.
-            Rect colHeader = new Rect(colX, colsY, colW, 24f);
-            GUI.DrawTexture(colHeader, _headerBgTex);
-            GUI.Label(colHeader, branch.ToString().ToUpperInvariant(), _branchTitleStyle);
+        // 3 Age Rows: Age I (Keep Lv.1), Age II (Keep Lv.2), Age III (Keep Lv.3).
+        float rowsY = filterY + 32f;
+        float availH = panelRect.yMax - rowsY - 10f;
+        float rowGap = 8f;
+        float rowH = (availH - rowGap * 2f) / 3f;
 
-            // Gather & order techs in this branch (Tier 1 without prereqs first, then Tier 2+).
+        string[] ageHeaders =
+        {
+            "AGE I — CAMPFIRE (Keep Lv. 1)",
+            "AGE II — WOODEN HALL (Keep Lv. 2)",
+            "AGE III — STONE KEEP (Keep Lv. 3)"
+        };
+
+        for (int age = 1; age <= 3; age++)
+        {
+            float ry = rowsY + (age - 1) * (rowH + rowGap);
+            bool ageUnlocked = keepLvl >= age;
+
+            Rect ageHdr = new Rect(panelX + 12f, ry, panelW - 24f, 22f);
+            GUI.DrawTexture(ageHdr, _headerBgTex);
+            Color prevCol = GUI.contentColor;
+            GUI.contentColor = ageUnlocked ? new Color(0.96f, 0.84f, 0.48f) : new Color(0.76f, 0.56f, 0.50f);
+            string hdrTxt = ageUnlocked ? ageHeaders[age - 1] : $"{ageHeaders[age - 1]}   [REQUIRES KEEP LV. {age}]";
+            GUI.Label(new Rect(ageHdr.x + 8f, ageHdr.y + 2f, ageHdr.width - 16f, 18f), hdrTxt, _branchTitleStyle);
+            GUI.contentColor = prevCol;
+
             _branchBuffer.Clear();
             for (int i = 0; i < mgr.allTechs.Count; i++)
             {
                 TechDefinition t = mgr.allTechs[i];
-                if (t != null && t.category == branch)
-                {
-                    _branchBuffer.Add(t);
-                }
+                if (t == null) continue;
+                if (Mathf.Clamp(t.requiredKeepLevel, 1, 3) != age) continue;
+                if (_selectedBranchFilter >= 0 && (int)t.category != _selectedBranchFilter) continue;
+                _branchBuffer.Add(t);
             }
 
-            _branchBuffer.Sort((a, c) =>
-            {
-                int aPrereqs = a.prerequisites != null ? a.prerequisites.Length : 0;
-                int cPrereqs = c.prerequisites != null ? c.prerequisites.Length : 0;
-                return aPrereqs.CompareTo(cPrereqs);
-            });
+            if (_branchBuffer.Count == 0) continue;
 
-            float cardY = colsY + 32f;
-            float cardH = Mathf.Min(132f, (colsH - 58f) * 0.5f);
-            float connectorH = 22f;
+            float cardY = ry + 26f;
+            float cardH = Mathf.Max(78f, rowH - 28f);
+            float cardGap = 8f;
+            int cols = Mathf.Max(3, _branchBuffer.Count);
+            float cardW = (panelW - 24f - cardGap * (cols - 1)) / cols;
 
             for (int i = 0; i < _branchBuffer.Count; i++)
             {
-                TechDefinition tech = _branchBuffer[i];
-
-                // Draw prerequisite connector line/arrow if this tech depends on a previous tech.
-                if (i > 0 && tech.prerequisites != null && tech.prerequisites.Length > 0)
-                {
-                    bool prereqMet = mgr.ArePrerequisitesMet(tech);
-                    float cx = colX + colW * 0.5f;
-                    GUI.DrawTexture(new Rect(cx - 1.5f, cardY - connectorH + 2f, 3f, connectorH - 8f),
-                        prereqMet ? _lineGoldTex : _lineMutedTex);
-                    GUI.Label(new Rect(cx - 10f, cardY - 14f, 20f, 16f), "▼", _arrowStyle);
-                }
-
-                Rect cardRect = new Rect(colX, cardY, colW, cardH);
-                DrawTechCard(cardRect, tech, mgr);
-                cardY += cardH + connectorH;
+                Rect cardRect = new Rect(panelX + 12f + i * (cardW + cardGap), cardY, cardW, cardH);
+                DrawTechCard(cardRect, _branchBuffer[i], mgr);
             }
         }
     }
@@ -402,30 +430,42 @@ public class TechTreeHUD : MonoBehaviour
         // Bonus summary.
         GUI.Label(new Rect(rect.x + 8f, rect.y + 28f, rect.width - 16f, 38f), tech.GetBonusSummary(), _cardBonusStyle);
 
-        // Cost & time or prerequisite note.
-        if (state == TechState.Locked && tech.prerequisites != null && tech.prerequisites.Length > 0 && tech.prerequisites[0] != null)
+        // Cost & time or Keep/prerequisite lock note.
+        if (state == TechState.Locked && !mgr.IsKeepLevelMet(tech))
         {
-            GUI.Label(new Rect(rect.x + 8f, rect.y + 72f, rect.width - 16f, 20f),
+            GUI.Label(new Rect(rect.x + 8f, rect.y + 64f, rect.width - 16f, 20f),
+                $"Requires Keep Lv. {tech.requiredKeepLevel}", _cardMetaStyle);
+        }
+        else if (state == TechState.Locked && tech.prerequisites != null && tech.prerequisites.Length > 0 && tech.prerequisites[0] != null)
+        {
+            GUI.Label(new Rect(rect.x + 8f, rect.y + 64f, rect.width - 16f, 20f),
                 $"Requires: {tech.prerequisites[0].displayName}", _cardMetaStyle);
         }
         else if (state == TechState.Researching)
         {
-            Rect barBg = new Rect(rect.x + 8f, rect.y + 78f, rect.width - 16f, 10f);
+            Rect barBg = new Rect(rect.x + 8f, rect.y + 68f, rect.width - 16f, 10f);
             GUI.DrawTexture(barBg, _progressBgTex);
             GUI.DrawTexture(new Rect(barBg.x, barBg.y, barBg.width * mgr.NormalizedProgress, barBg.height), _progressFillTex);
         }
 
         string footer = state == TechState.Unlocked
-            ? "Active Village Bonus"
-            : $"{tech.GetCostLabel()}  |  {tech.researchSeconds:0}s";
-        GUI.Label(new Rect(rect.x + 8f, rect.yMax - 24f, rect.width - 16f, 18f), footer, _cardMetaStyle);
+            ? "<color=#7BE082>Active Village Bonus</color>"
+            : $"{tech.GetDetailedRichCostLabel(mgr.stockpileInventory, VillageFoodManager.Instance)}  |  {tech.researchSeconds:0}s";
+        bool prevRich = _cardMetaStyle.richText;
+        _cardMetaStyle.richText = true;
+        GUI.Label(new Rect(rect.x + 8f, rect.yMax - 22f, rect.width - 16f, 20f), footer, _cardMetaStyle);
+        _cardMetaStyle.richText = prevRich;
 
-        // Interactive click for available techs.
+        // Interactive click for available techs (routed via GameCommandDispatcher for LAN Co-op sync).
         if (state == TechState.Available)
         {
             if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
             {
-                mgr.StartResearch(tech);
+                GameCommandDispatcher.Dispatch(new StartResearchCmd
+                {
+                    senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                    techId = tech.techId
+                });
             }
         }
     }

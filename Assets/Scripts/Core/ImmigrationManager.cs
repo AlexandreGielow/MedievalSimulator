@@ -24,8 +24,15 @@ public class ImmigrationManager : MonoBehaviour
     [SerializeField] private float spawnOffsetRadius = 3.0f;
     [SerializeField] private float navMeshSampleRadius = 6.0f;
 
+    [Header("Immigration Cycle")]
+    [Min(1)] public int daysBetweenImmigrants = 15;
+    [Tooltip("When enabled, idle civilians gather near Campfire/Tavern at dusk and walk toward their home at night.")]
+    public bool enableDailyRoutine = true;
+
     [Header("Runtime Counter")]
     [SerializeField] private int nextVillagerNumber = 4;
+    [SerializeField] private int monthsSinceLastImmigrant = 0;
+    [SerializeField] private int daysSinceLastImmigrant = 0;
 
     public event Action OnPopulationOrHousingChanged;
 
@@ -33,6 +40,18 @@ public class ImmigrationManager : MonoBehaviour
     {
         get => nextVillagerNumber;
         set => nextVillagerNumber = Mathf.Max(1, value);
+    }
+
+    public int MonthsSinceLastImmigrant
+    {
+        get => monthsSinceLastImmigrant;
+        set => monthsSinceLastImmigrant = Mathf.Max(0, value);
+    }
+
+    public int DaysSinceLastImmigrant
+    {
+        get => daysSinceLastImmigrant;
+        set => daysSinceLastImmigrant = Mathf.Max(0, value);
     }
 
     public int CurrentPopulation
@@ -127,6 +146,7 @@ public class ImmigrationManager : MonoBehaviour
 
         Instance = this;
         ResolveReferences();
+        EnsureApprovalManager();
     }
 
     private void OnEnable()
@@ -139,6 +159,7 @@ public class ImmigrationManager : MonoBehaviour
         ResolveReferences();
         BindTimeManager();
         SyncNextVillagerNumberFromScene();
+        AssignHomelessVillagersToOpenHouses();
         NotifyStateChanged();
     }
 
@@ -147,6 +168,7 @@ public class ImmigrationManager : MonoBehaviour
         if (TimeManager.Instance != null)
         {
             TimeManager.Instance.OnNewMonth -= HandleNewMonth;
+            TimeManager.Instance.OnDayChanged -= HandleDayChanged;
         }
     }
 
@@ -161,7 +183,7 @@ public class ImmigrationManager : MonoBehaviour
     private void Update()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.iKey.wasPressedThisFrame)
+        if (keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed) && keyboard.iKey.wasPressedThisFrame)
         {
             DebugSpawnImmigrant();
         }
@@ -173,9 +195,38 @@ public class ImmigrationManager : MonoBehaviour
         TrySpawnImmigrant(true);
     }
 
+    private void HandleDayChanged(int month, int day)
+    {
+        daysSinceLastImmigrant++;
+
+        int interval = Mathf.Max(1, Mathf.RoundToInt(GamePacingProfile.Active.immigrationIntervalDays));
+        if (daysSinceLastImmigrant < interval)
+        {
+            return;
+        }
+
+        // Respect existing approval pause (<25%) and starvation gates.
+        VillageApprovalManager approvalMgr = VillageApprovalManager.Instance;
+        if (approvalMgr != null && approvalMgr.Approval < 25)
+        {
+            if (TotalFreeSlots > 0)
+            {
+                InventoryHUD.ShowStatusMessage($"Immigration paused due to low approval ({approvalMgr.Approval}%)!", 3.0f);
+            }
+            return;
+        }
+
+        // Spawn 1 villager at a time only when a built HouseBuilding has a vacant slot.
+        if (TrySpawnImmigrant(false))
+        {
+            daysSinceLastImmigrant = 0;
+            monthsSinceLastImmigrant = 0;
+        }
+    }
+
     private void HandleNewMonth(int newMonth)
     {
-        TrySpawnImmigrant(false);
+        // Immigration is now driven every 15 in-game days via HandleDayChanged (1 villager at a time).
     }
 
     public bool TrySpawnImmigrant(bool showToastWhenFull)
@@ -221,6 +272,7 @@ public class ImmigrationManager : MonoBehaviour
         }
 
         targetHouse.TryAssignResident(spawned);
+        AssignHomelessVillagersToOpenHouses();
         NotifyStateChanged();
 
         string msg = $"New villager arrived! ({villagerName})";
@@ -338,6 +390,70 @@ public class ImmigrationManager : MonoBehaviour
         return UnityEngine.Random.Range(0, tunicMaterials.Length);
     }
 
+    /// <summary>
+    /// Automatically assigns any alive villager without an active house assignment to
+    /// the first open HouseBuilding slot.
+    /// </summary>
+    public int AssignHomelessVillagersToOpenHouses()
+    {
+        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        int assigned = 0;
+
+        for (int i = 0; i < all.Length; i++)
+        {
+            RTSVillager v = all[i];
+            if (v == null || !v.IsAlive) continue;
+
+            // Check if already assigned to a valid active house.
+            if (!string.IsNullOrEmpty(v.assignedHouseId) && FindHouseById(v.assignedHouseId) != null)
+            {
+                continue;
+            }
+
+            HouseBuilding openHouse = FindFirstHouseWithOpenSlot();
+            if (openHouse == null)
+            {
+                break;
+            }
+
+            if (openHouse.TryAssignResident(v))
+            {
+                assigned++;
+            }
+        }
+
+        if (assigned > 0)
+        {
+            NotifyStateChanged();
+        }
+
+        return assigned;
+    }
+
+    public static HouseBuilding FindHouseById(string houseId)
+    {
+        if (string.IsNullOrEmpty(houseId)) return null;
+
+        for (int i = RegisteredHouses.Count - 1; i >= 0; i--)
+        {
+            HouseBuilding h = RegisteredHouses[i];
+            if (h == null)
+            {
+                RegisteredHouses.RemoveAt(i);
+                continue;
+            }
+
+            if (!h.isActiveAndEnabled) continue;
+            SaveableEntity se = h.GetComponent<SaveableEntity>();
+            if (se != null && se.Id == houseId)
+            {
+                return h;
+            }
+        }
+
+        return null;
+    }
+
     private HouseBuilding FindFirstHouseWithOpenSlot()
     {
         for (int i = RegisteredHouses.Count - 1; i >= 0; i--)
@@ -401,7 +517,26 @@ public class ImmigrationManager : MonoBehaviour
         {
             tm.OnNewMonth -= HandleNewMonth;
             tm.OnNewMonth += HandleNewMonth;
+            tm.OnDayChanged -= HandleDayChanged;
+            tm.OnDayChanged += HandleDayChanged;
         }
+    }
+
+    private void EnsureApprovalManager()
+    {
+        if (VillageApprovalManager.Instance == null && GetComponent<VillageApprovalManager>() == null)
+        {
+            gameObject.AddComponent<VillageApprovalManager>();
+        }
+
+        DirtRoadSystem.EnsureInstance();
+        VillageAudioManager.EnsureInstance();
+        TacticalMinimapHUD.EnsureInstance();
+        SettingsMenuHUD.EnsureInstance();
+        VillageToastHUD.EnsureInstance();
+        TechTreeHUD.EnsureInstance();
+        GameStateManager.EnsureInstance();
+        EndRunHUD.EnsureInstance();
     }
 
     private void EnsureVillagersParent()

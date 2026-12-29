@@ -73,10 +73,48 @@ public class SaveGameManager : MonoBehaviour
 
     public void SaveGame()
     {
+        SaveData data = CaptureSaveData();
+        if (data == null) return;
+
+        try
+        {
+            string json = JsonUtility.ToJson(data, true);
+            string dir = Path.GetDirectoryName(SaveFilePath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllText(SaveFilePath, json);
+            Debug.Log($"[SaveGameManager] Saved game to: {SaveFilePath}");
+            InventoryHUD.ShowStatusMessage("Game saved!", 2f);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[SaveGameManager] Failed to save game: {ex.Message}");
+            InventoryHUD.ShowStatusMessage("Save failed!", 2f);
+        }
+    }
+
+    /// <summary>
+    /// Captures the entire live village state as compact single-line JSON for Co-op join-time snapshot sync.
+    /// </summary>
+    public string CaptureSnapshotJson()
+    {
+        SaveData data = CaptureSaveData();
+        return data != null ? JsonUtility.ToJson(data, false) : string.Empty;
+    }
+
+    private SaveData CaptureSaveData()
+    {
         ResolveReferences();
 
         TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
         ImmigrationManager imm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindFirstObjectByType<ImmigrationManager>();
+        VillageApprovalManager approvalMgr = VillageApprovalManager.Instance != null ? VillageApprovalManager.Instance : FindFirstObjectByType<VillageApprovalManager>();
+        RaidManager raidMgr = RaidManager.Instance != null ? RaidManager.Instance : FindFirstObjectByType<RaidManager>();
+
+        WeatherManager wm = WeatherManager.Instance != null ? WeatherManager.Instance : FindFirstObjectByType<WeatherManager>();
 
         SaveData data = new SaveData
         {
@@ -85,7 +123,22 @@ public class SaveGameManager : MonoBehaviour
             currentMonth = tm != null ? tm.currentMonth : 1,
             currentDay = tm != null ? tm.currentDay : 1,
             timeOfDay = tm != null ? tm.timeOfDay : 0.45f,
-            nextVillagerNumber = imm != null ? imm.NextVillagerNumber : 4
+            currentWeather = wm != null ? (int)wm.CurrentWeather : 0,
+            weatherTimerDays = wm != null ? wm.WeatherTimerDays : 0.85f,
+            fogExploredBase64 = FogOfWarManager.Instance != null ? FogOfWarManager.Instance.CaptureExploredBase64() : string.Empty,
+            pacingProfileName = GamePacingProfile.Active.profileName,
+            nextVillagerNumber = imm != null ? imm.NextVillagerNumber : 4,
+            taxLevel = approvalMgr != null ? (int)approvalMgr.currentTaxLevel : (int)TaxLevel.Normal,
+            hasUnpaidUpkeep = approvalMgr != null && approvalMgr.HasUnpaidUpkeep,
+            monthsSinceLastImmigrant = imm != null ? imm.MonthsSinceLastImmigrant : 0,
+            daysSinceLastImmigrant = imm != null ? imm.DaysSinceLastImmigrant : 0,
+            raidWaveNumber = raidMgr != null ? raidMgr.WaveNumber : 0,
+            daysUntilNextRaid = raidMgr != null ? raidMgr.DaysUntilNextRaid : 4.0f,
+            keepLevel = KeepBuilding.CurrentKeepLevel,
+            keepHealth = KeepBuilding.Instance != null && KeepBuilding.Instance.health != null ? KeepBuilding.Instance.health.currentHealth : 400,
+            totalRaidersDefeated = GameStateManager.Instance != null ? GameStateManager.Instance.TotalRaidersDefeated : 0,
+            peakPopulation = GameStateManager.Instance != null ? GameStateManager.Instance.PeakPopulation : 3,
+            endlessMode = GameStateManager.Instance != null && GameStateManager.Instance.IsEndlessMode
         };
 
         // 1. Global stockpile summary (Woodpile inventory).
@@ -147,6 +200,13 @@ public class SaveGameManager : MonoBehaviour
             FarmFieldPlot farm = landmark.GetComponent<FarmFieldPlot>();
             HarvestableNode farmNode = farm != null ? farm.GetComponent<HarvestableNode>() : null;
             BlacksmithProduction blacksmith = landmark.GetComponent<BlacksmithProduction>();
+            ShieldmakerProduction shieldmaker = landmark.GetComponent<ShieldmakerProduction>();
+            RefineryProduction refinery = landmark.GetComponent<RefineryProduction>();
+            FishermanHutBuilding fishermanHut = landmark.GetComponent<FishermanHutBuilding>();
+            ForesterLodgeBuilding foresterLodge = landmark.GetComponent<ForesterLodgeBuilding>();
+            MiningPitBuilding miningPit = landmark.GetComponent<MiningPitBuilding>();
+            TradingPostBuilding tradingPost = landmark.GetComponent<TradingPostBuilding>();
+            HouseBuilding house = landmark.GetComponent<HouseBuilding>();
             ConstructionSite construction = landmark.GetComponent<ConstructionSite>();
 
             data.buildings.Add(new BuildingSaveData
@@ -168,6 +228,38 @@ public class SaveGameManager : MonoBehaviour
                 blacksmithRecipe = blacksmith != null ? (int)blacksmith.activeRecipe : 0,
                 blacksmithCraftingActive = blacksmith != null && blacksmith.IsCraftingActive,
                 blacksmithProgress = blacksmith != null ? blacksmith.CraftingProgress : 0f,
+                blacksmithInputStock = blacksmith != null ? blacksmith.CaptureLocalInputStock() : new List<ResourceEntryData>(),
+                hasShieldmakerState = shieldmaker != null,
+                shieldmakerRecipe = shieldmaker != null ? (int)shieldmaker.activeRecipe : 0,
+                shieldmakerActive = shieldmaker != null && shieldmaker.IsCraftingActive,
+                shieldmakerProgress = shieldmaker != null ? shieldmaker.CraftingProgress : 0f,
+                shieldmakerLimit = shieldmaker != null ? shieldmaker.productionLimit : 0,
+                shieldmakerInputStock = shieldmaker != null ? shieldmaker.CaptureInputStockEntries() : new List<ResourceEntryData>(),
+                hasRefineryState = refinery != null,
+                refineryActive = refinery != null && refinery.IsRefiningActive,
+                refineryProgress = refinery != null ? refinery.RefiningProgress : 0f,
+                refineryInputStock = refinery != null ? refinery.CaptureLocalInputStock() : new List<ResourceEntryData>(),
+                hasFishermanHutState = fishermanHut != null,
+                fishermanProgress = fishermanHut != null ? fishermanHut.FishingProgress : 0f,
+                hasForesterLodgeState = foresterLodge != null,
+                foresterTreesPlanted = foresterLodge != null ? foresterLodge.TreesPlantedCount : 0,
+                hasMiningPitState = miningPit != null,
+                miningPitActivated = miningPit != null && miningPit.IsActivated,
+                miningPitResource = miningPit != null ? (int)miningPit.MinedResource : (int)ResourceType.Iron,
+                hasTradingPostState = tradingPost != null,
+                tradingMerchantPresent = tradingPost != null && tradingPost.IsMerchantPresent,
+                tradingStateTimerDays = tradingPost != null ? tradingPost.StateTimerDays : 0f,
+                tradingMerchantGold = tradingPost != null ? tradingPost.MerchantGoldReserve : 0,
+                tradingMerchantIron = tradingPost != null ? tradingPost.MerchantIronStock : 0,
+                tradingMerchantFood = tradingPost != null ? tradingPost.MerchantFoodStock : 0,
+                hasHouseState = house != null,
+                residentIds = house != null && house.residentIds != null ? new List<string>(house.residentIds) : new List<string>(),
+                hasBackyardOrchard = house != null && house.HasBackyardOrchard,
+                backyardExtensionType = house != null ? (int)house.ExtensionType : 0,
+                orchardGrowthProgress = house != null ? house.OrchardGrowthProgress : 0f,
+                orchardHarvestReady = house != null && house.OrchardHarvestReady,
+                orchardApplesRemaining = house != null ? house.OrchardApplesRemaining : 0,
+                orchardHarvestedThisAutumn = house != null && house.OrchardHarvestedThisAutumn,
                 isUnderConstruction = construction != null && !construction.IsComplete,
                 constructionProgress = construction != null ? construction.ProgressSeconds : 0f,
                 constructionRequiredSeconds = construction != null ? construction.requiredWorkSeconds : 0f
@@ -189,12 +281,19 @@ public class SaveGameManager : MonoBehaviour
             VillagerSkills vSkills = villager.GetComponent<VillagerSkills>();
             Health vHealth = villager.GetComponent<Health>();
 
+            villager.SyncCitizenEquipment();
             data.villagers.Add(new VillagerSaveData
             {
                 id = entity.Id,
                 villagerName = villager.name,
                 isDynamicallySpawned = villager.isDynamicallySpawned,
                 assignedHouseId = villager.assignedHouseId ?? string.Empty,
+                assignedExtensionId = villager.assignedExtensionId ?? string.Empty,
+                assignedWorkplaceId = villager.assignedWorkplaceId ?? string.Empty,
+                equipWeapon = villager.equipment != null ? (int)villager.equipment.weaponType : 0,
+                equipShield = villager.equipment != null ? (int)villager.equipment.shieldType : 0,
+                equipArmor = villager.equipment != null ? (int)villager.equipment.armorType : 0,
+                isDrafted = villager.equipment != null && villager.equipment.isDrafted,
                 tunicMaterialIndex = villager.tunicMaterialIndex,
                 position = villager.transform.position,
                 rotation = villager.transform.rotation,
@@ -204,6 +303,11 @@ public class SaveGameManager : MonoBehaviour
                 isMustered = villager.IsMustered,
                 committedBranch = (int)villager.CommittedBranch,
                 isMounted = villager.IsMounted,
+                hasShield = villager.HasShield,
+                hasCartUpgrade = villager.HasCartUpgrade,
+                pendingMilitaryBranch = (int)villager.PendingMilitaryBranch,
+                pendingShield = villager.PendingShield,
+                armorTier = villager.ArmorTier,
                 carryingInventory = vInv != null ? CaptureInventory(vInv) : new List<ResourceEntryData>(),
                 skills = vSkills != null ? CaptureSkills(vSkills) : new List<SkillSaveData>()
             });
@@ -218,24 +322,57 @@ public class SaveGameManager : MonoBehaviour
             data.activeTechProgress = techMgr.ResearchProgress;
         }
 
-        try
+        // 6. Player-painted & auto-stamped dirt road strokes.
+        if (DirtRoadSystem.Instance != null)
         {
-            string json = JsonUtility.ToJson(data, true);
-            string dir = Path.GetDirectoryName(SaveFilePath);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
+            data.roadStrokes = DirtRoadSystem.Instance.GetSavedStrokesCopy();
+        }
 
-            File.WriteAllText(SaveFilePath, json);
-            Debug.Log($"[SaveGameManager] Saved game to: {SaveFilePath}");
-            InventoryHUD.ShowStatusMessage("Game saved!", 2f);
-        }
-        catch (Exception ex)
+        // 7. Built player Siege Engines (Battering Rams & Catapults).
+        PlayerSiegeUnit[] siegeUnits = FindObjectsByType<PlayerSiegeUnit>(FindObjectsSortMode.None);
+        for (int i = 0; i < siegeUnits.Length; i++)
         {
-            Debug.LogError($"[SaveGameManager] Failed to save game: {ex.Message}");
-            InventoryHUD.ShowStatusMessage("Save failed!", 2f);
+            PlayerSiegeUnit su = siegeUnits[i];
+            if (su == null || !su.IsAlive) continue;
+            SaveableEntity se = su.GetComponent<SaveableEntity>();
+            if (se == null) se = su.gameObject.AddComponent<SaveableEntity>();
+            se.EnsureId();
+
+            Health h = su.GetComponent<Health>();
+            data.siegeUnits.Add(new SiegeUnitSaveData
+            {
+                id = se.Id,
+                engineType = (int)su.engineType,
+                factionId = su.factionId,
+                unitTier = su.unitTier,
+                position = su.transform.position,
+                rotation = su.transform.rotation,
+                currentHealth = h != null ? h.currentHealth : 240,
+                maxHealth = h != null ? h.maxHealth : 240
+            });
         }
+
+        // 8. Active enemies (preserves unitTier, role & HP across mid-raid F5/F9 and LAN snapshots).
+        EnemyUnit[] activeEnemies = FindObjectsByType<EnemyUnit>(FindObjectsSortMode.None);
+        for (int i = 0; i < activeEnemies.Length; i++)
+        {
+            EnemyUnit eu = activeEnemies[i];
+            if (eu == null || !eu.IsAlive) continue;
+            Health eh = eu.GetComponent<Health>();
+            data.enemies.Add(new EnemyUnitSaveData
+            {
+                raiderRole = (int)eu.raiderRole,
+                unitTier = eu.unitTier,
+                isSiegeRam = eu.isSiegeRam,
+                factionId = eu.factionId,
+                position = eu.transform.position,
+                rotation = eu.transform.rotation,
+                currentHealth = eh != null ? eh.currentHealth : 80,
+                maxHealth = eh != null ? eh.maxHealth : 80
+            });
+        }
+
+        return data;
     }
 
     public void LoadGame()
@@ -247,13 +384,10 @@ public class SaveGameManager : MonoBehaviour
             return;
         }
 
-        ResolveReferences();
-
-        SaveData data;
+        string json;
         try
         {
-            string json = File.ReadAllText(SaveFilePath);
-            data = JsonUtility.FromJson<SaveData>(json);
+            json = File.ReadAllText(SaveFilePath);
         }
         catch (Exception ex)
         {
@@ -262,10 +396,38 @@ public class SaveGameManager : MonoBehaviour
             return;
         }
 
+        LoadFromSnapshotJson(json, showStatusToast: true);
+    }
+
+    /// <summary>
+    /// Applies a JSON SaveData snapshot received over the Co-op network (or loaded from disk)
+    /// so joining clients start on the exact same buildings, resources, trees, and villagers.
+    /// </summary>
+    public bool LoadFromSnapshotJson(string json, bool showStatusToast = false)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return false;
+        }
+
+        ResolveReferences();
+
+        SaveData data;
+        try
+        {
+            data = JsonUtility.FromJson<SaveData>(json);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[SaveGameManager] Failed to parse save snapshot: {ex.Message}");
+            if (showStatusToast) InventoryHUD.ShowStatusMessage("Load failed!", 2f);
+            return false;
+        }
+
         if (data == null)
         {
-            InventoryHUD.ShowStatusMessage("Invalid save file!", 2f);
-            return;
+            if (showStatusToast) InventoryHUD.ShowStatusMessage("Invalid save file!", 2f);
+            return false;
         }
 
         // Cancel active placement & clear UI selections before modifying scene objects.
@@ -291,6 +453,61 @@ public class SaveGameManager : MonoBehaviour
         RestorePlantedTrees(data.plantedTrees);
         RestoreBuildings(data.buildings);
         RestoreVillagers(data.villagers, data.nextVillagerNumber);
+        RestoreSiegeUnits(data.siegeUnits);
+        RestoreActiveEnemies(data.enemies);
+
+        WeatherManager loadedWeather = WeatherManager.Instance != null ? WeatherManager.Instance : WeatherManager.EnsureInstance();
+        if (loadedWeather != null)
+        {
+            loadedWeather.RestoreWeatherState(data.currentWeather, data.weatherTimerDays);
+        }
+
+        FogOfWarManager loadedFog = FogOfWarManager.Instance != null ? FogOfWarManager.Instance : FogOfWarManager.EnsureInstance();
+        if (loadedFog != null)
+        {
+            loadedFog.RestoreExploredBase64(data.fogExploredBase64);
+        }
+
+        if (!string.IsNullOrEmpty(data.pacingProfileName))
+        {
+            GamePacingProfile.SetActiveByName(data.pacingProfileName);
+        }
+
+        ImmigrationManager loadedImm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindFirstObjectByType<ImmigrationManager>();
+        if (loadedImm != null)
+        {
+            loadedImm.MonthsSinceLastImmigrant = data.monthsSinceLastImmigrant;
+            loadedImm.DaysSinceLastImmigrant = data.daysSinceLastImmigrant;
+        }
+
+        VillageApprovalManager loadedApproval = VillageApprovalManager.Instance != null ? VillageApprovalManager.Instance : FindFirstObjectByType<VillageApprovalManager>();
+        if (loadedApproval != null)
+        {
+            loadedApproval.RestoreState(data.taxLevel, data.hasUnpaidUpkeep);
+        }
+
+        RaidManager loadedRaid = RaidManager.Instance != null ? RaidManager.Instance : FindFirstObjectByType<RaidManager>();
+        if (loadedRaid != null)
+        {
+            loadedRaid.RestoreRaidState(data.raidWaveNumber, data.daysUntilNextRaid);
+        }
+
+        if (KeepBuilding.Instance != null)
+        {
+            KeepBuilding.Instance.RestoreKeepState(Mathf.Max(1, data.keepLevel), data.keepHealth);
+        }
+
+        GameStateManager gsm = GameStateManager.EnsureInstance();
+        if (gsm != null)
+        {
+            gsm.RestoreTelemetry(data.totalRaidersDefeated, data.peakPopulation, data.endlessMode);
+        }
+
+        DirtRoadSystem roadSys = DirtRoadSystem.EnsureInstance();
+        if (roadSys != null)
+        {
+            roadSys.RestoreRoadStrokes(data.roadStrokes);
+        }
 
         TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
         if (tm != null)
@@ -309,10 +526,18 @@ public class SaveGameManager : MonoBehaviour
             dnc.ApplyLightingImmediate();
         }
 
+        if (ImmigrationManager.Instance != null)
+        {
+            ImmigrationManager.Instance.AssignHomelessVillagersToOpenHouses();
+        }
         ImmigrationManager.NotifyStateChanged();
 
-        Debug.Log($"[SaveGameManager] Loaded game from: {SaveFilePath}");
-        InventoryHUD.ShowStatusMessage("Game loaded!", 2f);
+        if (showStatusToast)
+        {
+            Debug.Log($"[SaveGameManager] Loaded game from: {SaveFilePath}");
+            InventoryHUD.ShowStatusMessage("Game loaded!", 2f);
+        }
+        return true;
     }
 
     private void RestoreTrees(List<TreeSaveData> savedTrees)
@@ -498,6 +723,20 @@ public class SaveGameManager : MonoBehaviour
             lvl.SetLevelDirect(saved.level, 0);
         }
 
+        // Restore HouseBuilding orchard BEFORE Inventory so orchard buffer Inventory exists to load apples.
+        HouseBuilding house = buildingObj.GetComponent<HouseBuilding>();
+        if (house != null && saved.hasHouseState)
+        {
+            house.RestoreHouseState(
+                saved.hasBackyardOrchard,
+                saved.orchardGrowthProgress,
+                saved.orchardHarvestReady,
+                saved.orchardApplesRemaining,
+                saved.orchardHarvestedThisAutumn,
+                saved.residentIds,
+                saved.backyardExtensionType);
+        }
+
         Inventory inv = buildingObj.GetComponent<Inventory>();
         if (inv != null && saved.inventory != null)
         {
@@ -520,6 +759,49 @@ public class SaveGameManager : MonoBehaviour
         if (blacksmith != null && saved.hasBlacksmithState)
         {
             blacksmith.RestoreProductionState(saved.blacksmithRecipe, saved.blacksmithCraftingActive, saved.blacksmithProgress);
+            blacksmith.RestoreLocalInputStock(saved.blacksmithInputStock);
+        }
+
+        ShieldmakerProduction shieldmaker = buildingObj.GetComponent<ShieldmakerProduction>();
+        if (shieldmaker != null && saved.hasShieldmakerState)
+        {
+            shieldmaker.RestoreShieldmakerState(saved.shieldmakerRecipe, saved.shieldmakerActive, saved.shieldmakerProgress, saved.shieldmakerLimit, saved.shieldmakerInputStock);
+        }
+
+        RefineryProduction refinery = buildingObj.GetComponent<RefineryProduction>();
+        if (refinery != null && saved.hasRefineryState)
+        {
+            refinery.RestoreRefineryState(saved.refineryActive, saved.refineryProgress);
+            refinery.RestoreLocalInputStock(saved.refineryInputStock);
+        }
+
+        FishermanHutBuilding fishermanHut = buildingObj.GetComponent<FishermanHutBuilding>();
+        if (fishermanHut != null && saved.hasFishermanHutState)
+        {
+            fishermanHut.RestoreFishingState(saved.fishermanProgress);
+        }
+
+        ForesterLodgeBuilding foresterLodge = buildingObj.GetComponent<ForesterLodgeBuilding>();
+        if (foresterLodge != null && saved.hasForesterLodgeState)
+        {
+            foresterLodge.RestoreState(saved.foresterTreesPlanted);
+        }
+
+        MiningPitBuilding miningPit = buildingObj.GetComponent<MiningPitBuilding>();
+        if (miningPit != null && saved.hasMiningPitState)
+        {
+            miningPit.RestoreState(saved.miningPitActivated, saved.miningPitResource);
+        }
+
+        TradingPostBuilding tradingPost = buildingObj.GetComponent<TradingPostBuilding>();
+        if (tradingPost != null && saved.hasTradingPostState)
+        {
+            tradingPost.RestoreTradeState(
+                saved.tradingMerchantPresent,
+                saved.tradingStateTimerDays,
+                saved.tradingMerchantGold,
+                saved.tradingMerchantIron,
+                saved.tradingMerchantFood);
         }
 
         if (saved.isUnderConstruction && saved.constructionRequiredSeconds > 0.1f)
@@ -604,9 +886,12 @@ public class SaveGameManager : MonoBehaviour
                 continue;
             }
 
-            // Restore committed weapon branch, mount state, & skills first so derived combat stats & role sync cleanly.
+            // Restore committed weapon branch, mount state, shield state, & skills first so derived combat stats & role sync cleanly.
             villager.RestoreCommittedBranch((MilitaryBranch)Mathf.Clamp(saved.committedBranch, 0, 4));
             villager.RestoreMountedState(saved.isMounted);
+            villager.RestoreShieldState(saved.hasShield);
+            villager.RestoreCartUpgrade(saved.hasCartUpgrade);
+            villager.RestorePendingGearAndArmor(saved.pendingMilitaryBranch, saved.pendingShield, saved.armorTier);
 
             VillagerSkills skills = villager.GetComponent<VillagerSkills>();
             if (skills != null && saved.skills != null)
@@ -623,6 +908,12 @@ public class SaveGameManager : MonoBehaviour
             Health vHealth = villager.GetComponent<Health>();
             if (vHealth != null && saved.hasHealthState)
             {
+                if (saved.currentHealth <= 0)
+                {
+                    // Fallen villager from a previous battle — keep deactivated instead of spawning an uncommandable 0-HP ghost.
+                    villager.gameObject.SetActive(false);
+                    continue;
+                }
                 int targetMax = combatStats != null ? combatStats.DerivedMaxHealth : saved.maxHealth;
                 vHealth.RestoreHealth(saved.currentHealth, targetMax);
             }
@@ -634,6 +925,8 @@ public class SaveGameManager : MonoBehaviour
             }
 
             villager.assignedHouseId = saved.assignedHouseId ?? string.Empty;
+            villager.assignedExtensionId = saved.assignedExtensionId ?? string.Empty;
+            villager.RestoreCitizenEquipment(saved.equipWeapon, saved.equipShield, saved.equipArmor, saved.isDrafted || saved.isMustered);
             if (!string.IsNullOrEmpty(villager.assignedHouseId) &&
                 housesById.TryGetValue(villager.assignedHouseId, out HouseBuilding house))
             {
@@ -642,11 +935,199 @@ public class SaveGameManager : MonoBehaviour
 
             // Teleport cleanly via NavMeshAgent.Warp and restore Idle or MusteredStandby.
             villager.ResetToIdleAfterLoad(saved.position, saved.rotation, saved.isMustered);
+
+            // Re-assign persisted workplace (Blacksmith or Dedicated Storage Hauler) if not mustered.
+            if (!saved.isMustered && !string.IsNullOrEmpty(saved.assignedWorkplaceId))
+            {
+                ReassignSavedWorkplace(villager, saved.assignedWorkplaceId);
+            }
         }
 
         if (imm != null && savedNextVillagerNumber > 0)
         {
             imm.NextVillagerNumber = savedNextVillagerNumber;
+        }
+    }
+
+    private void RestoreSiegeUnits(List<SiegeUnitSaveData> savedSiegeUnits)
+    {
+        PlayerSiegeUnit[] existing = FindObjectsByType<PlayerSiegeUnit>(FindObjectsSortMode.None);
+        for (int i = 0; i < existing.Length; i++)
+        {
+            if (existing[i] != null) Destroy(existing[i].gameObject);
+        }
+
+        if (savedSiegeUnits == null || savedSiegeUnits.Count == 0) return;
+
+        // Locate Ram & Catapult prefabs from any active SiegeWorkshopBuilding or BuildingPlacer definitions.
+        GameObject ramPrefab = null;
+        GameObject catapultPrefab = null;
+        SiegeWorkshopBuilding ws = FindAnyObjectByType<SiegeWorkshopBuilding>();
+        if (ws != null)
+        {
+            ramPrefab = ws.batteringRamPrefab;
+            catapultPrefab = ws.mangonelPrefab;
+        }
+        if ((ramPrefab == null || catapultPrefab == null) && buildingDefinitions != null)
+        {
+            for (int i = 0; i < buildingDefinitions.Count; i++)
+            {
+                BuildingDefinition def = buildingDefinitions[i];
+                if (def == null || def.prefab == null) continue;
+                SiegeWorkshopBuilding defWs = def.prefab.GetComponent<SiegeWorkshopBuilding>();
+                if (defWs != null)
+                {
+                    if (ramPrefab == null) ramPrefab = defWs.batteringRamPrefab;
+                    if (catapultPrefab == null) catapultPrefab = defWs.mangonelPrefab;
+                    break;
+                }
+            }
+        }
+
+        Transform unitsParent = GameObject.Find("[Units]")?.transform;
+        for (int i = 0; i < savedSiegeUnits.Count; i++)
+        {
+            SiegeUnitSaveData s = savedSiegeUnits[i];
+            if (s == null || s.currentHealth <= 0) continue;
+
+            SiegeEngineType eType = (SiegeEngineType)Mathf.Clamp(s.engineType, 0, 1);
+            GameObject prefab = eType == SiegeEngineType.Mangonel ? catapultPrefab : ramPrefab;
+            if (prefab == null) continue;
+
+            GameObject spawned = Instantiate(prefab, s.position, s.rotation, unitsParent);
+            spawned.name = $"{eType}_{i + 1}";
+
+            SaveableEntity se = spawned.GetComponent<SaveableEntity>();
+            if (se == null) se = spawned.AddComponent<SaveableEntity>();
+            if (!string.IsNullOrEmpty(s.id)) se.SetId(s.id);
+
+            PlayerSiegeUnit unit = spawned.GetComponent<PlayerSiegeUnit>();
+            if (unit != null)
+            {
+                unit.engineType = eType;
+                unit.factionId = s.factionId;
+                unit.unitTier = Mathf.Clamp(s.unitTier, 1, 3);
+                unit.ApplyTypeStats();
+            }
+
+            UnityEngine.AI.NavMeshAgent nav = spawned.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (nav != null) nav.Warp(s.position);
+
+            Health h = spawned.GetComponent<Health>();
+            if (h != null) h.RestoreHealth(s.currentHealth, Mathf.Max(s.maxHealth, s.currentHealth));
+        }
+    }
+
+    private void RestoreActiveEnemies(List<EnemyUnitSaveData> savedEnemies)
+    {
+        EnemyUnit[] existing = FindObjectsByType<EnemyUnit>(FindObjectsSortMode.None);
+        for (int i = 0; i < existing.Length; i++)
+        {
+            if (existing[i] != null) Destroy(existing[i].gameObject);
+        }
+
+        if (savedEnemies == null || savedEnemies.Count == 0) return;
+
+        RaidManager rm = RaidManager.Instance != null ? RaidManager.Instance : FindFirstObjectByType<RaidManager>();
+        if (rm == null) return;
+
+        for (int i = 0; i < savedEnemies.Count; i++)
+        {
+            EnemyUnitSaveData s = savedEnemies[i];
+            if (s == null || s.currentHealth <= 0) continue;
+
+            GameObject prefab = s.isSiegeRam ? rm.batteringRamPrefab : rm.raiderPrefab;
+            if (prefab == null) continue;
+
+            GameObject spawned = Instantiate(prefab, s.position, s.rotation, rm.enemiesParent);
+            UnityEngine.AI.NavMeshAgent nav = spawned.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (nav != null) nav.Warp(s.position);
+
+            EnemyUnit eu = spawned.GetComponent<EnemyUnit>();
+            if (eu != null)
+            {
+                eu.factionId = s.factionId;
+                if (!s.isSiegeRam)
+                {
+                    eu.ConfigureRole((RaiderRole)Mathf.Clamp(s.raiderRole, 0, 6));
+                }
+                eu.ApplyUnitTier(Mathf.Clamp(s.unitTier, 1, 3));
+            }
+
+            Health h = spawned.GetComponent<Health>();
+            if (h != null) h.RestoreHealth(s.currentHealth, Mathf.Max(s.maxHealth, s.currentHealth));
+        }
+    }
+
+    private static void ReassignSavedWorkplace(RTSVillager villager, string workplaceId)
+    {
+        if (villager == null || string.IsNullOrEmpty(workplaceId)) return;
+
+        SaveableEntity[] entities = FindObjectsByType<SaveableEntity>(FindObjectsSortMode.None);
+        for (int i = 0; i < entities.Length; i++)
+        {
+            SaveableEntity se = entities[i];
+            if (se == null || se.Id != workplaceId) continue;
+
+            BlacksmithProduction smithy = se.GetComponent<BlacksmithProduction>();
+            if (smithy != null && smithy.isActiveAndEnabled)
+            {
+                villager.CommandWorkAtWorkshop(smithy);
+                return;
+            }
+
+            ShieldmakerProduction shieldmaker = se.GetComponent<ShieldmakerProduction>();
+            if (shieldmaker != null && shieldmaker.isActiveAndEnabled)
+            {
+                villager.CommandWorkAtWorkshop(shieldmaker);
+                return;
+            }
+
+            RefineryProduction refinery = se.GetComponent<RefineryProduction>();
+            if (refinery != null && refinery.isActiveAndEnabled)
+            {
+                villager.CommandWorkAtWorkshop(refinery);
+                return;
+            }
+
+            FishermanHutBuilding fishermanHut = se.GetComponent<FishermanHutBuilding>();
+            if (fishermanHut != null && fishermanHut.isActiveAndEnabled)
+            {
+                villager.CommandWorkAtFishermanHut(fishermanHut);
+                return;
+            }
+
+            WoodcutterCampBuilding woodcutter = WoodcutterCampBuilding.ResolveOrAttach(se.gameObject);
+            if (woodcutter != null && woodcutter.isActiveAndEnabled)
+            {
+                if (woodcutter.TryRegisterWoodcutter(villager))
+                {
+                    HarvestableNode tree = woodcutter.FindNearestMatureTree();
+                    if (tree != null) villager.CommandGather(tree);
+                }
+                return;
+            }
+
+            ForesterLodgeBuilding foresterLodge = se.GetComponent<ForesterLodgeBuilding>();
+            if (foresterLodge != null && foresterLodge.isActiveAndEnabled)
+            {
+                villager.CommandWorkAtForesterLodge(foresterLodge);
+                return;
+            }
+
+            DefensiveStructure defense = se.GetComponent<DefensiveStructure>();
+            if (defense != null && defense.isActiveAndEnabled && defense.SupportsGarrison)
+            {
+                villager.CommandGarrisonTower(defense);
+                return;
+            }
+
+            StorageNode storage = se.GetComponent<StorageNode>();
+            if (storage != null && storage.isActiveAndEnabled && storage.role == StorageRole.Deposit)
+            {
+                villager.CommandAssignStorageHauler(storage);
+                return;
+            }
         }
     }
 

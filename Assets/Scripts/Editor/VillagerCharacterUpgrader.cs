@@ -15,7 +15,7 @@ public static class VillagerCharacterUpgrader
     private const string UrpMaterialsRoot = "Assets/SopaDopa/URP_Medieval_Fantasy";
     private const string VillagerPrefabPath = "Assets/Prefabs/Villagers/Villager.prefab";
 
-    private const float TargetCharacterHeight = 1.88f;
+    private const float TargetCharacterHeight = 1.74f;
     private const float CapsuleFeetLocalY = -1.0f;
 
     [MenuItem("Tools/MedievalSimulator/Upgrade Villagers To Medieval Characters")]

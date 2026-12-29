@@ -14,6 +14,8 @@ public class Health : MonoBehaviour
     [Min(1)] public int maxHealth = 80;
     [Min(0)] public int currentHealth = 80;
     [Min(0)] public int defense = 1;
+    [Min(0)] public int meleeArmor = 1;
+    [Min(0)] public int pierceArmor = 1;
 
     [Header("Out-of-Combat Regeneration")]
     public bool enablePassiveRegen = true;
@@ -90,14 +92,37 @@ public class Health : MonoBehaviour
     /// </summary>
     public int TakeDamage(int rawDamage, GameObject attacker = null, int armorPenetration = 0)
     {
+        return TakeDamage(rawDamage, attacker, DamageType.Melee, 0f, armorPenetration);
+    }
+
+    /// <summary>
+    /// Applies raw damage using split MeleeArmor / PierceArmor (with optional fractional armor pierce
+    /// such as Crossbowman bolts ignoring 50% of PierceArmor/shield reduction).
+    /// </summary>
+    public int TakeDamage(int rawDamage, GameObject attacker, DamageType damageType, float armorIgnoreFraction = 0f, int flatArmorPenetration = 0)
+    {
         EnsureInitialized();
         if (rawDamage <= 0 || IsDead)
         {
             return 0;
         }
 
-        // Defense absorbs flat damage (reduced by armor penetration), always allowing at least 1 damage on a solid hit.
-        int effectiveDefense = Mathf.Max(0, Mathf.Max(0, defense) - Mathf.Max(0, armorPenetration));
+        int baseArmor;
+        if (damageType == DamageType.Pierce)
+        {
+            baseArmor = Mathf.Max(0, pierceArmor);
+        }
+        else if (damageType == DamageType.Siege)
+        {
+            baseArmor = Mathf.Max(0, meleeArmor / 2);
+        }
+        else
+        {
+            baseArmor = Mathf.Max(0, meleeArmor > 0 ? meleeArmor : defense);
+        }
+
+        float afterFrac = baseArmor * (1f - Mathf.Clamp01(armorIgnoreFraction));
+        int effectiveDefense = Mathf.Max(0, Mathf.RoundToInt(afterFrac) - Mathf.Max(0, flatArmorPenetration));
         int effectiveDamage = Mathf.Max(1, rawDamage - effectiveDefense);
         int prev = currentHealth;
         currentHealth = Mathf.Max(0, currentHealth - effectiveDamage);
@@ -108,6 +133,8 @@ public class Health : MonoBehaviour
 
         if (dealt > 0)
         {
+            bool isPlayerSide = GetComponent<EnemyUnit>() == null;
+            FloatingTextHUD.SpawnDamage(transform.position, dealt, isPlayerSide);
             OnDamaged?.Invoke(dealt, attacker);
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
@@ -183,6 +210,15 @@ public class Health : MonoBehaviour
     public void SetDefense(int newDefense)
     {
         defense = Mathf.Max(0, newDefense);
+        meleeArmor = defense;
+        pierceArmor = defense;
+    }
+
+    public void SetArmor(int newMeleeArmor, int newPierceArmor)
+    {
+        meleeArmor = Mathf.Max(0, newMeleeArmor);
+        pierceArmor = Mathf.Max(0, newPierceArmor);
+        defense = meleeArmor;
     }
 
     /// <summary>

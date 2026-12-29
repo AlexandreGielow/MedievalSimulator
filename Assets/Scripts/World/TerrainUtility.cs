@@ -17,11 +17,94 @@ public static class TerrainUtility
     public const float ShorelineMargin = 0.18f;
 
     /// <summary>
-    /// Returns the X coordinate of the river centerline for a given world Z.
+    /// World-space centers and base radii of the two organic fishing ponds (one on each side of the river).
+    /// </summary>
+    public static readonly Vector3 PondCenter = new Vector3(-82f, 0f, -88f);
+    public static readonly Vector3 EastPondCenter = new Vector3(82f, 0f, 88f);
+    public const float PondRadius = 14.5f;
+
+    /// <summary>
+    /// Returns the organic, non-circular radius at polar angle (radians) for either the West (P1) or East (Enemy/P2) pond.
+    /// </summary>
+    public static float GetOrganicPondRadius(float angleRad, bool isEastPond)
+    {
+        if (!isEastPond)
+        {
+            // West Pond: curved woodland kidney / cove silhouette.
+            return PondRadius
+                 + Mathf.Cos(angleRad * 2f + 0.55f) * 3.8f
+                 + Mathf.Sin(angleRad * 3f - 0.80f) * 2.4f
+                 + Mathf.Cos(angleRad * 4f + 1.20f) * 1.1f;
+        }
+        else
+        {
+            // East Pond: asymmetric highland tarn with distinct coves.
+            return PondRadius
+                 + Mathf.Sin(angleRad * 2f - 0.45f) * 4.0f
+                 + Mathf.Cos(angleRad * 3f + 1.15f) * 2.6f
+                 + Mathf.Sin(angleRad * 5f + 0.30f) * 1.1f;
+        }
+    }
+
+    /// <summary>
+    /// Returns signed distance from the nearest organic pond shoreline (negative = inside pond water, positive = outside).
+    /// </summary>
+    public static float GetSignedDistanceToNearestPond(float worldX, float worldZ, out bool isEastPond)
+    {
+        float dxW = worldX - PondCenter.x;
+        float dzW = worldZ - PondCenter.z;
+        float dW = Mathf.Sqrt(dxW * dxW + dzW * dzW) - GetOrganicPondRadius(Mathf.Atan2(dzW, dxW), false);
+
+        float dxE = worldX - EastPondCenter.x;
+        float dzE = worldZ - EastPondCenter.z;
+        float dE = Mathf.Sqrt(dxE * dxE + dzE * dzE) - GetOrganicPondRadius(Mathf.Atan2(dzE, dxE), true);
+
+        if (dE < dW)
+        {
+            isEastPond = true;
+            return dE;
+        }
+        isEastPond = false;
+        return dW;
+    }
+
+    /// <summary>
+    /// Searches around worldPos for nearby water (river or pond) and returns the horizontal
+    /// unit vector pointing toward the closest underwater sample.
+    /// </summary>
+    public static bool TryFindNearbyWaterDirection(Vector3 worldPos, float minDist, float maxDist, out Vector3 waterDirection)
+    {
+        waterDirection = Vector3.forward;
+        const int angleSamples = 16;
+        const int distSteps = 4;
+
+        for (int s = 0; s < distSteps; s++)
+        {
+            float dist = Mathf.Lerp(minDist, maxDist, distSteps > 1 ? (float)s / (distSteps - 1) : 0f);
+            for (int a = 0; a < angleSamples; a++)
+            {
+                float rad = (Mathf.PI * 2f * a) / angleSamples;
+                Vector3 dir = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
+                Vector3 probe = worldPos + dir * dist;
+                if (IsUnderwater(probe, -0.04f))
+                {
+                    waterDirection = dir;
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the X coordinate of the centered, meandering river centerline for a given world Z.
     /// </summary>
     public static float GetRiverCenterX(float worldZ)
     {
-        return 27.5f + Mathf.Sin(worldZ * 0.045f) * 6.0f + Mathf.Cos(worldZ * 0.095f) * 1.15f;
+        return Mathf.Sin(worldZ * 0.028f) * 26.0f
+             + Mathf.Cos(worldZ * 0.062f) * 9.5f
+             + Mathf.Sin(worldZ * 0.013f) * 8.0f;
     }
 
     /// <summary>
@@ -30,7 +113,9 @@ public static class TerrainUtility
     public static float GetRiverCrossingYaw(float worldZ)
     {
         // Derivative dX/dZ of GetRiverCenterX gives the river tangent (dX, 0, 1).
-        float dXdZ = Mathf.Cos(worldZ * 0.045f) * (6.0f * 0.045f) - Mathf.Sin(worldZ * 0.095f) * (1.15f * 0.095f);
+        float dXdZ = Mathf.Cos(worldZ * 0.028f) * (26.0f * 0.028f)
+                   - Mathf.Sin(worldZ * 0.062f) * (9.5f * 0.062f)
+                   + Mathf.Cos(worldZ * 0.013f) * (8.0f * 0.013f);
         // Perpendicular across-river direction is (1, 0, -dXdZ).
         // For Quaternion.Euler(0, yaw, 0) * Vector3.right == (cos(yaw), 0, -sin(yaw)),
         // atan2(dXdZ, 1) matches local +X pointing across the river.

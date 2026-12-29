@@ -54,7 +54,9 @@ public class FarmFieldPlot : MonoBehaviour
         }
 
         float deltaDays = (Time.deltaTime * tm.speedMultiplier) / tm.secondsPerDay;
-        growthProgress = Mathf.Clamp01(growthProgress + deltaDays / Mathf.Max(0.25f, daysToGrow));
+        float seasonMult = tm.GetCropGrowthMultiplier();
+        float weatherMult = WeatherManager.Instance != null ? WeatherManager.Instance.FarmGrowthMultiplier : 1f;
+        growthProgress = Mathf.Clamp01(growthProgress + (deltaDays * seasonMult * weatherMult) / Mathf.Max(0.25f, daysToGrow));
 
         if (growthProgress >= 1f)
         {
@@ -74,7 +76,8 @@ public class FarmFieldPlot : MonoBehaviour
             return $"Ripe Wheat ({left} Food)";
         }
 
-        return $"Growing ({Mathf.RoundToInt(growthProgress * 100f)}%)";
+        string seasonNote = (TimeManager.Instance != null && TimeManager.Instance.IsWinter) ? " - Winter Slow" : string.Empty;
+        return $"Growing ({Mathf.RoundToInt(growthProgress * 100f)}%{seasonNote})";
     }
 
     public void RestoreCropState(float savedProgress, int savedYield)

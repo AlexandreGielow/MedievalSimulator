@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 73c45fc29e667f34e9c7ce4fd60b130a
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 426260
+  packageName: Forest Stylized (Beech) - Free Sample
+  packageVersion: 1.0
+  assetPath: Assets/Sonny7 Creations/StylizedBeechForest/Shaders/Simple_Lit_BuiltIn.shader
+  uploadId: 1086258

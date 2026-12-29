@@ -440,7 +440,10 @@ MonoBehaviour:
   entityLevel: {fileID: 3412539160939077568}
   landmarkInventory: {fileID: 0}
   stockpileInventory: {fileID: 0}
-  upgradeWoodCosts: 050000000c000000i
+  upgradeWoodCosts: 0000000000000000i
+  upgradePlanksCosts: 0400000008000000i
+  upgradeCutStoneCosts: 0000000004000000i
+  upgradeIronIngotCosts: 0200000004000000i
   upgradeGoldCosts: 0400000008000000i
   storageCapacityPerLevel: 140000003200000064000000i
   scaleBoostPerLevel: 0.12

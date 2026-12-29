@@ -713,6 +713,7 @@ MonoBehaviour:
   currentXp: 0
   xpToNextLevel: 30
   efficiencyStepPerLevel: 0.25
+  upgradeRequiredTechIds: []
 --- !u!114 &6362891931376853867
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -808,7 +809,11 @@ MonoBehaviour:
   entityLevel: {fileID: 4332445668350216507}
   landmarkInventory: {fileID: 0}
   stockpileInventory: {fileID: 0}
-  upgradeWoodCosts: 050000000c000000i
+  upgradeWoodCosts: 0200000004000000i
+  upgradePlanksCosts: 0200000004000000i
+  upgradeCutStoneCosts: 0000000002000000i
+  upgradeIronIngotCosts: 
+  upgradeGoldCosts: 
   storageCapacityPerLevel: 140000003200000064000000i
   scaleBoostPerLevel: 0.12
 --- !u!1 &2519944068650195710

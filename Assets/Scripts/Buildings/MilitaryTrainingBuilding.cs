@@ -17,6 +17,8 @@ public class MilitaryTrainingBuilding : MonoBehaviour
     public bool requiresWeaponToCommit = true;
     [Tooltip("Archery Range only: when true, new recruits commit as Crossbowman (1 Crossbow) instead of Archer (1 Bow).")]
     public bool trainCrossbowman = false;
+    [Tooltip("Barracks only: when true, new recruits commit as Spearman (1 Spear) instead of Swordsman (1 Sword).")]
+    public bool trainSpearman = false;
     [Header("Treasury Gold Costs")]
     [Min(0)] public int commitGoldCost = 0;
     [Min(0)] public int crossbowGoldCost = 2;
@@ -27,6 +29,7 @@ public class MilitaryTrainingBuilding : MonoBehaviour
 
     public bool IsStable => trainedSkill == SkillType.Riding;
     public bool IsArcheryRange => trainedSkill == SkillType.Archery;
+    public bool IsBarracks => trainedSkill == SkillType.Combat;
 
     [Header("Trainee Slots")]
     public Transform[] trainingSpots;
@@ -160,8 +163,15 @@ public class MilitaryTrainingBuilding : MonoBehaviour
             case SkillType.Riding:
                 return MilitaryBranch.Spearman;
             default:
-                return MilitaryBranch.Swordsman;
+                return trainSpearman ? MilitaryBranch.Spearman : MilitaryBranch.Swordsman;
         }
+    }
+
+    public void SetTrainSpearman(bool enable)
+    {
+        if (!IsBarracks) return;
+        trainSpearman = enable;
+        trainingTool = enable ? ToolType.Spear : ToolType.Sword;
     }
 
     public ResourceType GetRequiredWeapon()
@@ -173,7 +183,7 @@ public class MilitaryTrainingBuilding : MonoBehaviour
             case SkillType.Riding:
                 return ResourceType.Spear;
             default:
-                return ResourceType.Sword;
+                return trainSpearman ? ResourceType.Spear : ResourceType.Sword;
         }
     }
 
@@ -186,7 +196,7 @@ public class MilitaryTrainingBuilding : MonoBehaviour
             case SkillType.Riding:
                 return ToolType.Spear;
             default:
-                return ToolType.Sword;
+                return trainSpearman ? ToolType.Spear : ToolType.Sword;
         }
     }
 

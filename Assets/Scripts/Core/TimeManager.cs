@@ -1,8 +1,17 @@
 using System;
 using UnityEngine;
 
+public enum Season
+{
+    Spring = 0,
+    Summer = 1,
+    Autumn = 2,
+    Winter = 3
+}
+
 /// <summary>
-/// In-game calendar, continuous time-of-day (0..1), and monthly tick driver.
+/// In-game calendar, continuous time-of-day (0..1), seasonal cycle (Spring/Summer/Autumn/Winter),
+/// and monthly tick driver.
 /// 0.0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset, 1.0 = next midnight.
 /// </summary>
 public class TimeManager : MonoBehaviour
@@ -15,7 +24,7 @@ public class TimeManager : MonoBehaviour
     [Range(0f, 1f)] public float timeOfDay = 0.45f;
 
     [Header("Clock Settings")]
-    [Min(1f)] public float secondsPerDay = 240f;
+    [Min(1f)] public float secondsPerDay = 600f;
     [Min(1)] public int daysPerMonth = 10;
     [Range(0f, 10f)] public float speedMultiplier = 1f;
 
@@ -25,6 +34,7 @@ public class TimeManager : MonoBehaviour
 
     public event Action<int, int> OnDayChanged;
     public event Action<int> OnNewMonth;
+    public event Action<Season> OnSeasonChanged;
     public event Action<bool> OnNightStateChanged;
     public event Action<float> OnTimeOfDayChanged;
 
@@ -32,6 +42,27 @@ public class TimeManager : MonoBehaviour
 
     public bool IsNight => timeOfDay < dawnThreshold || timeOfDay > duskThreshold;
     public bool IsPaused => speedMultiplier <= 0.001f;
+    public Season CurrentSeason => (Season)((Mathf.Max(1, currentMonth) - 1) % 4);
+    public int CurrentYear => ((Mathf.Max(1, currentMonth) - 1) / 4) + 1;
+    public bool IsWinter => CurrentSeason == Season.Winter;
+    public float NormalizedSeasonProgress => Mathf.Clamp01(((Mathf.Max(1, currentDay) - 1) + Mathf.Repeat(timeOfDay, 1f)) / Mathf.Max(1, daysPerMonth));
+
+    public float GetCropGrowthMultiplier()
+    {
+        switch (CurrentSeason)
+        {
+            case Season.Spring: return 1.10f;
+            case Season.Summer: return 1.00f;
+            case Season.Autumn: return 0.85f;
+            case Season.Winter: return 0.30f;
+            default: return 1.00f;
+        }
+    }
+
+    public string GetSeasonLabel()
+    {
+        return CurrentSeason.ToString();
+    }
 
     private void Awake()
     {
@@ -42,6 +73,11 @@ public class TimeManager : MonoBehaviour
         }
 
         Instance = this;
+        // Ensure legacy fast scene values upgrade cleanly to the relaxed 10-minute/day default.
+        if (secondsPerDay < 480f)
+        {
+            secondsPerDay = 600f;
+        }
         currentDay = Mathf.Max(1, currentDay);
         currentMonth = Mathf.Max(1, currentMonth);
         timeOfDay = Mathf.Repeat(timeOfDay, 1f);
@@ -129,11 +165,16 @@ public class TimeManager : MonoBehaviour
 
     public void SetDateAndTime(int month, int day, float normalizedTimeOfDay)
     {
+        Season prevSeason = CurrentSeason;
         currentMonth = Mathf.Max(1, month);
         currentDay = Mathf.Clamp(day, 1, Mathf.Max(1, daysPerMonth));
         timeOfDay = Mathf.Repeat(normalizedTimeOfDay, 1f);
 
         OnDayChanged?.Invoke(currentMonth, currentDay);
+        if (CurrentSeason != prevSeason)
+        {
+            OnSeasonChanged?.Invoke(CurrentSeason);
+        }
         OnTimeOfDayChanged?.Invoke(timeOfDay);
         CheckNightStateTransition(true);
     }
@@ -145,12 +186,34 @@ public class TimeManager : MonoBehaviour
         {
             currentDay = 1;
             currentMonth++;
+            Season nextSeason = CurrentSeason;
             OnDayChanged?.Invoke(currentMonth, currentDay);
             OnNewMonth?.Invoke(currentMonth);
+            OnSeasonChanged?.Invoke(nextSeason);
+            NotifySeasonArrival(nextSeason);
         }
         else
         {
             OnDayChanged?.Invoke(currentMonth, currentDay);
+        }
+    }
+
+    private static void NotifySeasonArrival(Season season)
+    {
+        switch (season)
+        {
+            case Season.Spring:
+                InventoryHUD.ShowStatusMessage("Spring has arrived! Crops flourish (+10% growth).", 3.5f);
+                break;
+            case Season.Summer:
+                InventoryHUD.ShowStatusMessage("Summer has arrived! Warm days ahead.", 3.0f);
+                break;
+            case Season.Autumn:
+                InventoryHUD.ShowStatusMessage("Autumn has arrived! Stockpile Food & Wood before Winter.", 3.5f);
+                break;
+            case Season.Winter:
+                InventoryHUD.ShowStatusMessage("Winter has arrived! Crops slow & houses require daily Firewood.", 4.2f);
+                break;
         }
     }
 

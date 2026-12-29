@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 016f36833e658ff4a99be7ea17f85bb8, type: 3}
+  m_Name: Tech_Castellation
+  m_EditorClassIdentifier: Assembly-CSharp::TechDefinition
+  techId: castellation
+  displayName: Castellation
+  description: Fortress engineering grants +40% HP to Stone Walls, Gates, and Watchtowers.
+  icon: {fileID: 0}
+  category: 2
+  requiredKeepLevel: 3
+  woodCost: 12
+  stoneCost: 22
+  ironCost: 8
+  foodCost: 0
+  goldCost: 16
+  researchSeconds: 36
+  prerequisites:
+  - {fileID: 11400000, guid: f40dfa3d7d3636144b24a2d55a107910, type: 2}
+  gatherSpeedBonus: 0
+  woodGatherSpeedBonus: 0
+  miningGatherSpeedBonus: 0
+  foodGatherSpeedBonus: 0
+  carryCapacityBonus: 0
+  meleeDamageBonus: 0
+  rangedDamageBonus: 0
+  wallHpBonus: 0.4
+  tradeAndTaxBonus: 0
+  unlocksBuildingId: 

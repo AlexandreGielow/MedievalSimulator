@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 636d467828c453a49909064d48078929, type: 3}
+  m_Name: Pacing_PvP
+  m_EditorClassIdentifier: Assembly-CSharp::GamePacingProfile
+  profileName: PvP 1v1
+  gatherSpeedMultiplier: 3.25
+  refiningSpeedMultiplier: 3.25
+  constructionSpeedMultiplier: 3.25
+  researchTimeMultiplier: 0.25
+  researchCostMultiplier: 0.55
+  trainingTimeMultiplier: 0.3
+  immigrationIntervalDays: 3
+  enableScheduledRaids: 0
+  strictHousingNeeds: 0
+  startingWood: 60
+  startingStone: 45
+  startingIron: 35
+  startingGold: 30
+  startingFood: 50

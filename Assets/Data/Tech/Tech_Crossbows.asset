@@ -14,23 +14,24 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TechDefinition
   techId: crossbows
   displayName: Crossbows
-  description: Steel-prod torsion crossbows unlock the Crossbow recipe at the Blacksmith and Crossbowman training at the Archery Range (high damage + armor penetration).
+  description: Unlocks armor-piercing Crossbows at the Blacksmith & Archery Range.
   icon: {fileID: 0}
   category: 1
-  woodCost: 8
+  requiredKeepLevel: 2
+  woodCost: 12
   stoneCost: 0
-  ironCost: 6
+  ironCost: 10
   foodCost: 0
-  goldCost: 6
-  researchSeconds: 26
-  prerequisites:
-  - {fileID: 11400000, guid: c7d87460d28bfc7418e53237b5b609e1, type: 2}
+  goldCost: 10
+  researchSeconds: 28
+  prerequisites: []
   gatherSpeedBonus: 0
   woodGatherSpeedBonus: 0
   miningGatherSpeedBonus: 0
   foodGatherSpeedBonus: 0
   carryCapacityBonus: 0
   meleeDamageBonus: 0
-  rangedDamageBonus: 0
+  rangedDamageBonus: 0.15
   wallHpBonus: 0
-  unlocksBuildingId: Crossbow & Crossbowman
+  tradeAndTaxBonus: 0
+  unlocksBuildingId: 

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: FishermanHut
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Fisherman's Hut
+  category: 0
+  icon: {fileID: 2800000, guid: 9b1a201d1aa5665439e56d5d72411a46, type: 3}
+  description: Must be placed along a pond or river bank. Assigned Fishermen catch Fish (Food) for your village and unlock the 4th Food Variety bonus.
+  woodCost: 8
+  stoneCost: 4
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 4.4, y: 3.4, z: 4.8}
+  prefab: {fileID: 4304045165984978917, guid: a15dc53019a735f4a82a86f4f902c403, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 1
+  requiresMineralNode: 0
+  hasInventory: 1
+  baseStorageCapacity: 16
+  maxLevel: 3
+  requiredTechId: 

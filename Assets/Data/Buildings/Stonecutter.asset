@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: Stonecutter
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Stonecutter
+  category: 0
+  icon: {fileID: 2800000, guid: 0e435699b92786c41bad5351e45dfd38, type: 3}
+  description: Dresses raw Stone into Cut Stone blocks (2 Stone -> 2 Cut Stone) for Stone Walls and Lv. 2+ building upgrades.
+  woodCost: 6
+  stoneCost: 4
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 4.5, y: 3.5, z: 4.2}
+  prefab: {fileID: 3194259653346588854, guid: 78dcfffb077307344868eecd4b1e1982, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 1
+  baseStorageCapacity: 16
+  maxLevel: 3
+  requiredTechId: 

@@ -14,23 +14,25 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TechDefinition
   techId: reinforced_carts
   displayName: Reinforced Carts
-  description: Sturdy iron-banded packs and handcarts let every villager haul more resources per trip.
+  description: Sturdier axles grant +3 carry capacity to every villager & hauler.
   icon: {fileID: 0}
-  category: 0
-  woodCost: 8
+  category: 3
+  requiredKeepLevel: 2
+  woodCost: 14
   stoneCost: 4
-  ironCost: 0
+  ironCost: 4
   foodCost: 0
-  goldCost: 4
-  researchSeconds: 25
+  goldCost: 8
+  researchSeconds: 24
   prerequisites:
-  - {fileID: 11400000, guid: 3c1c621c9ca60d24eb3fdbfd1ad46a33, type: 2}
+  - {fileID: 11400000, guid: f848a01dd26bbdc49994fe29c3aa9f51, type: 2}
   gatherSpeedBonus: 0
   woodGatherSpeedBonus: 0
   miningGatherSpeedBonus: 0
   foodGatherSpeedBonus: 0
-  carryCapacityBonus: 2
+  carryCapacityBonus: 3
   meleeDamageBonus: 0
   rangedDamageBonus: 0
   wallHpBonus: 0
+  tradeAndTaxBonus: 0
   unlocksBuildingId: 

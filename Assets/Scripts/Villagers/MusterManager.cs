@@ -376,6 +376,10 @@ public class MusterManager : MonoBehaviour
         // Plant the rally banner marker at the formation point.
         if (_activeRallyBanner != null)
         {
+            if (_bannerRedMat != null)
+            {
+                _bannerRedMat.SetColor("_BaseColor", FactionUtility.GetFactionPrimaryColor(GameCommandDispatcher.LocalPlayerFactionId));
+            }
             Vector3 bannerPos = rallyPoint;
             bannerPos.y = TerrainUtility.SampleHeight(bannerPos);
             _activeRallyBanner.transform.SetPositionAndRotation(bannerPos, facing);

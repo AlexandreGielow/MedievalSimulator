@@ -19,6 +19,7 @@ public enum DefenseType
 public class DefensiveStructure : MonoBehaviour
 {
     [Header("References")]
+    public int factionId = FactionUtility.Player1FactionId;
     public EntityLevel entityLevel;
 
     [Header("Defense Configuration")]
@@ -27,11 +28,98 @@ public class DefensiveStructure : MonoBehaviour
     public int maxHealth = 100;
     public int currentHealth = 100;
 
-    [Header("Tower Garrison")]
+    [Header("Upgrade Visual Tiers (Lv. 1 / Lv. 2 / Lv. 3)")]
+    public GameObject[] levelVisualTiers;
+
+    public bool HasVisualTiers => levelVisualTiers != null && levelVisualTiers.Length > 0;
+
+    [Header("Tower & Stone Wall Battlement Garrison")]
+    public bool supportsWallBattlement = false;
     public int[] towerGarrisonPerLevel = new int[] { 2, 3, 4 };
     public int maxGarrison = 0;
     public Transform garrisonAnchor;
+    public float towerBaseRange = 18f;
+    public float towerRangeBonus = 5f;
     public List<RTSVillager> garrisonedUnits = new List<RTSVillager>();
+
+    public bool IsStoneWall
+    {
+        get
+        {
+            if (supportsWallBattlement) return true;
+            LandmarkInfo lm = GetComponent<LandmarkInfo>();
+            if (lm != null && ((lm.buildingDefinitionName != null && lm.buildingDefinitionName.Contains("Stone Wall")) ||
+                               (lm.displayName != null && lm.displayName.Contains("Stone Wall"))))
+            {
+                return true;
+            }
+            return gameObject.name.Contains("StoneWall") || gameObject.name.Contains("Stone Wall");
+        }
+    }
+
+    public bool SupportsGarrison => defenseType == DefenseType.Tower || (defenseType == DefenseType.Wall && IsStoneWall);
+    public bool NeedsRepair => currentHealth > 0 && currentHealth < maxHealth;
+
+    public ResourceType GetRepairResourceType()
+    {
+        return IsStoneWall ? ResourceType.CutStone : ResourceType.Wood;
+    }
+
+    /// <summary>
+    /// Consumes 1 unit of repair material (Wood for wooden defenses, CutStone or fallback Stone for Stone Walls)
+    /// from village StorageNodes / Woodpile.
+    /// </summary>
+    public bool TryConsumeRepairMaterial()
+    {
+        ResourceType primary = GetRepairResourceType();
+        if (TryTakeFromVillageStorage(primary, 1))
+        {
+            return true;
+        }
+
+        if (primary == ResourceType.CutStone && TryTakeFromVillageStorage(ResourceType.Stone, 1))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryTakeFromVillageStorage(ResourceType type, int amount)
+    {
+        LogisticsManager lm = LogisticsManager.Instance;
+        if (lm != null)
+        {
+            IReadOnlyList<StorageNode> nodes = lm.RegisteredNodes;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                StorageRole role = pass == 0 ? StorageRole.Deposit : StorageRole.ProducerBuffer;
+                for (int i = 0; i < nodes.Count; i++)
+                {
+                    StorageNode n = nodes[i];
+                    if (n == null || !n.isActiveAndEnabled || n.role != role || n.inventory == null) continue;
+                    if (n.inventory.HasAmount(type, amount))
+                    {
+                        n.inventory.Remove(type, amount);
+                        return true;
+                    }
+                }
+            }
+        }
+
+        GameObject wp = GameObject.Find("Woodpile");
+        if (wp != null)
+        {
+            Inventory wpInv = wp.GetComponent<Inventory>();
+            if (wpInv != null && wpInv.HasAmount(type, amount))
+            {
+                wpInv.Remove(type, amount);
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     [Header("Gate Controls")]
     public bool isOpen = false;
@@ -148,6 +236,7 @@ public class DefensiveStructure : MonoBehaviour
 
             if (currentHealth <= 0)
             {
+                UngarrisonAll();
                 InventoryHUD.ShowStatusMessage($"{name} was breached!", 3f);
                 Destroy(gameObject);
             }
@@ -188,6 +277,10 @@ public class DefensiveStructure : MonoBehaviour
 
         isOpen = open;
         ApplyGateState(isOpen, immediate);
+        if (!immediate)
+        {
+            VillageAudioManager.PlaySfx(VillageSfx.GateCreak, transform.position, 0.85f);
+        }
         OnGateStateChanged?.Invoke(isOpen);
     }
 
@@ -205,13 +298,108 @@ public class DefensiveStructure : MonoBehaviour
 
     public bool HasOpenGarrisonSlot()
     {
-        if (defenseType != DefenseType.Tower)
+        if (!SupportsGarrison)
         {
             return false;
         }
 
         PruneNullGarrison();
         return garrisonedUnits.Count < maxGarrison;
+    }
+
+    public bool TryGarrisonUnit(RTSVillager villager, out Vector3 slotWorldPos)
+    {
+        slotWorldPos = GetGarrisonPlatformCenter();
+        if (!SupportsGarrison || villager == null || !villager.IsAlive)
+        {
+            return false;
+        }
+
+        PruneNullGarrison();
+        int idx = garrisonedUnits.IndexOf(villager);
+        if (idx < 0)
+        {
+            if (garrisonedUnits.Count >= maxGarrison)
+            {
+                return false;
+            }
+            garrisonedUnits.Add(villager);
+            idx = garrisonedUnits.Count - 1;
+        }
+
+        slotWorldPos = GetGarrisonSlotPosition(idx);
+        return true;
+    }
+
+    public void UngarrisonUnit(RTSVillager villager)
+    {
+        if (villager != null)
+        {
+            garrisonedUnits.Remove(villager);
+        }
+    }
+
+    public void UngarrisonAll()
+    {
+        PruneNullGarrison();
+        for (int i = garrisonedUnits.Count - 1; i >= 0; i--)
+        {
+            RTSVillager v = garrisonedUnits[i];
+            if (v != null)
+            {
+                v.ExitGarrisonToBase(this);
+            }
+        }
+        garrisonedUnits.Clear();
+    }
+
+    public float GetEffectiveTowerRange(float unitBaseRange)
+    {
+        int lvl = entityLevel != null ? Mathf.Max(1, entityLevel.level) : 1;
+        float bonus = towerRangeBonus + (lvl - 1) * 2.0f;
+        return Mathf.Max(towerBaseRange + (lvl - 1) * 2.0f, unitBaseRange + bonus);
+    }
+
+    public string GetGarrisonedNamesLabel()
+    {
+        PruneNullGarrison();
+        if (garrisonedUnits.Count == 0) return "None";
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(64);
+        for (int i = 0; i < garrisonedUnits.Count; i++)
+        {
+            if (i > 0) sb.Append(", ");
+            sb.Append(garrisonedUnits[i].name);
+        }
+        return sb.ToString();
+    }
+
+    public Vector3 GetGarrisonPlatformCenter()
+    {
+        if (garrisonAnchor != null)
+        {
+            return garrisonAnchor.position;
+        }
+        float defaultHeight = defenseType == DefenseType.Tower ? 3.38f : 2.45f;
+        return transform.position + Vector3.up * defaultHeight;
+    }
+
+    private Vector3 GetGarrisonSlotPosition(int index)
+    {
+        Vector3 center = GetGarrisonPlatformCenter();
+        if (defenseType != DefenseType.Tower)
+        {
+            return center;
+        }
+
+        Vector3[] offsets =
+        {
+            new Vector3(-0.55f, 0f,  0.55f),
+            new Vector3( 0.55f, 0f,  0.55f),
+            new Vector3(-0.55f, 0f, -0.55f),
+            new Vector3( 0.55f, 0f, -0.55f)
+        };
+        Vector3 localOff = offsets[Mathf.Abs(index) % offsets.Length];
+        return center + transform.rotation * localOff;
     }
 
     private void HandleLevelChanged(int newLevel)
@@ -252,12 +440,34 @@ public class DefensiveStructure : MonoBehaviour
         {
             maxGarrison = GetGarrisonForLevel(lvl);
         }
+        else if (IsStoneWall)
+        {
+            maxGarrison = 1;
+        }
         else
         {
             maxGarrison = 0;
         }
 
+        SyncVisualTier(lvl);
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+
+    private void SyncVisualTier(int level)
+    {
+        if (levelVisualTiers == null || levelVisualTiers.Length == 0)
+        {
+            return;
+        }
+
+        int activeIdx = Mathf.Clamp(level - 1, 0, levelVisualTiers.Length - 1);
+        for (int i = 0; i < levelVisualTiers.Length; i++)
+        {
+            if (levelVisualTiers[i] != null)
+            {
+                levelVisualTiers[i].SetActive(i == activeIdx);
+            }
+        }
     }
 
     private int GetHealthForLevel(int level)

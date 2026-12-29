@@ -33,6 +33,9 @@ public class PlantableTreeGrowth : MonoBehaviour
     [Range(0.3f, 0.85f)] public float youngScale = 0.54f;
     public float matureScale = 1.0f;
 
+    [Header("Mature Yield")]
+    [Min(1)] public int matureWoodYield = 9;
+
     [Header("Runtime State")]
     [SerializeField] private float growthDaysElapsed = 0f;
     [SerializeField] private TreeGrowthStage currentStage = TreeGrowthStage.Sapling;
@@ -174,6 +177,10 @@ public class PlantableTreeGrowth : MonoBehaviour
 
         if (notify && stageChanged)
         {
+            if (currentStage == TreeGrowthStage.Mature && harvestableTree != null && !harvestableTree.IsDepleted)
+            {
+                harvestableTree.remainingYield = Mathf.Max(harvestableTree.remainingYield, matureWoodYield);
+            }
             OnStageChanged?.Invoke(currentStage);
         }
     }

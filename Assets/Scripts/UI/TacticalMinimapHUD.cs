@@ -1,0 +1,531 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// Compact bottom-right Tactical Mini-Map (toggleable with 'N' or header click).
+/// Bakes terrain elevation, river, and dirt roads into a lightweight 128x128 Texture2D
+/// at startup, overlays village buildings, distant Gold/Iron/Stone veins, villagers/militia,
+/// pulsing enemy raiders & battering rams, and the current camera position.
+/// Click or drag on the map to pan the RTS camera directly to that location.
+/// </summary>
+public class TacticalMinimapHUD : MonoBehaviour
+{
+    public static TacticalMinimapHUD Instance { get; private set; }
+
+    [Header("Layout")]
+    public float mapSize = 184f;
+    public float marginRight = 16f;
+    public float marginBottom = 16f;
+    public bool isExpanded = true;
+
+    [Header("World Bounds (Auto-synced from Terrain)")]
+    public Vector2 worldMinXZ = new Vector2(-64f, -64f);
+    public Vector2 worldMaxXZ = new Vector2(64f, 64f);
+
+    private const int MapResolution = 128;
+
+    private Texture2D _terrainMapTex;
+    private Texture2D _frameBgTex;
+    private Texture2D _dotTex;
+    private GUIStyle _frameStyle;
+    private GUIStyle _headerStyle;
+    private GUIStyle _legendStyle;
+
+    private Rect _activePanelRect;
+    private Rect _activeMapRect;
+    private bool _hasActiveRect;
+    private bool _isDraggingMap;
+
+    private struct MapMarker
+    {
+        public Vector3 worldPos;
+        public Color color;
+        public float size;
+    }
+
+    private readonly List<MapMarker> _resourceMarkers = new List<MapMarker>(32);
+    private readonly List<MapMarker> _buildingMarkers = new List<MapMarker>(48);
+    private readonly List<MapMarker> _villagerMarkers = new List<MapMarker>(32);
+    private float _nextMarkerRefreshTime;
+
+    public static TacticalMinimapHUD EnsureInstance()
+    {
+        if (Instance != null) return Instance;
+        TacticalMinimapHUD existing = FindFirstObjectByType<TacticalMinimapHUD>();
+        if (existing != null)
+        {
+            Instance = existing;
+            return existing;
+        }
+
+        GameObject gm = GameObject.Find("GameManager");
+        if (gm != null)
+        {
+            return gm.AddComponent<TacticalMinimapHUD>();
+        }
+
+        return new GameObject("TacticalMinimapHUD").AddComponent<TacticalMinimapHUD>();
+    }
+
+    public static bool IsPointerOverHUD(Vector2 screenPosition)
+    {
+        if (Instance == null || !Instance._hasActiveRect) return false;
+        Vector2 guiPos = new Vector2(screenPosition.x, Screen.height - screenPosition.y);
+        return Instance._activePanelRect.Contains(guiPos);
+    }
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(this);
+            return;
+        }
+
+        Instance = this;
+    }
+
+    private void Start()
+    {
+        SyncBoundsFromTerrain();
+        BakeTerrainTexture();
+        RefreshCachedMarkers();
+    }
+
+    private void OnDestroy()
+    {
+        if (_terrainMapTex != null) Destroy(_terrainMapTex);
+        if (_frameBgTex != null) Destroy(_frameBgTex);
+        if (_dotTex != null) Destroy(_dotTex);
+
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    private void Update()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.nKey.wasPressedThisFrame)
+        {
+            isExpanded = !isExpanded;
+        }
+
+        if (isExpanded && Time.unscaledTime >= _nextMarkerRefreshTime)
+        {
+            _nextMarkerRefreshTime = Time.unscaledTime + 0.45f;
+            RefreshCachedMarkers();
+        }
+    }
+
+    public void RebakeTerrainTexture()
+    {
+        SyncBoundsFromTerrain();
+        BakeTerrainTexture();
+    }
+
+    private void OnGUI()
+    {
+        EnsureStyles();
+
+        const float pad = 6f;
+        const float headerH = 22f;
+        const float legendH = 18f;
+
+        if (!isExpanded)
+        {
+            float collapsedW = 138f;
+            float collapsedH = 28f;
+            _activePanelRect = new Rect(
+                Screen.width - collapsedW - marginRight,
+                Screen.height - collapsedH - marginBottom,
+                collapsedW,
+                collapsedH);
+            _hasActiveRect = true;
+
+            if (GUI.Button(_activePanelRect, "Valley Map [N]", _headerStyle))
+            {
+                isExpanded = true;
+            }
+            return;
+        }
+
+        float panelW = mapSize + pad * 2f;
+        float panelH = headerH + mapSize + legendH + pad * 3f;
+        _activePanelRect = new Rect(
+            Screen.width - panelW - marginRight,
+            Screen.height - panelH - marginBottom,
+            panelW,
+            panelH);
+        _hasActiveRect = true;
+
+        GUI.Box(_activePanelRect, GUIContent.none, _frameStyle);
+
+        // Clickable header bar to collapse minimap.
+        Rect headerRect = new Rect(_activePanelRect.x + pad, _activePanelRect.y + pad, mapSize, headerH);
+        if (GUI.Button(headerRect, "Valley Map [N]  (Click to Pan)", _headerStyle))
+        {
+            isExpanded = false;
+            return;
+        }
+
+        _activeMapRect = new Rect(_activePanelRect.x + pad, headerRect.yMax + 4f, mapSize, mapSize);
+        float camYaw = GetCameraYawDegrees();
+
+        // Keep the minimap locked cleanly North-Up inside its frame (no IMGUI rotation spill outside borders).
+        if (_terrainMapTex != null)
+        {
+            GUI.DrawTexture(_activeMapRect, _terrainMapTex, ScaleMode.StretchToFill);
+        }
+
+        // Draw markers, rotating camera facing indicator, and fixed North badge cleanly inside the frame.
+        DrawMarkerList(_resourceMarkers, 0f);
+        DrawMarkerList(_buildingMarkers, 0f);
+
+        // Overlay Fog of War onto the minimap so unexplored regions stay black and explored areas are dimmed.
+        Texture2D fogTex = FogOfWarManager.FogTexture;
+        if (fogTex != null)
+        {
+            GUI.DrawTexture(_activeMapRect, fogTex, ScaleMode.StretchToFill);
+        }
+
+        DrawMarkerList(_villagerMarkers, 0f);
+        DrawLiveRaiderMarkers(0f);
+        DrawCameraIndicator(camYaw);
+        DrawNorthIndicator(0f);
+
+        // Compact bottom legend.
+        Rect legendRect = new Rect(_activePanelRect.x + pad, _activeMapRect.yMax + 2f, mapSize, legendH);
+        GUI.Label(legendRect, "<color=#FFD233>■</color>Gold <color=#8EA6C2>■</color>Iron <color=#E6D2A2>■</color>Town <color=#FF3B30>■</color>Raid", _legendStyle);
+
+        // Handle click & drag camera panning on the North-Up minimap.
+        HandleMapMouseInput(0f);
+    }
+
+    private float GetCameraYawDegrees()
+    {
+        RTSCameraController camCtrl = FindFirstObjectByType<RTSCameraController>();
+        if (camCtrl != null) return camCtrl.transform.eulerAngles.y;
+        return Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
+    }
+
+    private void HandleMapMouseInput(float camYaw)
+    {
+        Event evt = Event.current;
+        if (evt == null) return;
+
+        if (evt.type == EventType.MouseDown && evt.button == 0 && _activeMapRect.Contains(evt.mousePosition))
+        {
+            _isDraggingMap = true;
+            PanCameraToGuiPoint(evt.mousePosition, camYaw);
+            evt.Use();
+        }
+        else if (_isDraggingMap && evt.type == EventType.MouseDrag && evt.button == 0)
+        {
+            PanCameraToGuiPoint(evt.mousePosition, camYaw);
+            evt.Use();
+        }
+        else if (_isDraggingMap && evt.type == EventType.MouseUp && evt.button == 0)
+        {
+            _isDraggingMap = false;
+            evt.Use();
+        }
+    }
+
+    private void PanCameraToGuiPoint(Vector2 guiPos, float camYaw)
+    {
+        // Inverse-rotate GUI offset around map center by +camYaw to recover unrotated map UV.
+        Vector2 center = _activeMapRect.center;
+        Vector2 rel = guiPos - center;
+        float rad = camYaw * Mathf.Deg2Rad;
+        float cos = Mathf.Cos(rad);
+        float sin = Mathf.Sin(rad);
+        Vector2 unrot = new Vector2(rel.x * cos - rel.y * sin, rel.x * sin + rel.y * cos);
+
+        float u = Mathf.Clamp01((unrot.x / Mathf.Max(1f, _activeMapRect.width)) + 0.5f);
+        float v = Mathf.Clamp01(0.5f - (unrot.y / Mathf.Max(1f, _activeMapRect.height)));
+
+        float wx = Mathf.Lerp(worldMinXZ.x, worldMaxXZ.x, u);
+        float wz = Mathf.Lerp(worldMinXZ.y, worldMaxXZ.y, v);
+
+        RTSCameraController camCtrl = FindFirstObjectByType<RTSCameraController>();
+        if (camCtrl != null)
+        {
+            camCtrl.FocusOnPosition(new Vector3(wx, 0f, wz));
+        }
+    }
+
+    private void DrawMarkerList(List<MapMarker> markers, float camYaw)
+    {
+        Color prev = GUI.color;
+        for (int i = 0; i < markers.Count; i++)
+        {
+            MapMarker m = markers[i];
+            Vector2 pt = WorldToMapGui(m.worldPos, camYaw);
+            if (!_activeMapRect.Contains(pt)) continue;
+            GUI.color = m.color;
+            float half = m.size * 0.5f;
+            GUI.DrawTexture(new Rect(pt.x - half, pt.y - half, m.size, m.size), _dotTex);
+        }
+        GUI.color = prev;
+    }
+
+    private void DrawLiveRaiderMarkers(float camYaw)
+    {
+        IReadOnlyList<EnemyUnit> enemies = EnemyUnit.ActiveEnemies;
+        if (enemies.Count == 0) return;
+
+        float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 8f);
+        Color prev = GUI.color;
+
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            EnemyUnit e = enemies[i];
+            if (e == null || !e.IsAlive) continue;
+            if (!FogOfWarManager.IsWorldPositionVisible(e.transform.position)) continue;
+
+            Vector2 pt = WorldToMapGui(e.transform.position, camYaw);
+            if (!_activeMapRect.Contains(pt)) continue;
+            float sz = e.isSiegeRam ? 8f : 5.5f;
+            float half = sz * 0.5f;
+            GUI.color = e.isSiegeRam
+                ? new Color(1.0f, 0.22f, 0.12f, 1f)
+                : new Color(1.0f, 0.25f * pulse, 0.20f * pulse, 1f);
+            GUI.DrawTexture(new Rect(pt.x - half, pt.y - half, sz, sz), _dotTex);
+        }
+
+        GUI.color = prev;
+    }
+
+    private void DrawCameraIndicator(float camYaw)
+    {
+        RTSCameraController camCtrl = FindFirstObjectByType<RTSCameraController>();
+        Vector3 focusPos = camCtrl != null
+            ? camCtrl.transform.position
+            : (Camera.main != null ? Camera.main.transform.position : Vector3.zero);
+
+        Vector2 pt = WorldToMapGui(focusPos, 0f);
+        const float boxW = 20f;
+        const float boxH = 14f;
+        const float t = 1.5f;
+
+        Color prev = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, 0.85f);
+        GUI.DrawTexture(new Rect(pt.x - boxW * 0.5f, pt.y - boxH * 0.5f, boxW, t), _dotTex);
+        GUI.DrawTexture(new Rect(pt.x - boxW * 0.5f, pt.y + boxH * 0.5f - t, boxW, t), _dotTex);
+        GUI.DrawTexture(new Rect(pt.x - boxW * 0.5f, pt.y - boxH * 0.5f, t, boxH), _dotTex);
+        GUI.DrawTexture(new Rect(pt.x + boxW * 0.5f - t, pt.y - boxH * 0.5f, t, boxH), _dotTex);
+
+        // Rotating gold camera-facing indicator dot showing which way the camera looks on the North-Up map.
+        float rad = camYaw * Mathf.Deg2Rad;
+        Vector2 lookTip = pt + new Vector2(Mathf.Sin(rad) * 11f, -Mathf.Cos(rad) * 11f);
+        GUI.color = new Color(1f, 0.86f, 0.30f, 1f);
+        GUI.DrawTexture(new Rect(lookTip.x - 2.5f, lookTip.y - 2.5f, 5f, 5f), _dotTex);
+        GUI.color = prev;
+    }
+
+    private void DrawNorthIndicator(float camYaw)
+    {
+        float rad = -camYaw * Mathf.Deg2Rad;
+        float radius = _activeMapRect.width * 0.44f;
+        Vector2 center = _activeMapRect.center;
+        // Unrotated North is (0, -radius) in GUI space.
+        Vector2 nPos = center + new Vector2(radius * Mathf.Sin(rad) * -1f, -radius * Mathf.Cos(rad));
+        GUI.Label(new Rect(nPos.x - 8f, nPos.y - 8f, 16f, 16f), "<color=#FFD966><b>N</b></color>", _legendStyle);
+    }
+
+    private Vector2 WorldToMapGui(Vector3 worldPos, float camYaw)
+    {
+        float u = Mathf.InverseLerp(worldMinXZ.x, worldMaxXZ.x, worldPos.x);
+        float v = Mathf.InverseLerp(worldMinXZ.y, worldMaxXZ.y, worldPos.z);
+
+        // Offset from center in GUI space (Y-down), then rotate by -camYaw to match the rotated terrain texture.
+        float relX = (Mathf.Clamp01(u) - 0.5f) * _activeMapRect.width;
+        float relY = (0.5f - Mathf.Clamp01(v)) * _activeMapRect.height;
+
+        float rad = -camYaw * Mathf.Deg2Rad;
+        float cos = Mathf.Cos(rad);
+        float sin = Mathf.Sin(rad);
+        float rotX = relX * cos - relY * sin;
+        float rotY = relX * sin + relY * cos;
+
+        Vector2 center = _activeMapRect.center;
+        return new Vector2(center.x + rotX, center.y + rotY);
+    }
+
+    private void RefreshCachedMarkers()
+    {
+        _resourceMarkers.Clear();
+        _buildingMarkers.Clear();
+        _villagerMarkers.Clear();
+
+        // 1. Distant Gold, Iron & Stone veins.
+        HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>(FindObjectsSortMode.None);
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            HarvestableNode n = nodes[i];
+            if (n == null || n.IsDepleted) continue;
+
+            if (n.resourceType == ResourceType.Gold)
+            {
+                _resourceMarkers.Add(new MapMarker { worldPos = n.transform.position, color = new Color(1.0f, 0.82f, 0.20f, 1f), size = 6f });
+            }
+            else if (n.resourceType == ResourceType.Iron)
+            {
+                _resourceMarkers.Add(new MapMarker { worldPos = n.transform.position, color = new Color(0.56f, 0.66f, 0.78f, 1f), size = 5f });
+            }
+            else if (n.resourceType == ResourceType.Stone)
+            {
+                _resourceMarkers.Add(new MapMarker { worldPos = n.transform.position, color = new Color(0.72f, 0.69f, 0.64f, 0.9f), size = 4.5f });
+            }
+        }
+
+        // 2. Village Landmarks & Placed Buildings.
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        for (int i = 0; i < landmarks.Length; i++)
+        {
+            LandmarkInfo lm = landmarks[i];
+            if (lm == null || !lm.isActiveAndEnabled) continue;
+
+            bool isDefense = lm.GetComponent<DefensiveStructure>() != null;
+            bool isBridge = lm.GetComponent<BridgeStructure>() != null;
+            Color col = isBridge
+                ? new Color(0.74f, 0.54f, 0.28f, 1f)
+                : (isDefense ? new Color(0.78f, 0.65f, 0.40f, 1f) : new Color(0.92f, 0.84f, 0.64f, 1f));
+            float sz = isDefense ? 4f : (isBridge ? 7f : 5.5f);
+
+            _buildingMarkers.Add(new MapMarker { worldPos = lm.transform.position, color = col, size = sz });
+        }
+
+        // 3. Friendly Villagers & Militia.
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        for (int i = 0; i < villagers.Length; i++)
+        {
+            RTSVillager v = villagers[i];
+            if (v == null || !v.IsAlive) continue;
+
+            Color col = v.IsMustered
+                ? new Color(0.36f, 0.88f, 1.0f, 1f)
+                : new Color(0.42f, 0.90f, 0.48f, 1f);
+            _villagerMarkers.Add(new MapMarker { worldPos = v.transform.position, color = col, size = 3.5f });
+        }
+    }
+
+    private void SyncBoundsFromTerrain()
+    {
+        Terrain terrain = Terrain.activeTerrain;
+        if (terrain == null || terrain.terrainData == null)
+        {
+            worldMinXZ = new Vector2(-64f, -64f);
+            worldMaxXZ = new Vector2(64f, 64f);
+            return;
+        }
+
+        Vector3 origin = terrain.transform.position;
+        Vector3 size = terrain.terrainData.size;
+        // Trim 12m border so the playable valley fills the minimap crisply.
+        float insetX = Mathf.Min(12f, size.x * 0.1f);
+        float insetZ = Mathf.Min(12f, size.z * 0.1f);
+        worldMinXZ = new Vector2(origin.x + insetX, origin.z + insetZ);
+        worldMaxXZ = new Vector2(origin.x + size.x - insetX, origin.z + size.z - insetZ);
+    }
+
+    private void BakeTerrainTexture()
+    {
+        if (_terrainMapTex != null)
+        {
+            Destroy(_terrainMapTex);
+        }
+
+        _terrainMapTex = new Texture2D(MapResolution, MapResolution, TextureFormat.RGBA32, false);
+        _terrainMapTex.wrapMode = TextureWrapMode.Clamp;
+        _terrainMapTex.filterMode = FilterMode.Bilinear;
+
+        Color[] pixels = new Color[MapResolution * MapResolution];
+
+        for (int py = 0; py < MapResolution; py++)
+        {
+            float v = (float)py / (MapResolution - 1);
+            float wz = Mathf.Lerp(worldMinXZ.y, worldMaxXZ.y, v);
+
+            for (int px = 0; px < MapResolution; px++)
+            {
+                float u = (float)px / (MapResolution - 1);
+                float wx = Mathf.Lerp(worldMinXZ.x, worldMaxXZ.x, u);
+                Vector3 wp = new Vector3(wx, 0f, wz);
+
+                float h = TerrainUtility.SampleHeight(wp);
+                Color col;
+
+                if (h < TerrainUtility.WaterSurfaceY)
+                {
+                    float depth = Mathf.Clamp01((TerrainUtility.WaterSurfaceY - h) / 1.8f);
+                    col = Color.Lerp(new Color(0.24f, 0.48f, 0.62f), new Color(0.14f, 0.30f, 0.44f), depth);
+                }
+                else if (h < TerrainUtility.WaterSurfaceY + TerrainUtility.ShorelineMargin)
+                {
+                    col = new Color(0.42f, 0.44f, 0.36f);
+                }
+                else
+                {
+                    float elevT = Mathf.Clamp01(h / 9.5f);
+                    col = Color.Lerp(new Color(0.22f, 0.36f, 0.18f), new Color(0.36f, 0.44f, 0.26f), elevT);
+
+                    float roadW = TerrainUtility.SampleLayerWeight(wp, DirtRoadSystem.DirtRoadLayerIndex);
+                    if (roadW >= 0.22f)
+                    {
+                        col = Color.Lerp(col, new Color(0.55f, 0.45f, 0.32f), Mathf.Clamp01(roadW));
+                    }
+                }
+
+                pixels[py * MapResolution + px] = col;
+            }
+        }
+
+        _terrainMapTex.SetPixels(pixels);
+        _terrainMapTex.Apply();
+    }
+
+    private void EnsureStyles()
+    {
+        if (_frameBgTex == null) _frameBgTex = MakeSolid(new Color(0.11f, 0.09f, 0.07f, 0.90f));
+        if (_dotTex == null) _dotTex = MakeSolid(Color.white);
+
+        if (_frameStyle == null)
+        {
+            _frameStyle = new GUIStyle(GUI.skin.box);
+            _frameStyle.normal.background = _frameBgTex;
+        }
+
+        if (_headerStyle == null)
+        {
+            _headerStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+        }
+
+        if (_legendStyle == null)
+        {
+            _legendStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                alignment = TextAnchor.MiddleCenter,
+                richText = true
+            };
+            _legendStyle.normal.textColor = new Color(0.90f, 0.88f, 0.80f, 1f);
+        }
+    }
+
+    private static Texture2D MakeSolid(Color c)
+    {
+        Texture2D tex = new Texture2D(1, 1);
+        tex.SetPixel(0, 0, c);
+        tex.Apply();
+        return tex;
+    }
+}

@@ -14,21 +14,24 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TechDefinition
   techId: crop_rotation
   displayName: Crop Rotation
-  description: Three-field medieval agriculture speeds up Farming harvests and improves haul efficiency.
+  description: Improved fields boost farming & food gathering speed by +25%.
   icon: {fileID: 0}
-  category: 3
-  woodCost: 6
+  category: 0
+  requiredKeepLevel: 1
+  woodCost: 8
   stoneCost: 0
   ironCost: 0
   foodCost: 6
-  researchSeconds: 22
+  goldCost: 0
+  researchSeconds: 18
   prerequisites: []
   gatherSpeedBonus: 0
   woodGatherSpeedBonus: 0
   miningGatherSpeedBonus: 0
   foodGatherSpeedBonus: 0.25
-  carryCapacityBonus: 1
+  carryCapacityBonus: 0
   meleeDamageBonus: 0
   rangedDamageBonus: 0
   wallHpBonus: 0
+  tradeAndTaxBonus: 0
   unlocksBuildingId: 

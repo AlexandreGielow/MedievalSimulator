@@ -12,20 +12,26 @@ public class GrassSpawner : MonoBehaviour
 {
     private const int MaxInstancesPerBatch = 1023;
 
-    [Header("Material")]
+    [Header("Material & Custom Foliage Meshes (Optional)")]
     public Material grassMaterial;
+    [Tooltip("Optional custom grass patch mesh (e.g. Forest Stylized Beech SM_SBF_Grass_Patch).")]
+    public Mesh customGrassMesh;
+    [Tooltip("Optional secondary accent mesh (e.g. Clovers & white Wood Sorrel flowers).")]
+    public Mesh customAccentMesh;
+    public Material accentMaterial;
+    [Range(0f, 0.5f)] public float accentRatio = 0.25f;
 
     [Header("Field Coverage")]
-    public float areaHalfSize = 58f;
-    [Range(500, 12000)] public int meadowTuftCount = 6200;
-    [Range(0, 300)] public int extraTuftsPerTree = 140;
+    public float areaHalfSize = 174f;
+    [Range(500, 45000)] public int meadowTuftCount = 26000;
+    [Range(0, 300)] public int extraTuftsPerTree = 160;
     public int randomSeed = 1337;
-    [Range(5f, 60f)] public float maxGrassSlopeDegrees = 28f;
+    [Range(5f, 60f)] public float maxGrassSlopeDegrees = 32f;
     [Range(0f, 1f)] public float terrainNormalAlignment = 0.45f;
 
     [Header("Tuft Scale")]
-    public Vector2 widthRange = new Vector2(0.85f, 1.35f);
-    public Vector2 heightRange = new Vector2(0.75f, 1.35f);
+    public Vector2 widthRange = new Vector2(0.95f, 1.55f);
+    public Vector2 heightRange = new Vector2(0.85f, 1.45f);
 
     [Header("Landmark Trampling & Tree Clustering")]
     public float landmarkClearRadius = 2.2f;
@@ -33,13 +39,17 @@ public class GrassSpawner : MonoBehaviour
     public float treeClearRadius = 1.15f;
     public float treeClusterRadius = 5.2f;
 
-    [Header("Dirt Road Clearing")]
+    [Header("Dirt Road & Desert Clearing")]
     public int dirtRoadLayerIndex = 3;
     [Range(0.05f, 0.9f)] public float dirtRoadClearThreshold = 0.28f;
+    public int desertSandLayerIndex = 6;
+    [Range(0.05f, 0.9f)] public float desertGrassClearThreshold = 0.35f;
 
     private Mesh _tuftMesh;
     private Material _runtimeFallbackMaterial;
+    private MaterialPropertyBlock _seasonMpb;
     private readonly List<Matrix4x4[]> _batches = new List<Matrix4x4[]>();
+    private readonly List<Matrix4x4[]> _accentBatches = new List<Matrix4x4[]>();
     private bool _isBuilt;
 
     private float[,,] _cachedAlphaMap;
@@ -59,6 +69,12 @@ public class GrassSpawner : MonoBehaviour
         _isBuilt = false;
     }
 
+    public void RefreshAfterRoadChange()
+    {
+        _cachedAlphaMap = null;
+        _isBuilt = false;
+    }
+
     private void OnDisable()
     {
         CleanupProceduralAssets();
@@ -71,8 +87,9 @@ public class GrassSpawner : MonoBehaviour
             RebuildGrass();
         }
 
+        Mesh activeGrassMesh = customGrassMesh != null ? customGrassMesh : _tuftMesh;
         Material mat = grassMaterial != null ? grassMaterial : _runtimeFallbackMaterial;
-        if (_tuftMesh == null || mat == null || _batches.Count == 0)
+        if (activeGrassMesh == null || mat == null || (_batches.Count == 0 && _accentBatches.Count == 0))
         {
             return;
         }
@@ -82,22 +99,59 @@ public class GrassSpawner : MonoBehaviour
             mat.enableInstancing = true;
         }
 
+        MaterialPropertyBlock mpb = null;
+        if (Application.isPlaying && DayNightController.Instance != null)
+        {
+            if (_seasonMpb == null) _seasonMpb = new MaterialPropertyBlock();
+            Color tint = DayNightController.Instance.CurrentGrassTint;
+            _seasonMpb.SetColor("_BaseColor", tint);
+            _seasonMpb.SetColor("_Color", tint);
+            mpb = _seasonMpb;
+        }
+
         for (int i = 0; i < _batches.Count; i++)
         {
             Matrix4x4[] batch = _batches[i];
             if (batch != null && batch.Length > 0)
             {
                 Graphics.DrawMeshInstanced(
-                    _tuftMesh,
+                    activeGrassMesh,
                     0,
                     mat,
                     batch,
                     batch.Length,
-                    null,
+                    mpb,
                     ShadowCastingMode.Off,
                     true,
                     gameObject.layer
                 );
+            }
+        }
+
+        if (customAccentMesh != null && accentMaterial != null && _accentBatches.Count > 0)
+        {
+            if (!accentMaterial.enableInstancing)
+            {
+                accentMaterial.enableInstancing = true;
+            }
+
+            for (int i = 0; i < _accentBatches.Count; i++)
+            {
+                Matrix4x4[] batch = _accentBatches[i];
+                if (batch != null && batch.Length > 0)
+                {
+                    Graphics.DrawMeshInstanced(
+                        customAccentMesh,
+                        0,
+                        accentMaterial,
+                        batch,
+                        batch.Length,
+                        mpb,
+                        ShadowCastingMode.Off,
+                        true,
+                        gameObject.layer
+                    );
+                }
             }
         }
     }
@@ -114,6 +168,7 @@ public class GrassSpawner : MonoBehaviour
     private void BuildInstanceBatches()
     {
         _batches.Clear();
+        _accentBatches.Clear();
         CacheTerrainAlphamap();
 
         List<Vector3> landmarkPositions = CollectLandmarkPositions();
@@ -121,7 +176,9 @@ public class GrassSpawner : MonoBehaviour
         List<Vector3> blockedNodePositions = CollectAllResourceNodePositions();
 
         System.Random rng = new System.Random(randomSeed);
+        bool useAccents = customAccentMesh != null && accentMaterial != null && accentRatio > 0.001f;
         List<Matrix4x4> matrices = new List<Matrix4x4>(meadowTuftCount + treePositions.Count * extraTuftsPerTree);
+        List<Matrix4x4> accentMatrices = new List<Matrix4x4>(useAccents ? (meadowTuftCount / 3) : 0);
 
         // 1. General meadow scatter across the rolling valley terrain.
         for (int i = 0; i < meadowTuftCount; i++)
@@ -147,7 +204,15 @@ public class GrassSpawner : MonoBehaviour
                 continue;
             }
 
-            matrices.Add(CreateTuftMatrix(pos, densityScale, rng));
+            Matrix4x4 m = CreateTuftMatrix(pos, densityScale, rng);
+            if (useAccents && rng.NextDouble() < accentRatio)
+            {
+                accentMatrices.Add(m);
+            }
+            else
+            {
+                matrices.Add(m);
+            }
         }
 
         // 2. Denser grass clusters around perimeter trees (Tree_1–Tree_7).
@@ -190,21 +255,36 @@ public class GrassSpawner : MonoBehaviour
                 }
 
                 // Slightly taller, lush tufts near the forest perimeter.
-                matrices.Add(CreateTuftMatrix(pos, densityScale * 1.12f, rng));
+                Matrix4x4 tm = CreateTuftMatrix(pos, densityScale * 1.12f, rng);
+                if (useAccents && rng.NextDouble() < accentRatio * 1.15f)
+                {
+                    accentMatrices.Add(tm);
+                }
+                else
+                {
+                    matrices.Add(tm);
+                }
             }
         }
 
         // Slice into hardware GPU instancing batches (max 1023 per DrawMeshInstanced call).
-        int total = matrices.Count;
+        SliceIntoBatches(matrices, _batches);
+        SliceIntoBatches(accentMatrices, _accentBatches);
+
+        // Clear cached alphamap after building batches so we don't hold extra memory in RAM.
+        _cachedAlphaMap = null;
+    }
+
+    private static void SliceIntoBatches(List<Matrix4x4> source, List<Matrix4x4[]> target)
+    {
+        int total = source.Count;
         for (int offset = 0; offset < total; offset += MaxInstancesPerBatch)
         {
             int count = Mathf.Min(MaxInstancesPerBatch, total - offset);
             Matrix4x4[] batch = new Matrix4x4[count];
-            matrices.CopyTo(offset, batch, 0, count);
-            _batches.Add(batch);
+            source.CopyTo(offset, batch, 0, count);
+            target.Add(batch);
         }
-        // Clear cached alphamap after building batches so we don't hold extra memory in RAM.
-        _cachedAlphaMap = null;
     }
 
     private void CacheTerrainAlphamap()
@@ -227,7 +307,12 @@ public class GrassSpawner : MonoBehaviour
 
     private float SampleCachedDirtRoadWeight(Vector3 worldPos)
     {
-        if (_cachedAlphaMap == null || dirtRoadLayerIndex < 0 || dirtRoadLayerIndex >= _cachedAlphaLayers)
+        return SampleCachedLayerWeight(worldPos, dirtRoadLayerIndex);
+    }
+
+    private float SampleCachedLayerWeight(Vector3 worldPos, int layerIndex)
+    {
+        if (_cachedAlphaMap == null || layerIndex < 0 || layerIndex >= _cachedAlphaLayers)
         {
             return 0f;
         }
@@ -238,7 +323,7 @@ public class GrassSpawner : MonoBehaviour
 
         int ax = Mathf.Clamp(Mathf.RoundToInt(nx * (_cachedAlphaW - 1)), 0, _cachedAlphaW - 1);
         int az = Mathf.Clamp(Mathf.RoundToInt(nz * (_cachedAlphaH - 1)), 0, _cachedAlphaH - 1);
-        return _cachedAlphaMap[az, ax, dirtRoadLayerIndex];
+        return _cachedAlphaMap[az, ax, layerIndex];
     }
 
     private float EvaluateLocationScale(
@@ -252,6 +337,18 @@ public class GrassSpawner : MonoBehaviour
         if (roadWeight >= dirtRoadClearThreshold)
         {
             return 0f;
+        }
+
+        // Clear lush green grass tufts inside arid NW/SE desert sand zones, with natural edge thinning.
+        float desertWeight = SampleCachedLayerWeight(pos, desertSandLayerIndex);
+        if (desertWeight >= desertGrassClearThreshold)
+        {
+            return 0f;
+        }
+        if (desertWeight > 0.12f)
+        {
+            float desertEdgeT = Mathf.InverseLerp(desertGrassClearThreshold, 0.12f, desertWeight);
+            if (rng.NextDouble() > desertEdgeT * 0.85f) return 0f;
         }
 
         float scaleMultiplier = 1f;
@@ -535,6 +632,7 @@ public class GrassSpawner : MonoBehaviour
         }
 
         _batches.Clear();
+        _accentBatches.Clear();
         _isBuilt = false;
     }
 }

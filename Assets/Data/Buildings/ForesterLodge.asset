@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: ForesterLodge
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Forester's Lodge
+  category: 0
+  icon: {fileID: 2800000, guid: 9a880643c6bc57b41915f9376506ffaf, type: 3}
+  description: Assigned Foresters automatically plant Tree Saplings in open ground nearby so your village never runs out of timber.
+  woodCost: 6
+  stoneCost: 2
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 4.4, y: 3.5, z: 4.2}
+  prefab: {fileID: 4534788781112608739, guid: b2c5be77ec7dddd459f187848eeeec05, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 0
+  baseStorageCapacity: 0
+  maxLevel: 3
+  requiredTechId: 

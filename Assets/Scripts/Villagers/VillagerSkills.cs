@@ -14,7 +14,7 @@ public class VillagerSkills : MonoBehaviour
         [Min(1)] public int level = 1;
         [Min(1)] public int maxLevel = 5;
         [Min(0)] public int currentXp = 0;
-        [Min(1)] public int xpToNextLevel = 30;
+        [Min(1)] public int xpToNextLevel = 300;
 
         public bool IsMaxLevel => level >= maxLevel;
     }
@@ -28,9 +28,12 @@ public class VillagerSkills : MonoBehaviour
 
     [Header("Skill Progression Settings")]
     [Min(1)] public int defaultMaxLevel = 5;
-    [Min(1)] public int baseXpToNextLevel = 30;
-    [Min(0)] public int xpStepPerLevel = 15;
+    [Min(1)] public int baseXpToNextLevel = 300;
+    [Min(0)] public int xpStepPerLevel = 200;
     [SerializeField] private float efficiencyStepPerLevel = 0.25f;
+
+    private const int MinSlowdownBaseXp = 300;
+    private const int MinSlowdownStepXp = 200;
 
     [Header("Inspector Debug View")]
     [SerializeField] private List<SkillDebugEntry> skillsDebug = new List<SkillDebugEntry>();
@@ -141,6 +144,8 @@ public class VillagerSkills : MonoBehaviour
         }
 
         _initialized = true;
+        if (baseXpToNextLevel < MinSlowdownBaseXp) baseXpToNextLevel = MinSlowdownBaseXp;
+        if (xpStepPerLevel < MinSlowdownStepXp) xpStepPerLevel = MinSlowdownStepXp;
         _skills.Clear();
 
         foreach (SkillType skill in Enum.GetValues(typeof(SkillType)))
@@ -162,14 +167,13 @@ public class VillagerSkills : MonoBehaviour
             {
                 int maxLvl = Mathf.Max(1, entry.progress.maxLevel > 0 ? entry.progress.maxLevel : defaultMaxLevel);
                 int lvl = Mathf.Clamp(entry.progress.level, 1, maxLvl);
+                int minReq = CalculateXpForLevel(lvl);
                 _skills[entry.skill] = new SkillProgress
                 {
                     level = lvl,
                     maxLevel = maxLvl,
                     currentXp = Mathf.Max(0, entry.progress.currentXp),
-                    xpToNextLevel = entry.progress.xpToNextLevel > 0
-                        ? entry.progress.xpToNextLevel
-                        : CalculateXpForLevel(lvl)
+                    xpToNextLevel = Mathf.Max(minReq, entry.progress.xpToNextLevel)
                 };
             }
         }

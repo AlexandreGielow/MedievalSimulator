@@ -12,7 +12,7 @@ public class EntityLevel : MonoBehaviour
 
     [Header("Experience (Used by Villagers)")]
     [Min(0)] public int currentXp = 0;
-    [Min(1)] public int xpToNextLevel = 30;
+    [Min(1)] public int xpToNextLevel = 1500;
 
     [Header("Efficiency Scaling")]
     [SerializeField] private float efficiencyStepPerLevel = 0.25f;
@@ -66,7 +66,32 @@ public class EntityLevel : MonoBehaviour
     {
         level = Mathf.Clamp(level, 1, Mathf.Max(1, maxLevel));
         currentXp = Mathf.Max(0, currentXp);
+        // Slow down level evolution by 50x (upgrade legacy serialized 30 XP threshold -> 1500).
+        if (xpToNextLevel < 500)
+        {
+            xpToNextLevel = Mathf.Max(1, xpToNextLevel) * 50;
+        }
         xpToNextLevel = Mathf.Max(1, xpToNextLevel);
+        ApplyTierVisual(level);
+    }
+
+    /// <summary>
+    /// Toggles VisualTiers/Tier_1..Tier_3 child roots so only the active upgrade tier is visible.
+    /// Called automatically on Awake, level-up, and SaveGameManager load (F5/F9).
+    /// </summary>
+    public void ApplyTierVisual(int targetLevel)
+    {
+        Transform visualTiers = transform.Find("VisualTiers");
+        if (visualTiers == null) return;
+
+        int clamped = Mathf.Clamp(targetLevel, 1, 3);
+        Transform tier1 = visualTiers.Find("Tier_1");
+        Transform tier2 = visualTiers.Find("Tier_2");
+        Transform tier3 = visualTiers.Find("Tier_3");
+
+        if (tier1 != null) tier1.gameObject.SetActive(clamped == 1);
+        if (tier2 != null) tier2.gameObject.SetActive(clamped == 2);
+        if (tier3 != null) tier3.gameObject.SetActive(clamped >= 3);
     }
 
     public void AddXp(int amount)
@@ -82,6 +107,7 @@ public class EntityLevel : MonoBehaviour
         {
             currentXp -= xpToNextLevel;
             level++;
+            ApplyTierVisual(level);
             OnLevelChanged?.Invoke(level);
         }
 
@@ -102,6 +128,7 @@ public class EntityLevel : MonoBehaviour
 
         level++;
         currentXp = 0;
+        ApplyTierVisual(level);
         OnLevelChanged?.Invoke(level);
         OnXpChanged?.Invoke(currentXp, xpToNextLevel);
         return true;
@@ -111,6 +138,7 @@ public class EntityLevel : MonoBehaviour
     {
         level = Mathf.Clamp(newLevel, 1, Mathf.Max(1, maxLevel));
         currentXp = IsMaxLevel ? 0 : Mathf.Max(0, newXp);
+        ApplyTierVisual(level);
         OnLevelChanged?.Invoke(level);
         OnXpChanged?.Invoke(currentXp, xpToNextLevel);
     }

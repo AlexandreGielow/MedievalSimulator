@@ -1,0 +1,727 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+/// <summary>
+/// Main / Pause & Settings Menu toggled via Esc or the top-right 'Menu (Esc)' button.
+/// Includes tabs for:
+/// - General & Audio: Master / SFX / Ambient Wind sliders (PlayerPrefs), Mute, Test SFX, Game Speed.
+/// - Graphics: Live URP Anti-Aliasing (Off / FXAA / SMAA Low-Med-High), MSAA (Off / 2x / 4x),
+///   Post-Processing toggle, Bloom toggle, Atmospheric Fog toggle & density slider (all persisted in PlayerPrefs).
+/// Always displays Save Game [F5], Load Game [F9], Resume [Esc], and Quit at the bottom.
+/// </summary>
+public class SettingsMenuHUD : MonoBehaviour
+{
+    public static SettingsMenuHUD Instance { get; private set; }
+    public static bool IsMenuOpen => Instance != null && Instance._isOpen;
+
+    private const string PrefAaMode = "MS_Gfx_AAMode";
+    private const string PrefMsaa = "MS_Gfx_MSAA";
+    private const string PrefPostProcess = "MS_Gfx_PostProcess";
+    private const string PrefBloom = "MS_Gfx_Bloom";
+    private const string PrefFogEnabled = "MS_Gfx_FogEnabled";
+    private const string PrefFogDensity = "MS_Gfx_FogDensity";
+    private const string PrefRaidFreqMonths = "MS_Raid_FreqMonths";
+    private const string PrefRaidDifficulty = "MS_Raid_Difficulty";
+
+    // AA modes: 0=Off, 1=FXAA, 2=SMAA Low, 3=SMAA Med, 4=SMAA High
+    private static readonly string[] AaLabels = { "Off", "FXAA", "SMAA (Low)", "SMAA (Med)", "SMAA (High)" };
+    private static readonly int[] MsaaValues = { 1, 2, 4 };
+    private static readonly string[] MsaaLabels = { "Off", "2x", "4x" };
+    private static readonly int[] RaidMonthOptions = { 0, 1, 2, 3, 4, 6 };
+    private static readonly string[] RaidMonthLabels = { "Off (Manual)", "Every 1 Month", "Every 2 Months", "Every 3 Months", "Every 4 Months", "Every 6 Months" };
+    private static readonly string[] RaidDiffLabels = { "Easy (75%)", "Medium (100%)", "Hard (125%)" };
+
+    private bool _isOpen;
+    private int _activeTab; // 0 = Audio, 1 = Gameplay & Raids, 2 = Graphics
+    private float _speedBeforePause = 1f;
+    private bool _userChangedSpeedInMenu;
+
+    // Runtime Graphics & Raid Config state (persisted in PlayerPrefs)
+    private int _aaModeIndex = 3; // Default: SMAA (Med)
+    private int _msaaIndex = 2;   // Default: 4x
+    private bool _postProcessingEnabled = true;
+    private bool _bloomEnabled = true;
+    private bool _fogEnabled = true;
+    private float _fogDensity = 0.0045f;
+    private int _raidFreqIndex = 2; // Default: Every 2 Months
+    private int _raidDiffIndex = 1; // Default: Medium (100%)
+
+    private GUIStyle _panelStyle;
+    private GUIStyle _titleStyle;
+    private GUIStyle _sectionStyle;
+    private GUIStyle _labelStyle;
+    private GUIStyle _buttonStyle;
+    private Texture2D _backdropTex;
+    private Texture2D _panelBgTex;
+    private Texture2D _goldBorderTex;
+
+    public static SettingsMenuHUD EnsureInstance()
+    {
+        if (Instance != null) return Instance;
+        SettingsMenuHUD existing = FindAnyObjectByType<SettingsMenuHUD>();
+        if (existing != null)
+        {
+            Instance = existing;
+            return existing;
+        }
+
+        GameObject gm = GameObject.Find("GameManager");
+        if (gm != null)
+        {
+            return gm.AddComponent<SettingsMenuHUD>();
+        }
+
+        return new GameObject("SettingsMenuHUD").AddComponent<SettingsMenuHUD>();
+    }
+
+    public static bool IsPointerOverHUD(Vector2 screenPosition)
+    {
+        return IsMenuOpen;
+    }
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(this);
+            return;
+        }
+
+        Instance = this;
+        LoadGraphicsPrefs();
+    }
+
+    private void Start()
+    {
+        ApplyGraphicsSettings(persist: false);
+        ApplyRaidSettings(persist: false);
+    }
+
+    private void OnDestroy()
+    {
+        DestroyTex(ref _backdropTex);
+        DestroyTex(ref _panelBgTex);
+        DestroyTex(ref _goldBorderTex);
+
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    private void Update()
+    {
+        Keyboard kb = Keyboard.current;
+        if (kb == null || !kb.escapeKey.wasPressedThisFrame)
+        {
+            return;
+        }
+
+        if (_isOpen)
+        {
+            CloseMenu();
+            return;
+        }
+
+        // Only open Menu when Esc isn't canceling an active mode or closing another panel.
+        if (BuildingPlacer.IsAnyPlacing ||
+            DirtRoadSystem.IsPaintingRoads ||
+            MusterManager.IsAwaitingMusterTarget)
+        {
+            return;
+        }
+
+        BuildBarHUD buildBar = FindAnyObjectByType<BuildBarHUD>();
+        if (buildBar != null && buildBar.IsMenuOpen)
+        {
+            return;
+        }
+
+        if (TechTreeHUD.Instance != null && TechTreeHUD.Instance.IsOpen)
+        {
+            return;
+        }
+
+        if (TitleScreenHUD.IsTitleActive)
+        {
+            return;
+        }
+
+        OpenMenu();
+    }
+
+    public void ToggleMenu()
+    {
+        if (_isOpen) CloseMenu();
+        else OpenMenu();
+    }
+
+    public void OpenMenu()
+    {
+        if (_isOpen) return;
+        _isOpen = true;
+        _userChangedSpeedInMenu = false;
+
+        TimeManager tm = TimeManager.Instance;
+        if (tm != null)
+        {
+            _speedBeforePause = tm.speedMultiplier;
+            tm.speedMultiplier = 0f;
+        }
+    }
+
+    public void CloseMenu()
+    {
+        if (!_isOpen) return;
+        _isOpen = false;
+
+        TimeManager tm = TimeManager.Instance;
+        if (tm != null && !_userChangedSpeedInMenu && _speedBeforePause > 0f)
+        {
+            tm.speedMultiplier = _speedBeforePause;
+        }
+
+        if (VillageAudioManager.Instance != null)
+        {
+            VillageAudioManager.Instance.SaveAudioPrefs();
+        }
+        SaveGraphicsPrefs();
+    }
+
+    private void LoadGraphicsPrefs()
+    {
+        _aaModeIndex = Mathf.Clamp(PlayerPrefs.GetInt(PrefAaMode, 3), 0, AaLabels.Length - 1);
+        _msaaIndex = Mathf.Clamp(PlayerPrefs.GetInt(PrefMsaa, 2), 0, MsaaValues.Length - 1);
+        _postProcessingEnabled = PlayerPrefs.GetInt(PrefPostProcess, 1) != 0;
+        _bloomEnabled = PlayerPrefs.GetInt(PrefBloom, 1) != 0;
+        _fogEnabled = PlayerPrefs.GetInt(PrefFogEnabled, 1) != 0;
+        _fogDensity = Mathf.Clamp(PlayerPrefs.GetFloat(PrefFogDensity, 0.0045f), 0f, 0.012f);
+
+        int savedMonths = PlayerPrefs.GetInt(PrefRaidFreqMonths, 2);
+        _raidFreqIndex = 2;
+        for (int i = 0; i < RaidMonthOptions.Length; i++)
+        {
+            if (RaidMonthOptions[i] == savedMonths)
+            {
+                _raidFreqIndex = i;
+                break;
+            }
+        }
+        _raidDiffIndex = Mathf.Clamp(PlayerPrefs.GetInt(PrefRaidDifficulty, 1), 0, 2);
+    }
+
+    private void SaveGraphicsPrefs()
+    {
+        PlayerPrefs.SetInt(PrefAaMode, _aaModeIndex);
+        PlayerPrefs.SetInt(PrefMsaa, _msaaIndex);
+        PlayerPrefs.SetInt(PrefPostProcess, _postProcessingEnabled ? 1 : 0);
+        PlayerPrefs.SetInt(PrefBloom, _bloomEnabled ? 1 : 0);
+        PlayerPrefs.SetInt(PrefFogEnabled, _fogEnabled ? 1 : 0);
+        PlayerPrefs.SetFloat(PrefFogDensity, _fogDensity);
+        PlayerPrefs.SetInt(PrefRaidFreqMonths, RaidMonthOptions[_raidFreqIndex]);
+        PlayerPrefs.SetInt(PrefRaidDifficulty, _raidDiffIndex);
+        PlayerPrefs.Save();
+    }
+
+    private void ApplyRaidSettings(bool persist)
+    {
+        RaidManager rm = RaidManager.Instance != null ? RaidManager.Instance : FindAnyObjectByType<RaidManager>();
+        if (rm != null)
+        {
+            rm.SetRaidConfig(RaidMonthOptions[_raidFreqIndex], (RaidDifficulty)_raidDiffIndex, clampCurrentTimer: true);
+        }
+
+        if (persist)
+        {
+            SaveGraphicsPrefs();
+        }
+    }
+
+    private void ResetGraphicsDefaults()
+    {
+        _aaModeIndex = 3; // SMAA (Med)
+        _msaaIndex = 2;   // 4x
+        _postProcessingEnabled = true;
+        _bloomEnabled = true;
+        _fogEnabled = true;
+        _fogDensity = 0.0045f;
+        ApplyGraphicsSettings(persist: true);
+    }
+
+    private void ApplyGraphicsSettings(bool persist)
+    {
+        // 1. MSAA on active URP Pipeline Asset
+        UniversalRenderPipelineAsset urpAsset = QualitySettings.renderPipeline as UniversalRenderPipelineAsset;
+        if (urpAsset == null)
+        {
+            urpAsset = GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
+        }
+        if (urpAsset != null)
+        {
+            urpAsset.msaaSampleCount = MsaaValues[_msaaIndex];
+        }
+
+        // 2. Camera Anti-Aliasing & Post-Processing
+        Camera cam = Camera.main ?? FindAnyObjectByType<Camera>();
+        if (cam != null)
+        {
+            UniversalAdditionalCameraData urpCam = cam.GetComponent<UniversalAdditionalCameraData>();
+            if (urpCam != null)
+            {
+                urpCam.renderPostProcessing = _postProcessingEnabled;
+                switch (_aaModeIndex)
+                {
+                    case 0:
+                        urpCam.antialiasing = AntialiasingMode.None;
+                        break;
+                    case 1:
+                        urpCam.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                        break;
+                    case 2:
+                        urpCam.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                        urpCam.antialiasingQuality = AntialiasingQuality.Low;
+                        break;
+                    case 3:
+                        urpCam.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                        urpCam.antialiasingQuality = AntialiasingQuality.Medium;
+                        break;
+                    default:
+                        urpCam.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                        urpCam.antialiasingQuality = AntialiasingQuality.High;
+                        break;
+                }
+            }
+        }
+
+        // 3. Global Volume & Bloom toggle
+        Volume vol = FindAnyObjectByType<Volume>();
+        if (vol != null)
+        {
+            vol.enabled = _postProcessingEnabled;
+            VolumeProfile profile = vol.sharedProfile != null ? vol.sharedProfile : vol.profile;
+            if (profile != null && profile.TryGet(out Bloom bloom))
+            {
+                bloom.active = _bloomEnabled;
+            }
+        }
+
+        // 4. Atmospheric Fog toggle & density
+        DayNightController dnc = DayNightController.Instance != null ? DayNightController.Instance : FindAnyObjectByType<DayNightController>();
+        if (dnc != null)
+        {
+            dnc.enableAtmosphericFog = _fogEnabled;
+            dnc.controlFogDensity = true;
+            dnc.baseFogDensity = _fogDensity;
+            dnc.ApplyLightingImmediate();
+        }
+        else
+        {
+            RenderSettings.fog = _fogEnabled;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = _fogDensity;
+        }
+
+        if (persist)
+        {
+            SaveGraphicsPrefs();
+        }
+    }
+
+    private void OnGUI()
+    {
+        if (!_isOpen) return;
+
+        EnsureStyles();
+
+        // Dim full-screen backdrop.
+        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _backdropTex);
+
+        const float panelW = 420f;
+        const float panelH = 474f;
+        float px = (Screen.width - panelW) * 0.5f;
+        float py = (Screen.height - panelH) * 0.5f;
+
+        Rect borderRect = new Rect(px - 2f, py - 2f, panelW + 4f, panelH + 4f);
+        Rect panelRect = new Rect(px, py, panelW, panelH);
+
+        GUI.DrawTexture(borderRect, _goldBorderTex);
+        GUI.Box(panelRect, GUIContent.none, _panelStyle);
+
+        float y = py + 14f;
+        GUI.Label(new Rect(px + 16f, y, panelW - 32f, 26f), "MAIN MENU  —  PAUSED", _titleStyle);
+        y += 34f;
+
+        // Tab Switcher: Audio | Gameplay & Raids | Graphics
+        string[] tabNames = { "Audio", "Gameplay & Raids", "Graphics" };
+        float tabW = (panelW - 40f - 12f) / 3f;
+        Color prevTabBg = GUI.backgroundColor;
+        for (int t = 0; t < tabNames.Length; t++)
+        {
+            GUI.backgroundColor = _activeTab == t ? new Color(0.95f, 0.78f, 0.34f) : new Color(0.75f, 0.75f, 0.78f);
+            if (GUI.Button(new Rect(px + 20f + t * (tabW + 6f), y, tabW, 28f), tabNames[t], _buttonStyle))
+            {
+                _activeTab = t;
+            }
+        }
+        GUI.backgroundColor = prevTabBg;
+        y += 38f;
+
+        VillageAudioManager audio = VillageAudioManager.EnsureInstance();
+
+        if (_activeTab == 0)
+        {
+            DrawAudioTab(px, y, panelW, audio);
+        }
+        else if (_activeTab == 1)
+        {
+            DrawGameplayAndRaidsTab(px, y, panelW);
+        }
+        else
+        {
+            DrawGraphicsTab(px, y, panelW);
+        }
+
+        // Fixed bottom footer: Save / Load / Resume / Quit
+        float footerY = py + panelH - 128f;
+        SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
+        float halfBtnW = (panelW - 40f - 8f) * 0.5f;
+
+        if (GUI.Button(new Rect(px + 20f, footerY, halfBtnW, 32f), "Save Game [F5]", _buttonStyle))
+        {
+            saveMgr?.SaveGame();
+        }
+
+        bool prevEnabled = GUI.enabled;
+        GUI.enabled = saveMgr != null && saveMgr.HasSaveFile();
+        if (GUI.Button(new Rect(px + 20f + halfBtnW + 8f, footerY, halfBtnW, 32f), "Load Game [F9]", _buttonStyle))
+        {
+            CloseMenu();
+            saveMgr.LoadGame();
+            return;
+        }
+        GUI.enabled = prevEnabled;
+        footerY += 40f;
+
+        Color prevResumeBg = GUI.backgroundColor;
+        GUI.backgroundColor = new Color(0.36f, 0.68f, 0.40f);
+        if (GUI.Button(new Rect(px + 20f, footerY, panelW - 40f, 34f), "Resume Game  [Esc]", _buttonStyle))
+        {
+            CloseMenu();
+            return;
+        }
+        GUI.backgroundColor = prevResumeBg;
+        footerY += 40f;
+
+        Color prevQuitBg = GUI.backgroundColor;
+        GUI.backgroundColor = new Color(0.72f, 0.28f, 0.24f);
+        if (GUI.Button(new Rect(px + 20f, footerY, panelW - 40f, 30f), "Quit Game", _buttonStyle))
+        {
+            audio.SaveAudioPrefs();
+            SaveGraphicsPrefs();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+        GUI.backgroundColor = prevQuitBg;
+    }
+
+    private void DrawAudioTab(float px, float y, float panelW, VillageAudioManager audio)
+    {
+        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), "Audio Mixer", _sectionStyle);
+        y += 28f;
+
+        float master = audio.masterVolume;
+        float sfx = audio.masterSfxVolume;
+        float windNorm = Mathf.Clamp01(audio.ambientWindVolume / 0.5f);
+        bool muted = audio.muted;
+
+        float nextMaster = DrawPercentSlider(px + 20f, y, panelW - 40f, "Master", master);
+        y += 34f;
+        float nextSfx = DrawPercentSlider(px + 20f, y, panelW - 40f, "SFX", sfx);
+        y += 34f;
+        float nextWindNorm = DrawPercentSlider(px + 20f, y, panelW - 40f, "Ambient Wind", windNorm);
+        y += 38f;
+
+        bool nextMuted = GUI.Toggle(new Rect(px + 20f, y, 140f, 24f), muted, "  Mute All Audio");
+        if (GUI.Button(new Rect(px + panelW - 132f, y - 2f, 112f, 26f), "Test SFX", _buttonStyle))
+        {
+            Camera cam = Camera.main;
+            Vector3 pos = cam != null ? cam.transform.position : Vector3.zero;
+            VillageAudioManager.PlaySfx(VillageSfx.CoinClink, pos, 0.9f);
+        }
+
+        if (!Mathf.Approximately(nextMaster, master) ||
+            !Mathf.Approximately(nextSfx, sfx) ||
+            !Mathf.Approximately(nextWindNorm, windNorm) ||
+            nextMuted != muted)
+        {
+            audio.SetAudioVolumes(nextMaster, nextSfx, nextWindNorm * 0.5f, nextMuted, persist: true);
+        }
+    }
+
+    private void DrawGameplayAndRaidsTab(float px, float y, float panelW)
+    {
+        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), "Game Speed", _sectionStyle);
+        y += 26f;
+
+        TimeManager tm = TimeManager.Instance;
+        float[] speeds = { 0f, 1f, 2f, 4f };
+        string[] speedLabels = { "Pause", "1x", "2x", "4x" };
+        float sBtnW = (panelW - 40f - 18f) / 4f;
+        for (int i = 0; i < speeds.Length; i++)
+        {
+            bool active = tm != null && Mathf.Approximately(tm.speedMultiplier, speeds[i]);
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = active ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+            if (GUI.Button(new Rect(px + 20f + i * (sBtnW + 6f), y, sBtnW, 28f), speedLabels[i], _buttonStyle))
+            {
+                if (tm != null)
+                {
+                    tm.speedMultiplier = speeds[i];
+                    _userChangedSpeedInMenu = true;
+                    if (speeds[i] > 0f) _speedBeforePause = speeds[i];
+                }
+            }
+            GUI.backgroundColor = prevBg;
+        }
+        y += 42f;
+
+        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), "Raider Waves & Difficulty", _sectionStyle);
+        y += 28f;
+
+        bool raidChanged = false;
+
+        // Raid Frequency (Every X Months)
+        GUI.Label(new Rect(px + 20f, y + 3f, 136f, 22f), "Raid Frequency", _labelStyle);
+        if (GUI.Button(new Rect(px + 160f, y, panelW - 180f, 26f), RaidMonthLabels[_raidFreqIndex], _buttonStyle))
+        {
+            _raidFreqIndex = (_raidFreqIndex + 1) % RaidMonthOptions.Length;
+            raidChanged = true;
+        }
+        y += 36f;
+
+        // Raid Strength (Easy 75% / Medium 100% / Hard 125% of current army force)
+        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 20f), "Raid Strength (% of Current Army Force)", _labelStyle);
+        y += 24f;
+
+        float dBtnW = (panelW - 40f - 12f) / 3f;
+        for (int i = 0; i < RaidDiffLabels.Length; i++)
+        {
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = _raidDiffIndex == i ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+            if (GUI.Button(new Rect(px + 20f + i * (dBtnW + 6f), y, dBtnW, 28f), RaidDiffLabels[i], _buttonStyle))
+            {
+                if (_raidDiffIndex != i)
+                {
+                    _raidDiffIndex = i;
+                    raidChanged = true;
+                }
+            }
+            GUI.backgroundColor = prevBg;
+        }
+        y += 38f;
+
+        if (raidChanged)
+        {
+            ApplyRaidSettings(persist: true);
+        }
+
+        RaidManager rm = RaidManager.Instance != null ? RaidManager.Instance : FindAnyObjectByType<RaidManager>();
+        if (rm != null)
+        {
+            float armyEquiv = rm.ComputeVillageArmyForce(out int soldiers);
+            string info = $"{rm.GetNextRaidCountdownLabel()}  |  Army: {soldiers} soldier(s) (~{armyEquiv:0.0} force)";
+            GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), info, _labelStyle);
+            y += 26f;
+        }
+
+        ImmigrationManager imm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindAnyObjectByType<ImmigrationManager>();
+        if (imm != null)
+        {
+            imm.enableDailyRoutine = GUI.Toggle(new Rect(px + 20f, y, panelW - 40f, 22f), imm.enableDailyRoutine, "  Villager Dusk/Night Daily Routine");
+            y += 24f;
+        }
+
+        bool nextFloating = GUI.Toggle(new Rect(px + 20f, y, panelW - 40f, 22f), FloatingTextHUD.ShowFloatingNumbers, "  Show Floating Combat & Harvest Numbers");
+        if (nextFloating != FloatingTextHUD.ShowFloatingNumbers)
+        {
+            FloatingTextHUD.ShowFloatingNumbers = nextFloating;
+        }
+        y += 24f;
+
+        FogOfWarManager fow = FogOfWarManager.Instance;
+        if (fow != null)
+        {
+            bool nextFow = GUI.Toggle(new Rect(px + 20f, y, panelW - 40f, 22f), fow.fogOfWarEnabled, "  RTS Fog of War (Unexplored Shroud)");
+            if (nextFow != fow.fogOfWarEnabled)
+            {
+                fow.SetFogOfWarEnabled(nextFow);
+            }
+        }
+    }
+
+    private void DrawGraphicsTab(float px, float y, float panelW)
+    {
+        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), "URP Graphics & Atmosphere", _sectionStyle);
+        y += 28f;
+
+        bool changed = false;
+
+        // 1. Camera Anti-Aliasing cycle (Off / FXAA / SMAA Low-Med-High)
+        GUI.Label(new Rect(px + 20f, y + 3f, 140f, 22f), "Anti-Aliasing", _labelStyle);
+        if (GUI.Button(new Rect(px + 168f, y, panelW - 188f, 26f), AaLabels[_aaModeIndex], _buttonStyle))
+        {
+            _aaModeIndex = (_aaModeIndex + 1) % AaLabels.Length;
+            changed = true;
+        }
+        y += 34f;
+
+        // 2. MSAA cycle (Off / 2x / 4x)
+        GUI.Label(new Rect(px + 20f, y + 3f, 140f, 22f), "MSAA Quality", _labelStyle);
+        float mBtnW = (panelW - 188f - 12f) / 3f;
+        for (int i = 0; i < MsaaLabels.Length; i++)
+        {
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = _msaaIndex == i ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+            if (GUI.Button(new Rect(px + 168f + i * (mBtnW + 6f), y, mBtnW, 26f), MsaaLabels[i], _buttonStyle))
+            {
+                if (_msaaIndex != i)
+                {
+                    _msaaIndex = i;
+                    changed = true;
+                }
+            }
+            GUI.backgroundColor = prevBg;
+        }
+        y += 36f;
+
+        // 3. Post-Processing & Bloom toggles
+        bool nextPP = GUI.Toggle(new Rect(px + 20f, y, 180f, 24f), _postProcessingEnabled, "  Post-Processing (ACES)");
+        bool nextBloom = GUI.Toggle(new Rect(px + 220f, y, 160f, 24f), _bloomEnabled, "  Soft Bloom");
+        if (nextPP != _postProcessingEnabled || nextBloom != _bloomEnabled)
+        {
+            _postProcessingEnabled = nextPP;
+            _bloomEnabled = nextBloom;
+            changed = true;
+        }
+        y += 32f;
+
+        // 4. Seasonal Atmospheric Fog toggle & density slider
+        bool nextFog = GUI.Toggle(new Rect(px + 20f, y, 220f, 24f), _fogEnabled, "  Seasonal Atmospheric Fog");
+        if (nextFog != _fogEnabled)
+        {
+            _fogEnabled = nextFog;
+            changed = true;
+        }
+        y += 30f;
+
+        bool prevEnabled = GUI.enabled;
+        GUI.enabled = _fogEnabled;
+        GUI.Label(new Rect(px + 20f, y, 108f, 22f), "Fog Density", _labelStyle);
+        float sliderX = px + 130f;
+        float sliderW = panelW - 210f;
+        float nextDensity = GUI.HorizontalSlider(new Rect(sliderX, y + 6f, sliderW, 18f), _fogDensity, 0.0005f, 0.010f);
+        GUI.Label(new Rect(sliderX + sliderW + 8f, y, 54f, 22f), nextDensity.ToString("0.0000"), _labelStyle);
+        GUI.enabled = prevEnabled;
+        if (!Mathf.Approximately(nextDensity, _fogDensity))
+        {
+            _fogDensity = nextDensity;
+            changed = true;
+        }
+        y += 36f;
+
+        if (GUI.Button(new Rect(px + 20f, y, 164f, 26f), "Reset Graphics Defaults", _buttonStyle))
+        {
+            ResetGraphicsDefaults();
+            return;
+        }
+
+        if (changed)
+        {
+            ApplyGraphicsSettings(persist: true);
+        }
+    }
+
+    private float DrawPercentSlider(float x, float y, float width, string label, float value)
+    {
+        GUI.Label(new Rect(x, y, 108f, 22f), label, _labelStyle);
+        float sliderX = x + 110f;
+        float sliderW = width - 160f;
+        float next = GUI.HorizontalSlider(new Rect(sliderX, y + 6f, sliderW, 18f), value, 0f, 1f);
+        GUI.Label(new Rect(sliderX + sliderW + 8f, y, 42f, 22f), $"{Mathf.RoundToInt(next * 100f)}%", _labelStyle);
+        return next;
+    }
+
+    private void EnsureStyles()
+    {
+        if (_backdropTex == null) _backdropTex = MakeTex(new Color(0.03f, 0.02f, 0.02f, 0.58f));
+        if (_panelBgTex == null) _panelBgTex = MakeTex(new Color(0.11f, 0.09f, 0.07f, 0.96f));
+        if (_goldBorderTex == null) _goldBorderTex = MakeTex(new Color(0.66f, 0.52f, 0.26f, 0.92f));
+
+        if (_panelStyle == null)
+        {
+            _panelStyle = new GUIStyle(GUI.skin.box);
+            _panelStyle.normal.background = _panelBgTex;
+        }
+
+        if (_titleStyle == null)
+        {
+            _titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 17,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            _titleStyle.normal.textColor = new Color(1.0f, 0.90f, 0.64f, 1f);
+        }
+
+        if (_sectionStyle == null)
+        {
+            _sectionStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold
+            };
+            _sectionStyle.normal.textColor = new Color(0.92f, 0.82f, 0.58f, 1f);
+        }
+
+        if (_labelStyle == null)
+        {
+            _labelStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13
+            };
+            _labelStyle.normal.textColor = new Color(0.92f, 0.90f, 0.84f, 1f);
+        }
+
+        if (_buttonStyle == null)
+        {
+            _buttonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold
+            };
+        }
+    }
+
+    private static Texture2D MakeTex(Color color)
+    {
+        Texture2D tex = new Texture2D(1, 1);
+        tex.SetPixel(0, 0, color);
+        tex.Apply();
+        return tex;
+    }
+
+    private static void DestroyTex(ref Texture2D tex)
+    {
+        if (tex != null)
+        {
+            Destroy(tex);
+            tex = null;
+        }
+    }
+}

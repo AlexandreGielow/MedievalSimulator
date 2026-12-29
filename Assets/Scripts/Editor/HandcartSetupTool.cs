@@ -9,6 +9,7 @@ using UnityEngine;
 public static class HandcartSetupTool
 {
     private const string VillagerPrefabPath = "Assets/Prefabs/Villagers/Villager.prefab";
+    private const string WoodenCartPrefabPath = "Assets/MyDreamGameStudio/Medieval Village Pack Vol.1/Prefabs/URP/Wooden_Cart_URP.prefab";
 
     [MenuItem("Tools/MedievalSimulator/Setup Handcarts on Villagers")]
     public static void SetupHandcarts()
@@ -16,6 +17,7 @@ public static class HandcartSetupTool
         EnsureFolder("Assets/Materials/Tools");
         Material woodMat = LoadOrCreateUrpMat("Assets/Materials/Tools/M_HandcartWood.mat", new Color(0.46f, 0.30f, 0.16f), 0.10f, 0.0f);
         Material ironMat = LoadOrCreateUrpMat("Assets/Materials/Tools/M_HandcartIron.mat", new Color(0.24f, 0.25f, 0.28f), 0.52f, 0.78f);
+        GameObject cartModelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(WoodenCartPrefabPath);
 
         int sceneCount = 0;
         RTSVillager[] sceneVillagers = UnityEngine.Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
@@ -25,6 +27,7 @@ public static class HandcartSetupTool
             if (v == null) continue;
             VillagerHandcartVisual cart = v.GetComponent<VillagerHandcartVisual>();
             if (cart == null) cart = v.gameObject.AddComponent<VillagerHandcartVisual>();
+            cart.cartModelPrefab = cartModelPrefab;
             cart.cartWoodMaterial = woodMat;
             cart.cartIronMaterial = ironMat;
             EditorUtility.SetDirty(cart);
@@ -39,6 +42,7 @@ public static class HandcartSetupTool
             {
                 VillagerHandcartVisual cart = scope.prefabContentsRoot.GetComponent<VillagerHandcartVisual>();
                 if (cart == null) cart = scope.prefabContentsRoot.AddComponent<VillagerHandcartVisual>();
+                cart.cartModelPrefab = cartModelPrefab;
                 cart.cartWoodMaterial = woodMat;
                 cart.cartIronMaterial = ironMat;
                 prefabWired = true;
@@ -47,7 +51,7 @@ public static class HandcartSetupTool
 
         AssetDatabase.SaveAssets();
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-        Debug.Log($"[HandcartSetupTool] Wired VillagerHandcartVisual onto {sceneCount} scene villager(s), Villager.prefab wired: {prefabWired}.");
+        Debug.Log($"[HandcartSetupTool] Wired Wooden_Cart_URP handcart ({(cartModelPrefab != null ? "loaded" : "fallback")}) onto {sceneCount} scene villager(s), Villager.prefab wired: {prefabWired}.");
     }
 
     private static Material LoadOrCreateUrpMat(string path, Color color, float smoothness, float metallic)

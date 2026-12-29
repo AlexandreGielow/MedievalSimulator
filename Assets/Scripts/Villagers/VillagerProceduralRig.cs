@@ -50,10 +50,12 @@ public class VillagerProceduralRig : MonoBehaviour
     private Transform _toolAnchor;
 
     private Vector3 _visualBaseLocalPos;
+    private Quaternion _visualBaseLocalRot = Quaternion.identity;
     private float _walkPhase;
     private float _workPhase;
     private float _idlePhase;
     private float _smoothedSpeedRatio;
+    private bool _hasSopaDopaBones;
     private bool _initialized;
 
     private void Awake()
@@ -90,7 +92,9 @@ public class VillagerProceduralRig : MonoBehaviour
         bool isBowAim = isWorkingSwing && (_tools.CurrentTool == ToolType.Bow || _tools.CurrentTool == ToolType.Crossbow);
         bool isMounted = _villager != null && _villager.IsMounted;
         bool isMustered = _villager != null && _villager.IsMustered;
-        bool isCarrying = !isMustered && _villager != null && _villager.villagerInventory != null && _villager.villagerInventory.TotalItems > 0;
+        bool isPushingCart = !isMustered && !isWorkingSwing && _villager != null && _villager.HasCartUpgrade;
+        bool isSparring = _villager != null && _villager.CurrentState == RTSVillager.VillagerState.Training;
+        bool isCarrying = !isMustered && !isPushingCart && _villager != null && _villager.villagerInventory != null && _villager.villagerInventory.TotalItems > 0;
 
         if (isWorkingSwing)
         {
@@ -106,77 +110,111 @@ public class VillagerProceduralRig : MonoBehaviour
         float liftL = Mathf.Max(0f, Mathf.Cos(_walkPhase)) * _smoothedSpeedRatio;
         float liftR = Mathf.Max(0f, -Mathf.Cos(_walkPhase)) * _smoothedSpeedRatio;
 
-        // Legs: seated riding stance when mounted, or counter-swinging walk stride on foot.
-        if (isMounted)
+        if (_hasSopaDopaBones)
         {
-            ApplyRotation(_thighL, -58f,  12f, 0f);
-            ApplyRotation(_thighR, -58f, -12f, 0f);
-            ApplyRotation(_shinL,   64f,   0f, 0f);
-            ApplyRotation(_shinR,   64f,   0f, 0f);
+            // Legs: seated riding stance when mounted, or counter-swinging walk stride on foot.
+            if (isMounted)
+            {
+                ApplyRotation(_thighL, -58f,  12f, 0f);
+                ApplyRotation(_thighR, -58f, -12f, 0f);
+                ApplyRotation(_shinL,   64f,   0f, 0f);
+                ApplyRotation(_shinR,   64f,   0f, 0f);
+            }
+            else
+            {
+                ApplyRotation(_thighL, -stride * maxLegSwingDegrees, 0f, 0f);
+                ApplyRotation(_thighR,  stride * maxLegSwingDegrees, 0f, 0f);
+                ApplyRotation(_shinL,  liftL * maxKneeBendDegrees, 0f, 0f);
+                ApplyRotation(_shinR,  liftR * maxKneeBendDegrees, 0f, 0f);
+            }
+
+            // Torso subtle breathing, walk counter-twist, and work swing lean.
+            float breathPitch = Mathf.Sin(_idlePhase) * 1.6f;
+            float torsoTwist = stride * 6.5f;
+            float torsoPitch = breathPitch + _smoothedSpeedRatio * 5.0f;
+
+            // Default relaxed arms lowered from T-pose + natural walk counter-swing.
+            float armSwingL = stride * maxArmSwingDegrees;
+            float armSwingR = -stride * maxArmSwingDegrees;
+            float armDropL = armRelaxDropDegrees;
+            float armDropR = -armRelaxDropDegrees;
+            float elbowL = -elbowIdleBendDegrees - Mathf.Max(0f, -stride) * 14f;
+            float elbowR = -elbowIdleBendDegrees - Mathf.Max(0f, stride) * 14f;
+
+            if (isPushingCart)
+            {
+                // Forward pushing stance gripping the wooden handcart handles.
+                torsoPitch += 8f + _smoothedSpeedRatio * 7f;
+                armSwingL = -52f + stride * 4f;
+                armSwingR = -52f - stride * 4f;
+                armDropL = armRelaxDropDegrees * 0.60f;
+                armDropR = -armRelaxDropDegrees * 0.60f;
+                elbowL = -24f;
+                elbowR = -24f;
+            }
+            else if (isCarrying && !isWorkingSwing)
+            {
+                // Raise both arms forward to hold carried log / ore crate in front of chest.
+                armSwingL = -44f + stride * 6f;
+                armSwingR = -44f - stride * 6f;
+                armDropL = armRelaxDropDegrees * 0.72f;
+                armDropR = -armRelaxDropDegrees * 0.72f;
+                elbowL = -42f;
+                elbowR = -42f;
+            }
+            else if (isBowAim)
+            {
+                // Raise left arm to hold bow out and draw right arm back gently.
+                float draw = Mathf.Sin(_workPhase * 0.45f) * 0.5f + 0.5f;
+                torsoTwist = -22f;
+                armSwingL = -78f;
+                armDropL = 8f;
+                elbowL = -10f;
+                armSwingR = -68f;
+                armDropR = -16f;
+                elbowR = -55f - draw * 28f;
+            }
+            else if (isWorkingSwing)
+            {
+                // Chopping / mining / sword strike swing with right arm & torso follow-through.
+                float swing = Mathf.Sin(_workPhase);
+                torsoPitch += 8f + swing * 9f;
+                torsoTwist += swing * 12f;
+                armSwingR = -52f + swing * 54f;
+                armDropR = -armRelaxDropDegrees * 0.65f;
+                elbowR = -34f + swing * 18f;
+                armSwingL = -22f - swing * 12f;
+                elbowL = -26f;
+            }
+
+            ApplyRotation(_spineMid, torsoPitch * 0.5f, 0f, torsoTwist * 0.5f);
+            ApplyRotation(_spineUpper, torsoPitch * 0.5f, 0f, torsoTwist * 0.5f);
+
+            ApplyRotation(_upperArmL, armSwingL, armDropL, 0f);
+            ApplyRotation(_upperArmR, armSwingR, armDropR, 0f);
+            ApplyRotation(_forearmL, elbowL, 0f, 0f);
+            ApplyRotation(_forearmR, elbowR, 0f, 0f);
         }
-        else
+        else if (characterVisualRoot != null)
         {
-            ApplyRotation(_thighL, -stride * maxLegSwingDegrees, 0f, 0f);
-            ApplyRotation(_thighR,  stride * maxLegSwingDegrees, 0f, 0f);
-            ApplyRotation(_shinL,  liftL * maxKneeBendDegrees, 0f, 0f);
-            ApplyRotation(_shinR,  liftR * maxKneeBendDegrees, 0f, 0f);
+            // Whole-body procedural fallback for unrigged / custom Meshy character meshes.
+            float pitch = Mathf.Sin(_idlePhase) * 1.2f + _smoothedSpeedRatio * 4.5f;
+            float roll = -stride * 4.0f;
+            float yaw = stride * 4.5f;
+
+            if (isPushingCart)
+            {
+                pitch += 7f + _smoothedSpeedRatio * 4f;
+            }
+            else if (isWorkingSwing || isSparring)
+            {
+                float swing = Mathf.Sin(_workPhase > 0f ? _workPhase : _idlePhase * 3.5f);
+                pitch += 5f + swing * 8f;
+                yaw += swing * 10f;
+            }
+
+            characterVisualRoot.localRotation = _visualBaseLocalRot * Quaternion.Euler(pitch, yaw, roll);
         }
-
-        // Torso subtle breathing, walk counter-twist, and work swing lean.
-        float breathPitch = Mathf.Sin(_idlePhase) * 1.6f;
-        float torsoTwist = stride * 6.5f;
-        float torsoPitch = breathPitch + _smoothedSpeedRatio * 5.0f;
-
-        // Default relaxed arms lowered from T-pose + natural walk counter-swing.
-        float armSwingL = stride * maxArmSwingDegrees;
-        float armSwingR = -stride * maxArmSwingDegrees;
-        float armDropL = armRelaxDropDegrees;
-        float armDropR = -armRelaxDropDegrees;
-        float elbowL = -elbowIdleBendDegrees - Mathf.Max(0f, -stride) * 14f;
-        float elbowR = -elbowIdleBendDegrees - Mathf.Max(0f, stride) * 14f;
-
-        if (isCarrying && !isWorkingSwing)
-        {
-            // Raise both arms forward to hold carried log / ore crate in front of chest.
-            armSwingL = -44f + stride * 6f;
-            armSwingR = -44f - stride * 6f;
-            armDropL = armRelaxDropDegrees * 0.72f;
-            armDropR = -armRelaxDropDegrees * 0.72f;
-            elbowL = -42f;
-            elbowR = -42f;
-        }
-        else if (isBowAim)
-        {
-            // Raise left arm to hold bow out and draw right arm back gently.
-            float draw = Mathf.Sin(_workPhase * 0.45f) * 0.5f + 0.5f;
-            torsoTwist = -22f;
-            armSwingL = -78f;
-            armDropL = 8f;
-            elbowL = -10f;
-            armSwingR = -68f;
-            armDropR = -16f;
-            elbowR = -55f - draw * 28f;
-        }
-        else if (isWorkingSwing)
-        {
-            // Chopping / mining / sword strike swing with right arm & torso follow-through.
-            float swing = Mathf.Sin(_workPhase);
-            torsoPitch += 8f + swing * 9f;
-            torsoTwist += swing * 12f;
-            armSwingR = -52f + swing * 54f;
-            armDropR = -armRelaxDropDegrees * 0.65f;
-            elbowR = -34f + swing * 18f;
-            armSwingL = -22f - swing * 12f;
-            elbowL = -26f;
-        }
-
-        ApplyRotation(_spineMid, torsoPitch * 0.5f, 0f, torsoTwist * 0.5f);
-        ApplyRotation(_spineUpper, torsoPitch * 0.5f, 0f, torsoTwist * 0.5f);
-
-        ApplyRotation(_upperArmL, armSwingL, armDropL, 0f);
-        ApplyRotation(_upperArmR, armSwingR, armDropR, 0f);
-        ApplyRotation(_forearmL, elbowL, 0f, 0f);
-        ApplyRotation(_forearmR, elbowR, 0f, 0f);
 
         // Gentle vertical walking/gallop bob on CharacterVisual root (+ saddle height when mounted).
         if (characterVisualRoot != null)
@@ -210,6 +248,7 @@ public class VillagerProceduralRig : MonoBehaviour
         }
 
         _visualBaseLocalPos = characterVisualRoot.localPosition;
+        _visualBaseLocalRot = characterVisualRoot.localRotation;
 
         _spineMid = BindBone("DEF-spine.001");
         _spineUpper = BindBone("DEF-spine.002");
@@ -225,14 +264,69 @@ public class VillagerProceduralRig : MonoBehaviour
         _forearmL = BindBone("DEF-forearm.L");
         _forearmR = BindBone("DEF-forearm.R");
         _handR = FindDeepChild(characterVisualRoot, "DEF-hand.R");
+
+        // Fallback 1: Unity Humanoid Avatar bones (supports rigged Meshy, Mixamo, and standard Humanoid FBXs).
+        if (!_thighL.isValid && !_upperArmR.isValid)
+        {
+            Animator anim = characterVisualRoot.GetComponentInChildren<Animator>(true);
+            if (anim != null && anim.isHuman)
+            {
+                _spineMid = BindTransform(anim.GetBoneTransform(HumanBodyBones.Spine));
+                _spineUpper = BindTransform(anim.GetBoneTransform(HumanBodyBones.Chest));
+                if (!_spineUpper.isValid) _spineUpper = BindTransform(anim.GetBoneTransform(HumanBodyBones.UpperChest));
+
+                _thighL = BindTransform(anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg));
+                _thighR = BindTransform(anim.GetBoneTransform(HumanBodyBones.RightUpperLeg));
+                _shinL = BindTransform(anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg));
+                _shinR = BindTransform(anim.GetBoneTransform(HumanBodyBones.RightLowerLeg));
+
+                _upperArmL = BindTransform(anim.GetBoneTransform(HumanBodyBones.LeftUpperArm));
+                _upperArmR = BindTransform(anim.GetBoneTransform(HumanBodyBones.RightUpperArm));
+                _forearmL = BindTransform(anim.GetBoneTransform(HumanBodyBones.LeftLowerArm));
+                _forearmR = BindTransform(anim.GetBoneTransform(HumanBodyBones.RightLowerArm));
+                _handR = anim.GetBoneTransform(HumanBodyBones.RightHand);
+
+                if (anim.runtimeAnimatorController == null)
+                {
+                    anim.enabled = false;
+                }
+            }
+        }
+
+        // Fallback 2: Common Mixamo / Meshy / Blender bone names when imported as Generic rig.
+        if (!_thighL.isValid && !_upperArmR.isValid)
+        {
+            _spineMid = BindBoneAny("mixamorig:Spine", "Spine", "Spine1", "spine_01");
+            _spineUpper = BindBoneAny("mixamorig:Spine2", "mixamorig:Spine1", "Spine2", "Chest", "spine_02");
+            _thighL = BindBoneAny("mixamorig:LeftUpLeg", "LeftUpLeg", "LeftUpperLeg", "Thigh_L", "thigh_l");
+            _thighR = BindBoneAny("mixamorig:RightUpLeg", "RightUpLeg", "RightUpperLeg", "Thigh_R", "thigh_r");
+            _shinL = BindBoneAny("mixamorig:LeftLeg", "LeftLeg", "LeftLowerLeg", "Shin_L", "calf_l");
+            _shinR = BindBoneAny("mixamorig:RightLeg", "RightLeg", "RightLowerLeg", "Shin_R", "calf_r");
+            _upperArmL = BindBoneAny("mixamorig:LeftArm", "LeftArm", "LeftUpperArm", "UpperArm_L", "upperarm_l");
+            _upperArmR = BindBoneAny("mixamorig:RightArm", "RightArm", "RightUpperArm", "UpperArm_R", "upperarm_r");
+            _forearmL = BindBoneAny("mixamorig:LeftForeArm", "LeftForeArm", "LeftLowerArm", "ForeArm_L", "lowerarm_l");
+            _forearmR = BindBoneAny("mixamorig:RightForeArm", "RightForeArm", "RightLowerArm", "ForeArm_R", "lowerarm_r");
+            _handR = FindDeepChildAny(characterVisualRoot, "mixamorig:RightHand", "RightHand", "Hand_R", "hand_r");
+        }
+
         _toolAnchor = _tools != null && _tools.toolAnchor != null ? _tools.toolAnchor : transform.Find("ToolAnchor");
 
-        _initialized = _thighL.isValid || _upperArmR.isValid;
+        _hasSopaDopaBones = _thighL.isValid || _upperArmR.isValid;
+        _initialized = true;
     }
 
     private BoneData BindBone(string boneName)
     {
-        Transform found = FindDeepChild(characterVisualRoot, boneName);
+        return BindTransform(FindDeepChild(characterVisualRoot, boneName));
+    }
+
+    private BoneData BindBoneAny(params string[] boneNames)
+    {
+        return BindTransform(FindDeepChildAny(characterVisualRoot, boneNames));
+    }
+
+    private BoneData BindTransform(Transform found)
+    {
         if (found == null || found.parent == null)
         {
             return default;
@@ -248,6 +342,17 @@ public class VillagerProceduralRig : MonoBehaviour
             twistAxisInParent = p.InverseTransformDirection(transform.up).normalized,
             isValid = true
         };
+    }
+
+    private static Transform FindDeepChildAny(Transform parent, params string[] names)
+    {
+        if (parent == null || names == null) return null;
+        for (int i = 0; i < names.Length; i++)
+        {
+            Transform found = FindDeepChild(parent, names[i]);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private static void ApplyRotation(BoneData bd, float swingDeg, float lateralDeg, float twistDeg)

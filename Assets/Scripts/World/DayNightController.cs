@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// Smooth URP Day/Night lighting controller driven by TimeManager.timeOfDay.
@@ -23,6 +24,29 @@ public class DayNightController : MonoBehaviour
     public Gradient ambientColorGradient;
     public Gradient fogColorGradient;
 
+    [Header("Seasonal Atmosphere")]
+    public bool enableSeasonalTinting = true;
+    public bool enableAtmosphericFog = true;
+    public bool controlFogDensity = true;
+    [Range(0.0005f, 0.015f)] public float baseFogDensity = 0.0045f;
+
+    [Header("Moving Cloud Shadows (URP Light Cookie)")]
+    public bool enableCloudShadows = true;
+    [Range(30f, 180f)] public float cloudCookieSize = 72f;
+    [Range(0f, 10f)] public float cloudScrollSpeed = 3.6f;
+    [Range(0.05f, 0.70f)] public float cloudShadowStrength = 0.46f;
+
+    public Color CurrentGrassTint { get; private set; } = Color.white;
+
+    private TerrainLayer[] _cachedTerrainLayers;
+    private Vector4[] _originalDiffuseRemapMax;
+    private bool _capturedTerrainRemaps;
+    private float _nextTerrainTintTime;
+    private Texture2D _cloudCookieTex;
+    private UniversalAdditionalLightData _sunAdditionalData;
+    private WindManager _cachedWind;
+    private Vector2 _cloudCookieOffset;
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -43,6 +67,16 @@ public class DayNightController : MonoBehaviour
         {
             // Drive color directly via Gradient so cool slate-blue moonlight isn't tinted orange.
             sunLight.useColorTemperature = false;
+            sunLight.shadows = LightShadows.Soft;
+            SetupCloudShadowCookie();
+        }
+
+        if (Application.isPlaying)
+        {
+            WeatherManager.EnsureInstance();
+            CommandPulseFX.EnsureInstance();
+            AmbientVillageLife.EnsureInstance();
+            FogOfWarManager.EnsureInstance();
         }
 
         ApplyLightingImmediate();
@@ -55,6 +89,13 @@ public class DayNightController : MonoBehaviour
 
     private void OnDestroy()
     {
+        RestoreTerrainLayerTints();
+        if (_cloudCookieTex != null)
+        {
+            if (sunLight != null && sunLight.cookie == _cloudCookieTex) sunLight.cookie = null;
+            Destroy(_cloudCookieTex);
+            _cloudCookieTex = null;
+        }
         if (Instance == this)
         {
             Instance = null;
@@ -78,6 +119,7 @@ public class DayNightController : MonoBehaviour
     public void ApplyLightingImmediate()
     {
         ResolveReferences();
+        _nextTerrainTintTime = 0f;
         float t = timeManager != null ? timeManager.timeOfDay : 0.45f;
         ApplyLighting(t);
     }
@@ -86,38 +128,242 @@ public class DayNightController : MonoBehaviour
     {
         t = Mathf.Repeat(t, 1f);
 
+        GetSeasonalModifiers(
+            out Color sunTint,
+            out float sunIntensityMult,
+            out Color ambientTint,
+            out Color fogTint,
+            out float fogDensityMult,
+            out Color terrainTint,
+            out Color grassTint);
+
+        // Blend live WeatherManager modifiers (sun dimming, thicker mist/fog, subtle Winter snow ground tint).
+        WeatherManager wm = WeatherManager.Instance;
+        if (wm != null)
+        {
+            sunIntensityMult *= wm.SunIntensityMultiplier;
+            fogDensityMult *= wm.FogDensityMultiplier;
+            if (wm.RainIntensity > 0.01f)
+            {
+                fogTint = Color.Lerp(fogTint, new Color(0.76f, 0.82f, 0.88f, 1f), wm.RainIntensity * 0.55f);
+            }
+            if (wm.SnowIntensity > 0.01f)
+            {
+                float snowT = wm.SnowIntensity;
+                fogTint = Color.Lerp(fogTint, new Color(0.90f, 0.94f, 0.98f, 1f), snowT * 0.65f);
+                terrainTint = Color.Lerp(terrainTint, new Color(1.06f, 1.09f, 1.14f, 1f), snowT * 0.45f);
+                grassTint = Color.Lerp(grassTint, new Color(0.88f, 0.93f, 0.98f, 1f), snowT * 0.55f);
+            }
+        }
+
+        CurrentGrassTint = grassTint;
+
         if (sunLight != null)
         {
-            // Rotate from -90 deg (midnight) through 0 deg (sunrise), 90 deg (noon), 180 deg (sunset) to 270 deg.
-            float rawSunAngle = t * 360f - 90f;
-
-            // Keep light above the horizon during night as gentle angled moonlight so the village stays playable.
+            // Keep daytime sun at a scenic 26-36 deg elevation arc (strong grounded tree/rock shadows
+            // instead of flat overhead noon lighting) while sweeping smoothly east-to-west.
             float effectivePitch;
+            float effectiveYaw;
             if (t >= 0.23f && t <= 0.77f)
             {
-                effectivePitch = rawSunAngle;
+                float dayT = Mathf.InverseLerp(0.23f, 0.77f, t); // 0 = sunrise, 0.5 = midday, 1 = sunset
+                effectivePitch = Mathf.Lerp(14f, 35f, Mathf.Sin(dayT * Mathf.PI));
+                effectiveYaw = sunYawOffset + Mathf.Lerp(-55f, 55f, dayT);
+                sunLight.shadowStrength = 0.78f;
             }
             else
             {
+                float rawSunAngle = t * 360f - 90f;
                 float moonAngle = rawSunAngle + 180f;
                 if (moonAngle > 360f) moonAngle -= 360f;
-                effectivePitch = Mathf.Clamp(moonAngle, 15f, 165f);
+                effectivePitch = Mathf.Clamp(moonAngle, 22f, 44f);
+                effectiveYaw = sunYawOffset + 25f;
+                sunLight.shadowStrength = 0.52f;
             }
 
-            sunLight.transform.rotation = Quaternion.Euler(effectivePitch, sunYawOffset, 0f);
-            sunLight.color = sunColorGradient.Evaluate(t);
-            sunLight.intensity = Mathf.Max(0.05f, sunIntensityCurve.Evaluate(t));
+            sunLight.transform.rotation = Quaternion.Euler(effectivePitch, effectiveYaw, 0f);
+            // Pair warm golden directional sun with cooler sky ambient fill.
+            sunLight.color = sunColorGradient.Evaluate(t) * sunTint * new Color(1.04f, 0.99f, 0.92f);
+            sunLight.intensity = Mathf.Max(0.05f, sunIntensityCurve.Evaluate(t) * sunIntensityMult);
+
+            UpdateCloudShadowScroll();
         }
 
-        Color ambient = ambientColorGradient.Evaluate(t);
-        RenderSettings.ambientMode = AmbientMode.Flat;
-        RenderSettings.ambientLight = ambient;
+        // Balance warm directional sunlight against cooler Trilight sky/equator/ground ambient fill.
+        Color ambientBase = ambientColorGradient.Evaluate(t) * ambientTint;
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = ambientBase * new Color(0.92f, 1.00f, 1.14f);
+        RenderSettings.ambientEquatorColor = ambientBase * new Color(1.00f, 0.96f, 0.92f);
+        RenderSettings.ambientGroundColor = ambientBase * new Color(0.54f, 0.52f, 0.46f);
 
-        Color fogCol = fogColorGradient.Evaluate(t);
-        if (RenderSettings.fog)
+        RenderSettings.fog = enableAtmosphericFog;
+        if (enableAtmosphericFog)
         {
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            Color fogCol = fogColorGradient.Evaluate(t) * fogTint;
             RenderSettings.fogColor = fogCol;
+            if (controlFogDensity)
+            {
+                RenderSettings.fogDensity = baseFogDensity * fogDensityMult;
+            }
         }
+
+        if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure"))
+        {
+            float dayWeight = Mathf.Clamp01(Mathf.InverseLerp(0.20f, 0.34f, t) * (1f - Mathf.InverseLerp(0.68f, 0.82f, t)));
+            RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(0.28f, 1.15f, dayWeight));
+        }
+
+        if (Application.isPlaying && enableSeasonalTinting && Time.unscaledTime >= _nextTerrainTintTime)
+        {
+            _nextTerrainTintTime = Time.unscaledTime + 0.5f;
+            ApplyTerrainLayerTint(terrainTint);
+        }
+    }
+
+    private void GetSeasonalModifiers(
+        out Color sunTint,
+        out float intensityMult,
+        out Color ambientTint,
+        out Color fogTint,
+        out float fogDensityMult,
+        out Color terrainTint,
+        out Color grassTint)
+    {
+        if (!enableSeasonalTinting || timeManager == null)
+        {
+            sunTint = Color.white;
+            intensityMult = 1f;
+            ambientTint = Color.white;
+            fogTint = Color.white;
+            fogDensityMult = 1f;
+            terrainTint = Color.white;
+            grassTint = Color.white;
+            return;
+        }
+
+        Season current = timeManager.CurrentSeason;
+        Season next = (Season)(((int)current + 1) % 4);
+        // Smoothly crossfade during the final 25% of each season.
+        float blend = Mathf.InverseLerp(0.75f, 1.0f, timeManager.NormalizedSeasonProgress);
+
+        GetSeasonPalette(current, out Color sA, out float iA, out Color aA, out Color fA, out float fdA, out Color tA, out Color gA);
+        GetSeasonPalette(next, out Color sB, out float iB, out Color aB, out Color fB, out float fdB, out Color tB, out Color gB);
+
+        sunTint = Color.Lerp(sA, sB, blend);
+        intensityMult = Mathf.Lerp(iA, iB, blend);
+        ambientTint = Color.Lerp(aA, aB, blend);
+        fogTint = Color.Lerp(fA, fB, blend);
+        fogDensityMult = Mathf.Lerp(fdA, fdB, blend);
+        terrainTint = Color.Lerp(tA, tB, blend);
+        grassTint = Color.Lerp(gA, gB, blend);
+    }
+
+    private static void GetSeasonPalette(
+        Season season,
+        out Color sunTint,
+        out float intensityMult,
+        out Color ambientTint,
+        out Color fogTint,
+        out float fogDensityMult,
+        out Color terrainTint,
+        out Color grassTint)
+    {
+        switch (season)
+        {
+            case Season.Spring:
+                sunTint = new Color(0.99f, 1.02f, 0.96f);
+                intensityMult = 1.00f;
+                ambientTint = new Color(0.96f, 1.03f, 0.96f);
+                // Fresh light mist in Spring
+                fogTint = new Color(0.92f, 1.02f, 0.98f);
+                fogDensityMult = 0.96f;
+                terrainTint = new Color(0.97f, 1.03f, 0.95f);
+                grassTint = new Color(0.92f, 1.08f, 0.88f);
+                break;
+            case Season.Summer:
+                sunTint = new Color(1.04f, 0.99f, 0.90f);
+                intensityMult = 1.08f;
+                ambientTint = new Color(1.03f, 1.00f, 0.93f);
+                // Clear pale blue in Summer
+                fogTint = new Color(0.92f, 0.98f, 1.06f);
+                fogDensityMult = 0.84f;
+                terrainTint = new Color(1.02f, 1.00f, 0.94f);
+                grassTint = new Color(1.02f, 1.00f, 0.88f);
+                break;
+            case Season.Autumn:
+                sunTint = new Color(1.06f, 0.86f, 0.68f);
+                intensityMult = 0.94f;
+                ambientTint = new Color(1.04f, 0.88f, 0.74f);
+                // Warm golden haze in Autumn
+                fogTint = new Color(1.08f, 0.92f, 0.72f);
+                fogDensityMult = 1.15f;
+                terrainTint = new Color(1.10f, 0.88f, 0.68f);
+                grassTint = new Color(1.12f, 0.82f, 0.52f);
+                break;
+            default: // Winter
+                sunTint = new Color(0.84f, 0.93f, 1.08f);
+                intensityMult = 0.84f;
+                ambientTint = new Color(0.82f, 0.92f, 1.12f);
+                // Crisp pale blue-white in Winter
+                fogTint = new Color(0.94f, 0.98f, 1.08f);
+                fogDensityMult = 1.32f;
+                terrainTint = new Color(1.12f, 1.18f, 1.26f);
+                grassTint = new Color(0.88f, 0.95f, 1.06f);
+                break;
+        }
+    }
+
+    private void ApplyTerrainLayerTint(Color terrainTint)
+    {
+        if (!_capturedTerrainRemaps)
+        {
+            Terrain terrain = Terrain.activeTerrain;
+            if (terrain == null || terrain.terrainData == null) return;
+
+            _cachedTerrainLayers = terrain.terrainData.terrainLayers;
+            if (_cachedTerrainLayers == null || _cachedTerrainLayers.Length == 0) return;
+
+            _originalDiffuseRemapMax = new Vector4[_cachedTerrainLayers.Length];
+            for (int i = 0; i < _cachedTerrainLayers.Length; i++)
+            {
+                _originalDiffuseRemapMax[i] = _cachedTerrainLayers[i] != null
+                    ? _cachedTerrainLayers[i].diffuseRemapMax
+                    : Vector4.one;
+            }
+            _capturedTerrainRemaps = true;
+        }
+
+        if (_cachedTerrainLayers == null) return;
+
+        for (int i = 0; i < _cachedTerrainLayers.Length; i++)
+        {
+            TerrainLayer layer = _cachedTerrainLayers[i];
+            if (layer == null) continue;
+            Vector4 orig = _originalDiffuseRemapMax[i];
+            layer.diffuseRemapMax = new Vector4(
+                orig.x * terrainTint.r,
+                orig.y * terrainTint.g,
+                orig.z * terrainTint.b,
+                orig.w);
+        }
+    }
+
+    private void RestoreTerrainLayerTints()
+    {
+        if (!_capturedTerrainRemaps || _cachedTerrainLayers == null || _originalDiffuseRemapMax == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _cachedTerrainLayers.Length; i++)
+        {
+            if (_cachedTerrainLayers[i] != null)
+            {
+                _cachedTerrainLayers[i].diffuseRemapMax = _originalDiffuseRemapMax[i];
+            }
+        }
+        _capturedTerrainRemaps = false;
     }
 
     private void ResolveReferences()
@@ -221,5 +467,96 @@ public class DayNightController : MonoBehaviour
                 }
             );
         }
+    }
+
+    private void SetupCloudShadowCookie()
+    {
+        if (!enableCloudShadows || sunLight == null) return;
+
+        if (_cloudCookieTex == null)
+        {
+            const int res = 256;
+            _cloudCookieTex = new Texture2D(res, res, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "ProceduralCloudCookie",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+
+            Color[] pixels = new Color[res * res];
+            float minVal = 1f - Mathf.Clamp(cloudShadowStrength, 0.05f, 0.70f);
+
+            // Tileable 3-octave periodic cloud pattern so UV scrolling across 360x360m has zero seams.
+            for (int y = 0; y < res; y++)
+            {
+                float ny = (float)y / res;
+                for (int x = 0; x < res; x++)
+                {
+                    float nx = (float)x / res;
+                    float c1 = TileableCloudWave(nx, ny, 2f, 3f, 0.4f);
+                    float c2 = TileableCloudWave(nx, ny, 4f, 5f, 1.7f) * 0.5f;
+                    float c3 = TileableCloudWave(nx, ny, 7f, 6f, 2.9f) * 0.25f;
+                    float cloud = Mathf.Clamp01((c1 + c2 + c3) / 1.75f);
+                    // Crisp sunlit clearings contrasting with soft drifting cloud shadows.
+                    float shadowMask = Mathf.SmoothStep(0.42f, 0.70f, cloud);
+                    float brightness = Mathf.Lerp(1f, minVal, shadowMask);
+                    pixels[y * res + x] = new Color(brightness, brightness, brightness, brightness);
+                }
+            }
+
+            _cloudCookieTex.SetPixels(pixels);
+            _cloudCookieTex.Apply(false, makeNoLongerReadable: true);
+        }
+
+        sunLight.cookie = _cloudCookieTex;
+        _sunAdditionalData = sunLight.GetComponent<UniversalAdditionalLightData>();
+        if (_sunAdditionalData == null)
+        {
+            _sunAdditionalData = sunLight.gameObject.AddComponent<UniversalAdditionalLightData>();
+        }
+        _sunAdditionalData.lightCookieSize = new Vector2(cloudCookieSize, cloudCookieSize);
+    }
+
+    private void UpdateCloudShadowScroll()
+    {
+        if (!enableCloudShadows || sunLight == null)
+        {
+            if (sunLight != null && sunLight.cookie == _cloudCookieTex) sunLight.cookie = null;
+            return;
+        }
+
+        if (_cloudCookieTex == null || sunLight.cookie == null)
+        {
+            SetupCloudShadowCookie();
+        }
+        if (_sunAdditionalData == null) return;
+
+        TimeManager tm = timeManager != null ? timeManager : TimeManager.Instance;
+        if (tm != null && tm.IsPaused) return;
+        float speedMult = tm != null ? Mathf.Max(0f, tm.speedMultiplier) : 1f;
+
+        if (_cachedWind == null) _cachedWind = FindAnyObjectByType<WindManager>();
+        Vector2 windDir = (_cachedWind != null && _cachedWind.windDirection.sqrMagnitude > 0.001f)
+            ? _cachedWind.windDirection.normalized
+            : new Vector2(1f, 0.35f).normalized;
+        float windFactor = _cachedWind != null ? Mathf.Clamp(_cachedWind.windStrength * 1.5f, 0.35f, 2.2f) : 1f;
+
+        _cloudCookieOffset += windDir * (cloudScrollSpeed * windFactor * speedMult * Time.deltaTime);
+        // Keep offset wrapped cleanly to avoid float precision drift over long sessions.
+        float wrap = Mathf.Max(10f, cloudCookieSize);
+        _cloudCookieOffset.x = Mathf.Repeat(_cloudCookieOffset.x, wrap);
+        _cloudCookieOffset.y = Mathf.Repeat(_cloudCookieOffset.y, wrap);
+
+        _sunAdditionalData.lightCookieSize = new Vector2(cloudCookieSize, cloudCookieSize);
+        _sunAdditionalData.lightCookieOffset = _cloudCookieOffset;
+    }
+
+    private static float TileableCloudWave(float u, float v, float fx, float fy, float phase)
+    {
+        float a = u * Mathf.PI * 2f * fx + phase;
+        float b = v * Mathf.PI * 2f * fy - phase * 0.7f;
+        float w1 = Mathf.Sin(a + Mathf.Cos(b) * 0.65f);
+        float w2 = Mathf.Cos(b + Mathf.Sin(a) * 0.65f);
+        return (w1 * 0.5f + w2 * 0.5f) * 0.5f + 0.5f;
     }
 }

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: SiegeWorkshop
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Siege Workshop
+  category: 2
+  icon: {fileID: 2800000, guid: 464b213716185e6489fd8a7430c2832c, type: 3}
+  description: Constructs heavy Battering Rams (450 HP, anti-wall) and Mangonel Catapults (24m AoE boulder siege).
+  woodCost: 14
+  stoneCost: 10
+  ironCost: 0
+  planksCost: 6
+  ironIngotCost: 2
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 5.6, y: 3.8, z: 5.2}
+  prefab: {fileID: 3487281476059312882, guid: bfde2ffa36d2ee74280a3c1419ade783, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 0
+  baseStorageCapacity: 20
+  maxLevel: 3
+  requiredKeepLevel: 3
+  requiredTechId: 

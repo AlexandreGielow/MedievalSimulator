@@ -28,12 +28,12 @@ public class BuildingPlacer : MonoBehaviour
     [SerializeField] private float defenseSnapRadius = 1.65f;
     [SerializeField] private float normalGridSnapStep = 0.5f;
     [SerializeField] private float overlapShrinkXZ = 0.14f;
-    [SerializeField] private float mapHalfExtent = 48f;
+    [SerializeField] private float mapHalfExtent = 96f;
     [SerializeField] private float maxNormalBuildSlopeDegrees = 18f;
     [SerializeField] private float maxDefenseBuildSlopeDegrees = 26f;
     [SerializeField] private float maxFootprintHeightDelta = 1.6f;
     [SerializeField] private LayerMask overlapLayers = ~0;
-    [SerializeField] private int maxDragWallSegments = 20;
+    [SerializeField] private int maxDragWallSegments = 30;
 
     private struct DragWallSegment
     {
@@ -52,6 +52,8 @@ public class BuildingPlacer : MonoBehaviour
     private bool _isBlockedByOverlap;
     private bool _isTooSteep;
     private bool _isInvalidWaterPlacement;
+    private bool _isMissingMineralNode;
+    private HarvestableNode _snappedMineralNode;
     private bool _canAffordCurrent;
     private bool _isWithinBounds;
     private bool _hasManualBridgeRotation;
@@ -133,10 +135,17 @@ public class BuildingPlacer : MonoBehaviour
         _isBlockedByOverlap = false;
         _isTooSteep = false;
         _isInvalidWaterPlacement = false;
+        _isMissingMineralNode = false;
+        _snappedMineralNode = null;
         _canAffordCurrent = false;
         _isWithinBounds = false;
         _hasAppliedVisualState = false;
         _hasManualBridgeRotation = false;
+
+        if (DirtRoadSystem.Instance != null && DirtRoadSystem.IsPaintingRoads)
+        {
+            DirtRoadSystem.Instance.SetRoadPaintMode(false);
+        }
 
         _ghostInstance = Instantiate(definition.prefab);
         _ghostInstance.name = $"{definition.buildingName}_Ghost";
@@ -275,6 +284,10 @@ public class BuildingPlacer : MonoBehaviour
         {
             InventoryHUD.ShowStatusMessage("Blocked by another object", 1.8f);
         }
+        else if (_isMissingMineralNode)
+        {
+            InventoryHUD.ShowStatusMessage("Must be placed directly on a Stone, Iron, or Gold deposit!", 2.2f);
+        }
         else if (_isInvalidWaterPlacement)
         {
             string waterMsg = ActiveBuilding != null && ActiveBuilding.requiresWaterCrossing
@@ -356,12 +369,18 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
-        int availWood = stockpileInventory != null ? stockpileInventory.GetAmount(ResourceType.Wood) : 0;
-        int availStone = stockpileInventory != null ? stockpileInventory.GetAmount(ResourceType.Stone) : 0;
-        int availIron = stockpileInventory != null ? stockpileInventory.GetAmount(ResourceType.Iron) : 0;
+        int availWood = VillageStockpile.GetTotal(ResourceType.Wood, stockpileInventory);
+        int availStone = VillageStockpile.GetTotal(ResourceType.Stone, stockpileInventory);
+        int availIron = VillageStockpile.GetTotal(ResourceType.Iron, stockpileInventory);
+        int availPlanks = VillageStockpile.GetTotal(ResourceType.Planks, stockpileInventory);
+        int availIngots = VillageStockpile.GetTotal(ResourceType.IronIngot, stockpileInventory);
+        int availCutStone = VillageStockpile.GetTotal(ResourceType.CutStone, stockpileInventory);
         int usedWood = 0;
         int usedStone = 0;
         int usedIron = 0;
+        int usedPlanks = 0;
+        int usedIngots = 0;
+        int usedCutStone = 0;
 
         for (int i = 0; i < count; i++)
         {
@@ -376,7 +395,10 @@ public class BuildingPlacer : MonoBehaviour
             bool canAffordNext =
                 (usedWood + ActiveBuilding.woodCost <= availWood) &&
                 (usedStone + ActiveBuilding.stoneCost <= availStone) &&
-                (usedIron + ActiveBuilding.ironCost <= availIron);
+                (usedIron + ActiveBuilding.ironCost <= availIron) &&
+                (usedPlanks + ActiveBuilding.planksCost <= availPlanks) &&
+                (usedIngots + ActiveBuilding.ironIngotCost <= availIngots) &&
+                (usedCutStone + ActiveBuilding.cutStoneCost <= availCutStone);
 
             bool valid = withinBounds && !invalidWater && !tooSteep && !overlap && canAffordNext;
             if (valid)
@@ -384,6 +406,9 @@ public class BuildingPlacer : MonoBehaviour
                 usedWood += ActiveBuilding.woodCost;
                 usedStone += ActiveBuilding.stoneCost;
                 usedIron += ActiveBuilding.ironCost;
+                usedPlanks += ActiveBuilding.planksCost;
+                usedIngots += ActiveBuilding.ironIngotCost;
+                usedCutStone += ActiveBuilding.cutStoneCost;
                 DragValidSegmentCount++;
             }
 
@@ -440,7 +465,17 @@ public class BuildingPlacer : MonoBehaviour
             if (!seg.isValid) continue;
             if (!ActiveBuilding.ConsumeCost(stockpileInventory)) break;
 
-            SpawnPlacedBuildingAt(seg.position, seg.rotation, dispatchIdleBuilder: placedCount < 2);
+            bool assignBuilder = placedCount < 4;
+            Vector3 segPos = seg.position;
+            Quaternion segRot = seg.rotation;
+            GameCommandDispatcher.Dispatch(new PlaceBuildingCmd
+            {
+                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                buildingDefinitionName = ActiveBuilding.buildingName,
+                position = segPos,
+                rotation = segRot,
+                localExecuteAction = () => SpawnPlacedBuildingAt(segPos, segRot, dispatchIdleBuilder: assignBuilder)
+            });
             lastYaw = seg.rotation.eulerAngles.y;
             placedCount++;
         }
@@ -585,16 +620,45 @@ public class BuildingPlacer : MonoBehaviour
             targetPos.y = TerrainUtility.SampleHeight(targetPos);
         }
 
+        if (ActiveBuilding.requiresWaterBank && !_hasManualBridgeRotation)
+        {
+            if (TerrainUtility.TryFindNearbyWaterDirection(targetPos, 1.8f, 6.2f, out Vector3 waterDir))
+            {
+                targetYaw = Mathf.Repeat(Mathf.Atan2(waterDir.x, waterDir.z) * Mathf.Rad2Deg, 360f);
+                _currentYaw = targetYaw;
+            }
+        }
+
+        _snappedMineralNode = null;
+        _isMissingMineralNode = false;
+
+        if (ActiveBuilding.requiresMineralNode)
+        {
+            HarvestableNode nearestDeposit = FindNearestMineralDeposit(targetPos, 6.5f);
+            if (nearestDeposit != null)
+            {
+                _snappedMineralNode = nearestDeposit;
+                targetPos = nearestDeposit.transform.position;
+                targetPos.y = TerrainUtility.SampleHeight(targetPos);
+            }
+            else
+            {
+                _isMissingMineralNode = true;
+            }
+        }
+
         Quaternion rotation = Quaternion.Euler(0f, targetYaw, 0f);
         _ghostInstance.transform.SetPositionAndRotation(targetPos, rotation);
 
         _isWithinBounds = Mathf.Abs(targetPos.x) <= mapHalfExtent && Mathf.Abs(targetPos.z) <= mapHalfExtent;
         _canAffordCurrent = ActiveBuilding.CanAfford(stockpileInventory);
         _isInvalidWaterPlacement = IsInvalidWaterPlacement(targetPos, rotation, ActiveBuilding);
-        _isTooSteep = ActiveBuilding.requiresWaterCrossing ? false : IsTerrainTooSteep(targetPos, rotation, ActiveBuilding);
+        _isTooSteep = (ActiveBuilding.requiresWaterCrossing || ActiveBuilding.requiresWaterBank || ActiveBuilding.requiresMineralNode)
+            ? false
+            : IsTerrainTooSteep(targetPos, rotation, ActiveBuilding);
         _isBlockedByOverlap = HasFootprintOverlap(targetPos, rotation, ActiveBuilding.footprintSize);
 
-        _isCurrentPlacementValid = _isWithinBounds && _canAffordCurrent && !_isInvalidWaterPlacement && !_isTooSteep && !_isBlockedByOverlap;
+        _isCurrentPlacementValid = _isWithinBounds && _canAffordCurrent && !_isInvalidWaterPlacement && !_isMissingMineralNode && !_isTooSteep && !_isBlockedByOverlap;
         ApplyGhostTint(_isCurrentPlacementValid);
     }
 
@@ -762,7 +826,14 @@ public class BuildingPlacer : MonoBehaviour
             return;
         }
 
-        SpawnPlacedBuildingAt(spawnPos, spawnRot, dispatchIdleBuilder: true);
+        GameCommandDispatcher.Dispatch(new PlaceBuildingCmd
+        {
+            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+            buildingDefinitionName = ActiveBuilding.buildingName,
+            position = spawnPos,
+            rotation = spawnRot,
+            localExecuteAction = () => SpawnPlacedBuildingAt(spawnPos, spawnRot, dispatchIdleBuilder: true)
+        });
 
         // Preserve chosen yaw (including snapped orientation) for consecutive placements.
         _currentYaw = Mathf.Repeat(spawnRot.eulerAngles.y, 360f);
@@ -773,6 +844,35 @@ public class BuildingPlacer : MonoBehaviour
         {
             CancelPlacement();
         }
+    }
+
+    /// <summary>
+    /// Executes a remote Co-op PlaceBuildingCmd by looking up the BuildingDefinition by name.
+    /// </summary>
+    public void PlaceBuildingByNameFromNetwork(string buildingName, Vector3 spawnPos, Quaternion spawnRot)
+    {
+        if (string.IsNullOrEmpty(buildingName)) return;
+        BuildBarHUD bar = FindAnyObjectByType<BuildBarHUD>();
+        if (bar == null || bar.buildings == null) return;
+
+        BuildingDefinition found = null;
+        for (int i = 0; i < bar.buildings.Count; i++)
+        {
+            if (bar.buildings[i] != null && bar.buildings[i].buildingName == buildingName)
+            {
+                found = bar.buildings[i];
+                break;
+            }
+        }
+        if (found == null || found.prefab == null) return;
+
+        BuildingDefinition prevActive = ActiveBuilding;
+        ActiveBuilding = found;
+        if (found.ConsumeCost(stockpileInventory))
+        {
+            SpawnPlacedBuildingAt(spawnPos, spawnRot, dispatchIdleBuilder: true);
+        }
+        ActiveBuilding = prevActive;
     }
 
     private void SpawnPlacedBuildingAt(Vector3 spawnPos, Quaternion spawnRot, bool dispatchIdleBuilder)
@@ -822,10 +922,33 @@ public class BuildingPlacer : MonoBehaviour
 
         saveEntity.EnsureId();
 
+        // If placed directly on a mineral deposit (Mining Pit), consume the surface boulder and lock the pit to its mineral.
+        MiningPitBuilding miningPit = placed.GetComponent<MiningPitBuilding>();
+        if (miningPit != null && ActiveBuilding.requiresMineralNode && _snappedMineralNode != null)
+        {
+            ResourceType depositType = _snappedMineralNode.resourceType;
+            _snappedMineralNode.remainingYield = 0;
+            _snappedMineralNode.gameObject.SetActive(false);
+            _snappedMineralNode = null;
+            miningPit.InitializeFromMineralDeposit(depositType);
+            landmark.displayName = $"{depositType} Mining Pit";
+        }
+
         // Ensure placed building keeps its colliders and carving NavMeshObstacles active.
         foreach (Collider col in placed.GetComponentsInChildren<Collider>(true))
         {
             col.enabled = true;
+        }
+
+        // Attach a front-door RoadAnchor child transform so players can snap manual roads cleanly to every construction.
+        if (ActiveBuilding.category != BuildingCategory.Defense && !ActiveBuilding.requiresWaterCrossing)
+        {
+            if (placed.transform.Find("RoadAnchor") == null)
+            {
+                GameObject anchor = new GameObject("RoadAnchor");
+                anchor.transform.SetParent(placed.transform, false);
+                anchor.transform.localPosition = new Vector3(0f, 0f, ActiveBuilding.footprintSize.z * 0.5f + 1.05f);
+            }
         }
 
         foreach (NavMeshObstacle obs in placed.GetComponentsInChildren<NavMeshObstacle>(true))
@@ -846,7 +969,8 @@ public class BuildingPlacer : MonoBehaviour
         {
             site = placed.AddComponent<ConstructionSite>();
         }
-        int totalCost = ActiveBuilding.woodCost + ActiveBuilding.stoneCost + ActiveBuilding.ironCost;
+        int totalCost = ActiveBuilding.woodCost + ActiveBuilding.stoneCost + ActiveBuilding.ironCost
+                      + ActiveBuilding.planksCost + ActiveBuilding.ironIngotCost + ActiveBuilding.cutStoneCost;
         float buildDuration = Mathf.Clamp(5f + totalCost * 0.45f, 5f, 18f);
         site.InitializeSite(ActiveBuilding.footprintSize, buildDuration, 0f);
         if (dispatchIdleBuilder)
@@ -912,6 +1036,16 @@ public class BuildingPlacer : MonoBehaviour
             bool bankBDry = !TerrainUtility.IsUnderwater(endB, -0.05f);
 
             return !(centerOverWater && bankADry && bankBDry);
+        }
+
+        if (definition.requiresWaterBank)
+        {
+            // Fisherman's Hut must sit on dry bank (center + rear corners dry) with water right in front or nearby.
+            bool centerDry = !TerrainUtility.IsUnderwater(position, 0.02f);
+            Vector3 backPos = position - (rotation * Vector3.forward) * Mathf.Max(1.0f, definition.footprintSize.z * 0.38f);
+            bool backDry = !TerrainUtility.IsUnderwater(backPos, 0.04f);
+            bool hasNearbyWater = TerrainUtility.TryFindNearbyWaterDirection(position, 1.6f, 6.2f, out _);
+            return !(centerDry && backDry && hasNearbyWater);
         }
 
         // Normal land buildings cannot sit in water or on wet riverbed banks.
@@ -1017,10 +1151,41 @@ public class BuildingPlacer : MonoBehaviour
                 continue;
             }
 
+            if (_snappedMineralNode != null && col.transform.IsChildOf(_snappedMineralNode.transform))
+            {
+                continue;
+            }
+
             return true;
         }
 
         return false;
+    }
+
+    private static HarvestableNode FindNearestMineralDeposit(Vector3 worldPos, float maxSnapRadius)
+    {
+        IReadOnlyList<HarvestableNode> nodes = HarvestableNode.AllActiveNodes;
+        HarvestableNode best = null;
+        float bestSq = maxSnapRadius * maxSnapRadius;
+
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            HarvestableNode n = nodes[i];
+            if (n == null || !n.gameObject.activeInHierarchy || n.IsDepleted || n.isUnlimited) continue;
+            if (n.resourceType != ResourceType.Stone && n.resourceType != ResourceType.Iron && n.resourceType != ResourceType.Gold) continue;
+            if (n.GetComponent<MiningPitBuilding>() != null) continue;
+
+            Vector3 d = n.transform.position - worldPos;
+            d.y = 0f;
+            float sq = d.sqrMagnitude;
+            if (sq <= bestSq)
+            {
+                bestSq = sq;
+                best = n;
+            }
+        }
+
+        return best;
     }
 
     private void PrepareGhostInstance(GameObject ghost)

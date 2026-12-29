@@ -2,14 +2,24 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
+public enum RaiderRole
+{
+    Footman = 0,
+    ShieldedRaider = 1,
+    RaiderArcher = 2,
+    RaiderCaptain = 3,
+    RaiderSpearman = 4,
+    RaiderCrossbowman = 5,
+    RaiderCavalry = 6
+}
+
 /// <summary>
 /// Simple autonomous enemy raider AI that marches toward the village (respecting river
 /// choke points & bridges), engages militia/villagers in aggro range, and hacks through
-/// blocking DefensiveStructures (Palisade Walls, closed Wooden Gates, Watchtowers).
+/// blocking DefensiveStructures (Palisade Walls, closed Wooden Gates, Watchtowers) and the Central Keep.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
 [RequireComponent(typeof(Health))]
-[RequireComponent(typeof(VillagerToolController))]
 public class EnemyUnit : MonoBehaviour
 {
     public static readonly List<EnemyUnit> ActiveEnemies = new List<EnemyUnit>(24);
@@ -28,12 +38,279 @@ public class EnemyUnit : MonoBehaviour
     public VillagerToolController toolController;
 
     [Header("Combat Tuning")]
+    public int factionId = FactionUtility.RaiderFactionId;
+    [Range(1, 3)] public int unitTier = 1;
     public int attackDamage = 12;
     public float attackRange = 1.95f;
     public float attackCooldown = 1.35f;
     public float aggroRadius = 14f;
     public float defenseBreachRadius = 4.2f;
     public ToolType weaponType = ToolType.Sword;
+    public RaiderRole raiderRole = RaiderRole.Footman;
+    public bool isMounted = false;
+    public bool hasShield = false;
+    public int meleeArmor = 2;
+    public int pierceArmor = 2;
+
+    private bool _tierBonusApplied;
+
+    public int EffectiveMeleeArmor => meleeArmor + (hasShield ? 2 : 0);
+    public int EffectivePierceArmor => pierceArmor + (hasShield ? 5 : 0);
+
+    public int PowerScore
+    {
+        get
+        {
+            int maxHp = health != null ? health.maxHealth : 80;
+            int atk = isSiegeRam ? structureDamage : attackDamage;
+            return Mathf.RoundToInt(maxHp * 0.35f + atk * 3.5f + (EffectiveMeleeArmor + EffectivePierceArmor) * 2.5f);
+        }
+    }
+
+    public string GetTierRoman()
+    {
+        return unitTier >= 3 ? "III" : (unitTier == 2 ? "II" : "I");
+    }
+
+    public string GetTierBadgeHex()
+    {
+        return unitTier >= 3 ? "#FF5E45" : (unitTier == 2 ? "#FFD966" : "#D0D4DA");
+    }
+
+    public string GetTieredRoleName(bool includeBadge = true)
+    {
+        string baseName;
+        if (isSiegeRam)
+        {
+            baseName = unitTier >= 3 ? "Heavy Battering Ram" : (unitTier == 2 ? "Ironclad Ram" : "Battering Ram");
+        }
+        else
+        {
+            switch (raiderRole)
+            {
+                case RaiderRole.ShieldedRaider:
+                    baseName = unitTier >= 3 ? "Elite Shieldbearer" : "Shielded Raider";
+                    break;
+                case RaiderRole.RaiderArcher:
+                    baseName = unitTier >= 3 ? "Elite Raider Archer" : (unitTier == 2 ? "Veteran Archer" : "Raider Archer");
+                    break;
+                case RaiderRole.RaiderCaptain:
+                    baseName = "Raider Captain";
+                    break;
+                case RaiderRole.RaiderSpearman:
+                    baseName = unitTier >= 3 ? "Elite Halberdier" : (unitTier == 2 ? "Veteran Pikeman" : "Raider Spearman");
+                    break;
+                case RaiderRole.RaiderCrossbowman:
+                    baseName = unitTier >= 3 ? "Elite Arbalest" : "Raider Crossbowman";
+                    break;
+                case RaiderRole.RaiderCavalry:
+                    baseName = unitTier >= 3 ? "Dark Knight" : (unitTier == 2 ? "Raider Cavalry" : "Raider Outrider");
+                    break;
+                default:
+                    baseName = unitTier >= 3 ? "Elite Raider" : (unitTier == 2 ? "Veteran Raider" : "Raider");
+                    break;
+            }
+        }
+
+        return includeBadge ? $"{baseName} [{GetTierRoman()}]" : baseName;
+    }
+
+    /// <summary>
+    /// Applies Age-equivalent Tier I / II / III scaling cleanly after ConfigureRole.
+    /// </summary>
+    public void ApplyUnitTier(int tier)
+    {
+        unitTier = Mathf.Clamp(tier, 1, 3);
+        if (_tierBonusApplied || unitTier <= 1) return;
+        _tierBonusApplied = true;
+
+        int hpBonus = unitTier == 3 ? 55 : 22;
+        int atkBonus = unitTier == 3 ? 5 : 2;
+        int armBonus = unitTier == 3 ? 3 : 1;
+
+        if (isSiegeRam)
+        {
+            structureDamage += unitTier == 3 ? 24 : 10;
+            hpBonus = unitTier == 3 ? 110 : 50;
+        }
+        else
+        {
+            attackDamage += atkBonus;
+        }
+
+        meleeArmor += armBonus;
+        pierceArmor += armBonus;
+
+        if (health != null)
+        {
+            health.SetMaxHealth(health.maxHealth + hpBonus, healDelta: true);
+            health.SetArmor(EffectiveMeleeArmor, EffectivePierceArmor);
+        }
+    }
+
+    public void ConfigureRole(RaiderRole role)
+    {
+        raiderRole = role;
+        switch (role)
+        {
+            case RaiderRole.ShieldedRaider:
+                weaponType = ToolType.Sword;
+                hasShield = true;
+                meleeArmor = 3;
+                pierceArmor = 7;
+                attackDamage = Mathf.Max(attackDamage, 13);
+                AttachSimpleShieldVisual();
+                break;
+
+            case RaiderRole.RaiderArcher:
+                weaponType = ToolType.Bow;
+                hasShield = false;
+                attackRange = 14.5f;
+                aggroRadius = Mathf.Max(aggroRadius, 18.5f);
+                attackCooldown = 1.65f;
+                meleeArmor = 1;
+                pierceArmor = 1;
+                attackDamage = Mathf.Max(10, attackDamage - 1);
+                break;
+
+            case RaiderRole.RaiderCaptain:
+                weaponType = ToolType.Sword;
+                isMounted = true;
+                hasShield = true;
+                meleeArmor = 5;
+                pierceArmor = 6;
+                attackDamage = Mathf.RoundToInt(attackDamage * 1.45f);
+                transform.localScale = Vector3.one * 1.18f;
+                if (_agent != null) _agent.speed *= 1.32f;
+                if (health != null) health.SetMaxHealth(Mathf.RoundToInt(health.maxHealth * 2.2f), healDelta: true);
+                AttachSimpleShieldVisual();
+                AttachSimpleMountVisual(isCaptain: true);
+                break;
+
+            case RaiderRole.RaiderSpearman:
+                weaponType = ToolType.Spear;
+                hasShield = false;
+                attackRange = 2.25f;
+                meleeArmor = 2;
+                pierceArmor = 2;
+                break;
+
+            case RaiderRole.RaiderCrossbowman:
+                weaponType = ToolType.Crossbow;
+                hasShield = false;
+                attackRange = 15.5f;
+                aggroRadius = Mathf.Max(aggroRadius, 19.5f);
+                attackCooldown = 2.35f;
+                meleeArmor = 2;
+                pierceArmor = 2;
+                attackDamage = Mathf.Max(14, Mathf.RoundToInt(attackDamage * 1.35f));
+                break;
+
+            case RaiderRole.RaiderCavalry:
+                weaponType = ToolType.Spear;
+                isMounted = true;
+                hasShield = false;
+                attackRange = 2.25f;
+                meleeArmor = 3;
+                pierceArmor = 3;
+                attackDamage = Mathf.RoundToInt(attackDamage * 1.15f);
+                if (_agent != null) _agent.speed *= 1.38f;
+                if (health != null) health.SetMaxHealth(Mathf.RoundToInt(health.maxHealth * 1.25f), healDelta: true);
+                AttachSimpleMountVisual(isCaptain: false);
+                break;
+        }
+
+        if (health != null)
+        {
+            health.SetArmor(meleeArmor + (hasShield ? 2 : 0), pierceArmor + (hasShield ? 5 : 0));
+        }
+        if (toolController != null)
+        {
+            toolController.EquipTool(weaponType);
+        }
+    }
+
+    private void AttachSimpleShieldVisual()
+    {
+        if (transform.Find("RaiderShield") != null) return;
+        GameObject shield = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        shield.name = "RaiderShield";
+        shield.transform.SetParent(transform, false);
+        shield.transform.localPosition = new Vector3(-0.36f, 0.05f, 0.16f);
+        shield.transform.localRotation = Quaternion.Euler(0f, -72f, 0f);
+        shield.transform.localScale = new Vector3(0.42f, 0.62f, 0.06f);
+        Destroy(shield.GetComponent<Collider>());
+        Renderer r = shield.GetComponent<Renderer>();
+        if (r != null)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material m = new Material(lit);
+            m.SetColor("_BaseColor", raiderRole == RaiderRole.RaiderCaptain ? new Color(0.55f, 0.14f, 0.12f) : new Color(0.28f, 0.24f, 0.20f));
+            m.enableInstancing = true;
+            r.sharedMaterial = m;
+        }
+    }
+
+    private void AttachSimpleMountVisual(bool isCaptain)
+    {
+        if (transform.Find("RaiderMount") != null) return;
+        GameObject mount = new GameObject("RaiderMount");
+        mount.transform.SetParent(transform, false);
+        mount.transform.localPosition = new Vector3(0f, -0.10f, 0f);
+
+        Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        Material coatMat = new Material(lit);
+        coatMat.SetColor("_BaseColor", isCaptain ? new Color(0.14f, 0.12f, 0.13f) : new Color(0.32f, 0.20f, 0.12f));
+        coatMat.enableInstancing = true;
+
+        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        body.name = "HorseBody";
+        body.transform.SetParent(mount.transform, false);
+        body.transform.localPosition = new Vector3(0f, 0.62f, 0.02f);
+        body.transform.localScale = new Vector3(0.54f, 0.48f, 1.36f);
+        Destroy(body.GetComponent<Collider>());
+        body.GetComponent<Renderer>().sharedMaterial = coatMat;
+
+        GameObject neck = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        neck.name = "HorseHead";
+        neck.transform.SetParent(mount.transform, false);
+        neck.transform.localPosition = new Vector3(0f, 1.02f, 0.64f);
+        neck.transform.localRotation = Quaternion.Euler(28f, 0f, 0f);
+        neck.transform.localScale = new Vector3(0.26f, 0.56f, 0.34f);
+        Destroy(neck.GetComponent<Collider>());
+        neck.GetComponent<Renderer>().sharedMaterial = coatMat;
+
+        Vector3[] legOffsets =
+        {
+            new Vector3(-0.18f, 0.28f,  0.46f),
+            new Vector3( 0.18f, 0.28f,  0.46f),
+            new Vector3(-0.18f, 0.28f, -0.46f),
+            new Vector3( 0.18f, 0.28f, -0.46f)
+        };
+        for (int i = 0; i < legOffsets.Length; i++)
+        {
+            GameObject leg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            leg.name = $"Leg_{i}";
+            leg.transform.SetParent(mount.transform, false);
+            leg.transform.localPosition = legOffsets[i];
+            leg.transform.localScale = new Vector3(0.12f, 0.56f, 0.12f);
+            Destroy(leg.GetComponent<Collider>());
+            leg.GetComponent<Renderer>().sharedMaterial = coatMat;
+        }
+
+        // Lift the rider visual slightly onto the saddle.
+        Transform charVis = transform.Find("CharacterVisual");
+        if (charVis != null)
+        {
+            charVis.localPosition += new Vector3(0f, 0.42f, 0f);
+        }
+    }
+
+    [Header("Siege Ram Mode")]
+    public bool isSiegeRam = false;
+    public int structureDamage = 48;
+    public Transform ramBeamVisual;
+    public Transform[] ramWheels;
 
     [Header("State (Read Only)")]
     [SerializeField] private EnemyState currentState = EnemyState.Advancing;
@@ -45,9 +322,13 @@ public class EnemyUnit : MonoBehaviour
     private float _attackTimer;
     private float _scanTimer;
     private float _repathTimer;
+    private Vector3 _ramBeamBaseLocalPos;
+    private bool _capturedRamBeamPos;
+    private float _ramStrikeAnimTimer;
 
     public EnemyState CurrentState => currentState;
     public bool IsAlive => currentState != EnemyState.Dead && (health == null || health.IsAlive);
+    public bool IsRangedAttacker => (raiderRole == RaiderRole.RaiderArcher || raiderRole == RaiderRole.RaiderCrossbowman) && !isSiegeRam;
 
     private void Awake()
     {
@@ -75,6 +356,17 @@ public class EnemyUnit : MonoBehaviour
     private void Start()
     {
         ResolveVillageHeart();
+        if (health != null)
+        {
+            int effMelee = meleeArmor + (hasShield ? 2 : 0);
+            int effPierce = pierceArmor + (hasShield ? 5 : 0);
+            health.SetArmor(effMelee, effPierce);
+        }
+        if (ramBeamVisual != null)
+        {
+            _ramBeamBaseLocalPos = ramBeamVisual.localPosition;
+            _capturedRamBeamPos = true;
+        }
         if (toolController != null)
         {
             toolController.EquipTool(weaponType);
@@ -110,6 +402,11 @@ public class EnemyUnit : MonoBehaviour
         _scanTimer -= Time.deltaTime;
         _repathTimer -= Time.deltaTime;
 
+        if (isSiegeRam)
+        {
+            UpdateSiegeVisuals();
+        }
+
         switch (currentState)
         {
             case EnemyState.Advancing:
@@ -138,12 +435,34 @@ public class EnemyUnit : MonoBehaviour
         {
             _scanTimer = 0.45f;
 
+            if (isSiegeRam)
+            {
+                // Battering Rams single-mindedly hunt Wooden Gates first, then Palisade/Stone Walls.
+                DefensiveStructure siegeTarget = FindPrioritySiegeTarget();
+                if (siegeTarget != null)
+                {
+                    EngageDefense(siegeTarget);
+                    return;
+                }
+            }
+
             // 1. Check for nearby reachable villagers / militia first.
             RTSVillager nearest = FindNearestVillager(aggroRadius);
             if (nearest != null)
             {
                 EngageVillager(nearest);
                 return;
+            }
+
+            // 1b. Ranged raiders also spot occupied Watchtowers / Stone Wall battlements when no closer threat exists.
+            if (IsRangedAttacker)
+            {
+                RTSVillager towerDefender = FindOccupiedTowerDefender(26f);
+                if (towerDefender != null)
+                {
+                    EngageVillager(towerDefender);
+                    return;
+                }
             }
 
             // 2. Check if a defensive wall/gate/tower blocks our path or is right in front of us.
@@ -174,6 +493,17 @@ public class EnemyUnit : MonoBehaviour
 
         if (toolController != null) toolController.SetSwinging(false);
 
+        // Melee raiders cannot climb onto a Watchtower/battlement; breach the tower instead!
+        if (!IsRangedAttacker && _targetVillager.IsGarrisoned)
+        {
+            DefensiveStructure tower = _targetVillager.GarrisonedTower;
+            if (tower != null && tower.isActiveAndEnabled && tower.currentHealth > 0)
+            {
+                EngageDefense(tower);
+                return;
+            }
+        }
+
         float dist = HorizontalDistance(transform.position, _targetVillager.transform.position);
         if (dist <= attackRange)
         {
@@ -186,7 +516,7 @@ public class EnemyUnit : MonoBehaviour
         if (_scanTimer <= 0f)
         {
             _scanTimer = 0.6f;
-            if (_agent.pathStatus == NavMeshPathStatus.PathPartial || _agent.pathStatus == NavMeshPathStatus.PathInvalid)
+            if (!IsRangedAttacker && (_agent.pathStatus == NavMeshPathStatus.PathPartial || _agent.pathStatus == NavMeshPathStatus.PathInvalid))
             {
                 DefensiveStructure blocking = FindBlockingDefense();
                 if (blocking != null)
@@ -200,7 +530,21 @@ public class EnemyUnit : MonoBehaviour
         if (_repathTimer <= 0f)
         {
             _repathTimer = 0.35f;
-            _agent.SetDestination(_targetVillager.transform.position);
+            Vector3 chaseDest = _targetVillager.transform.position;
+            if (IsRangedAttacker && _targetVillager.IsGarrisoned && _targetVillager.GarrisonedTower != null)
+            {
+                // Move to a clear ground firing position within bow range of the Watchtower.
+                Vector3 towerBase = _targetVillager.GarrisonedTower.transform.position;
+                Vector3 dirFromTower = transform.position - towerBase;
+                dirFromTower.y = 0f;
+                if (dirFromTower.sqrMagnitude < 0.01f) dirFromTower = Vector3.forward;
+                Vector3 firingSpot = towerBase + dirFromTower.normalized * Mathf.Max(4.5f, attackRange * 0.82f);
+                firingSpot.y = TerrainUtility.SampleHeight(firingSpot);
+                chaseDest = NavMesh.SamplePosition(firingSpot, out NavMeshHit navHit, 5f, NavMesh.AllAreas)
+                    ? navHit.position
+                    : towerBase;
+            }
+            _agent.SetDestination(chaseDest);
         }
     }
 
@@ -232,8 +576,39 @@ public class EnemyUnit : MonoBehaviour
             _attackTimer = attackCooldown;
             if (_targetVillager.health != null)
             {
-                int finalDmg = CombatMath.ApplyElevationAdvantage(attackDamage, transform.position, _targetVillager.transform.position, out _);
-                _targetVillager.health.TakeDamage(finalDmg, gameObject);
+                bool isArcher = IsRangedAttacker;
+                DamageType dmgType = isArcher ? DamageType.Pierce : DamageType.Melee;
+                SkillType atkSkill = isArcher ? SkillType.Archery : SkillType.Combat;
+                int finalDmg = CombatMath.CalculateDamage(
+                    gameObject,
+                    _targetVillager.gameObject,
+                    attackDamage,
+                    dmgType,
+                    atkSkill,
+                    transform.position,
+                    _targetVillager.transform.position,
+                    applyTechBonus: false,
+                    out float armorIgnore,
+                    out bool hitShielded);
+
+                // Garrisoned archers behind Watchtower / Stone Wall parapets gain 25% cover mitigation.
+                if (_targetVillager.IsGarrisoned)
+                {
+                    finalDmg = Mathf.Max(1, Mathf.RoundToInt(finalDmg * 0.75f));
+                }
+
+                if (isArcher)
+                {
+                    bool isCrossbow = raiderRole == RaiderRole.RaiderCrossbowman;
+                    int ap = isCrossbow ? 4 : 0;
+                    Vector3 origin = transform.position + Vector3.up * 1.15f + transform.forward * 0.4f;
+                    SimpleProjectile.SpawnArrow(origin, _targetVillager.health, finalDmg, gameObject, isCrossbow ? 32f : 24f, ap, isCrossbow, armorIgnore, hitShielded);
+                }
+                else
+                {
+                    _targetVillager.health.TakeDamage(finalDmg, gameObject, DamageType.Melee, armorIgnore, 0);
+                    VillageAudioManager.PlaySfx(VillageSfx.SwordClash, _targetVillager.transform.position, 0.70f);
+                }
             }
         }
     }
@@ -250,11 +625,25 @@ public class EnemyUnit : MonoBehaviour
             return;
         }
 
-        // Switch to nearby melee defender if one runs up to engage us!
-        if (_scanTimer <= 0f)
+        // Ranged raiders prioritize shooting archers allocated on top of the Watchtower / battlement!
+        if (IsRangedAttacker && _targetDefense.SupportsGarrison && _targetDefense.GarrisonCount > 0)
+        {
+            for (int g = 0; g < _targetDefense.garrisonedUnits.Count; g++)
+            {
+                RTSVillager garrisoned = _targetDefense.garrisonedUnits[g];
+                if (garrisoned != null && garrisoned.IsAlive && FactionUtility.IsHostile(factionId, garrisoned.factionId))
+                {
+                    EngageVillager(garrisoned);
+                    return;
+                }
+            }
+        }
+
+        // Switch to nearby melee defender if one runs up to engage us (non-siege raiders only).
+        if (!isSiegeRam && _scanTimer <= 0f)
         {
             _scanTimer = 0.65f;
-            RTSVillager closeDefender = FindNearestVillager(3.2f);
+            RTSVillager closeDefender = FindNearestVillager(IsRangedAttacker ? attackRange : 3.2f);
             if (closeDefender != null)
             {
                 EngageVillager(closeDefender);
@@ -290,8 +679,38 @@ public class EnemyUnit : MonoBehaviour
         if (_attackTimer <= 0f)
         {
             _attackTimer = attackCooldown;
-            int finalDmg = CombatMath.ApplyElevationAdvantage(attackDamage, transform.position, _targetDefense.transform.position, out _);
-            _targetDefense.TakeDamage(finalDmg);
+            int baseDmg = isSiegeRam ? Mathf.Max(attackDamage, structureDamage) : attackDamage;
+            int finalDmg = CombatMath.ApplyElevationAdvantage(baseDmg, transform.position, _targetDefense.transform.position, out _);
+            if (IsRangedAttacker)
+            {
+                // Enemy archers shoot arcing arrows at the tower/wall instead of chopping it in melee.
+                DefensiveStructure shotDefense = _targetDefense;
+                Vector3 origin = transform.position + Vector3.up * 1.15f + transform.forward * 0.4f;
+                Vector3 targetPt = shotDefense.SupportsGarrison
+                    ? shotDefense.GetGarrisonPlatformCenter()
+                    : shotDefense.transform.position + Vector3.up * 1.4f;
+                int arrowStructureDmg = Mathf.Max(1, Mathf.RoundToInt(finalDmg * 0.55f));
+                SimpleProjectile.SpawnArrowAtPoint(origin, targetPt, () =>
+                {
+                    if (shotDefense != null && shotDefense.isActiveAndEnabled && shotDefense.currentHealth > 0)
+                    {
+                        shotDefense.TakeDamage(arrowStructureDmg);
+                    }
+                }, 24f);
+            }
+            else
+            {
+                _targetDefense.TakeDamage(finalDmg);
+                if (isSiegeRam)
+                {
+                    _ramStrikeAnimTimer = 0.55f;
+                    VillageAudioManager.PlaySfx(VillageSfx.RamImpact, _targetDefense.transform.position, 0.95f);
+                }
+                else
+                {
+                    VillageAudioManager.PlaySfx(VillageSfx.WoodChop, _targetDefense.transform.position, 0.75f);
+                }
+            }
         }
     }
 
@@ -336,14 +755,68 @@ public class EnemyUnit : MonoBehaviour
         {
             RTSVillager v = all[i];
             if (v == null || !v.IsAlive || !v.gameObject.activeInHierarchy) continue;
+            if (!FactionUtility.IsHostile(factionId, v.factionId)) continue;
+
+            // Only ranged raiders (RaiderArchers) can target archers garrisoned atop Watchtowers / battlements.
+            if (v.IsGarrisoned && !IsRangedAttacker) continue;
 
             float dSq = HorizontalDistSq(transform.position, v.transform.position);
-            // Slightly prioritize mustered militia over civilians.
-            float scoreSq = v.IsMustered ? dSq * 0.75f : dSq;
+            // Cavalry flankers hunt ranged backline & unguarded villagers; archers prioritize tower defenders; infantry prioritize mustered militia.
+            float weight = 1f;
+            if (raiderRole == RaiderRole.RaiderCavalry)
+            {
+                bool isBackline = v.CommittedBranch == MilitaryBranch.Archer || v.CommittedBranch == MilitaryBranch.Crossbowman || !v.IsMustered;
+                weight = isBackline ? 0.65f : 1.15f;
+            }
+            else if (v.IsGarrisoned)
+            {
+                weight = 0.70f;
+            }
+            else if (v.IsMustered)
+            {
+                weight = 0.75f;
+            }
+
+            float scoreSq = dSq * weight;
             if (dSq <= maxRadius * maxRadius && scoreSq < bestDistSq)
             {
                 bestDistSq = scoreSq;
                 best = v;
+            }
+        }
+
+        return best;
+    }
+
+    private RTSVillager FindOccupiedTowerDefender(float maxRadius)
+    {
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        RTSVillager best = null;
+        float bestDistSq = maxRadius * maxRadius;
+
+        for (int i = 0; i < defenses.Length; i++)
+        {
+            DefensiveStructure d = defenses[i];
+            if (d == null || !d.isActiveAndEnabled || d.currentHealth <= 0 || !d.SupportsGarrison || d.GarrisonCount <= 0)
+            {
+                continue;
+            }
+
+            if (!FactionUtility.IsHostile(factionId, d.factionId)) continue;
+
+            float dSq = HorizontalDistSq(transform.position, d.transform.position);
+            if (dSq < bestDistSq)
+            {
+                for (int g = 0; g < d.garrisonedUnits.Count; g++)
+                {
+                    RTSVillager gv = d.garrisonedUnits[g];
+                    if (gv != null && gv.IsAlive && FactionUtility.IsHostile(factionId, gv.factionId))
+                    {
+                        bestDistSq = dSq;
+                        best = gv;
+                        break;
+                    }
+                }
             }
         }
 
@@ -367,6 +840,7 @@ public class EnemyUnit : MonoBehaviour
         {
             DefensiveStructure d = defenses[i];
             if (d == null || !d.isActiveAndEnabled || d.currentHealth <= 0) continue;
+            if (!FactionUtility.IsHostile(factionId, d.factionId)) continue;
             if (d.defenseType == DefenseType.Gate && d.isOpen) continue;
 
             Collider col = d.GetComponent<Collider>();
@@ -383,9 +857,86 @@ public class EnemyUnit : MonoBehaviour
         return best;
     }
 
+    private DefensiveStructure FindPrioritySiegeTarget()
+    {
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        if (defenses == null || defenses.Length == 0)
+        {
+            return null;
+        }
+
+        DefensiveStructure best = null;
+        float bestScore = float.MaxValue;
+
+        for (int i = 0; i < defenses.Length; i++)
+        {
+            DefensiveStructure d = defenses[i];
+            if (d == null || !d.isActiveAndEnabled || d.currentHealth <= 0) continue;
+            if (!FactionUtility.IsHostile(factionId, d.factionId)) continue;
+            if (d.defenseType == DefenseType.Gate && d.isOpen) continue;
+
+            float dist = HorizontalDistance(transform.position, d.transform.position);
+            if (dist > 85f) continue;
+
+            // Strongly prioritize Wooden Gates, then Palisade/Stone Walls, then Watchtowers.
+            float typeWeight = d.defenseType == DefenseType.Gate ? 0.55f
+                : (d.defenseType == DefenseType.Wall ? 0.85f : 1.35f);
+            float score = dist * typeWeight;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = d;
+            }
+        }
+
+        return best;
+    }
+
+    private void UpdateSiegeVisuals()
+    {
+        // Spin wooden carriage wheels proportionally to ground speed.
+        if (ramWheels != null && ramWheels.Length > 0 && _agent != null)
+        {
+            float speed = _agent.velocity.magnitude;
+            if (speed > 0.05f)
+            {
+                float spinDeg = (speed / 0.42f) * Mathf.Rad2Deg * Time.deltaTime;
+                for (int i = 0; i < ramWheels.Length; i++)
+                {
+                    if (ramWheels[i] != null)
+                    {
+                        ramWheels[i].Rotate(spinDeg, 0f, 0f, Space.Self);
+                    }
+                }
+            }
+        }
+
+        // Pull back and slam the hanging iron-capped timber ram beam on impact.
+        if (ramBeamVisual != null && _capturedRamBeamPos)
+        {
+            float zOffset = 0f;
+            if (_ramStrikeAnimTimer > 0f)
+            {
+                _ramStrikeAnimTimer = Mathf.Max(0f, _ramStrikeAnimTimer - Time.deltaTime);
+                float t = 1f - (_ramStrikeAnimTimer / 0.55f); // 0 -> 1
+                zOffset = t < 0.35f
+                    ? Mathf.Lerp(0.55f, -0.35f, t / 0.35f) // recoil back after impact
+                    : Mathf.Lerp(-0.35f, 0f, (t - 0.35f) / 0.65f);
+            }
+            else if (currentState == EnemyState.AttackingDefense && _attackTimer > 0f && _attackTimer < 0.65f)
+            {
+                // Wind-up pull-back right before slamming forward!
+                float wind = 1f - (_attackTimer / 0.65f);
+                zOffset = Mathf.Lerp(0f, -0.45f, wind);
+            }
+
+            ramBeamVisual.localPosition = _ramBeamBaseLocalPos + new Vector3(0f, 0f, zOffset);
+        }
+    }
+
     private void HandleDamaged(int effectiveDamage, GameObject attacker)
     {
-        if (!IsAlive || attacker == null)
+        if (!IsAlive || attacker == null || isSiegeRam)
         {
             return;
         }
@@ -393,6 +944,21 @@ public class EnemyUnit : MonoBehaviour
         RTSVillager attackingVillager = attacker.GetComponent<RTSVillager>();
         if (attackingVillager != null && attackingVillager.IsAlive)
         {
+            if (attackingVillager.IsGarrisoned)
+            {
+                if (IsRangedAttacker)
+                {
+                    // Enemy archers immediately return arrow fire up at the Watchtower archer!
+                    EngageVillager(attackingVillager);
+                }
+                else if (attackingVillager.GarrisonedTower != null && _targetDefense == null)
+                {
+                    // Melee raiders charge and hack at the Watchtower base to bring it down.
+                    EngageDefense(attackingVillager.GarrisonedTower);
+                }
+                return;
+            }
+
             // Retaliate against attackers if not already in melee range of another defender.
             if (_targetVillager == null || HorizontalDistance(transform.position, _targetVillager.transform.position) > attackRange + 1.0f)
             {
@@ -405,6 +971,7 @@ public class EnemyUnit : MonoBehaviour
     {
         currentState = EnemyState.Dead;
         ActiveEnemies.Remove(this);
+        GameStateManager.NotifyRaiderDefeated();
 
         if (toolController != null)
         {

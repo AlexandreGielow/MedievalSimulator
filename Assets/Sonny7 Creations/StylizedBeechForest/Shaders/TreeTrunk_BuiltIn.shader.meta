@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 3d0d42212d58bb849a6ef4784c9a24af
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 426260
+  packageName: Forest Stylized (Beech) - Free Sample
+  packageVersion: 1.0
+  assetPath: Assets/Sonny7 Creations/StylizedBeechForest/Shaders/TreeTrunk_BuiltIn.shader
+  uploadId: 1086258

@@ -170,6 +170,27 @@ public class VillagerAppearance : MonoBehaviour
         Color dye = MedievalDyePalette[dyeColorIndex];
 
         SkinnedMeshRenderer[] renderers = characterVisualRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        if (renderers.Length == 0)
+        {
+            return;
+        }
+
+        // Only run SopaDopa modular part toggling if this visual actually uses SopaDopa body parts.
+        // Custom/Meshy character models use their own unified mesh and PBR materials.
+        bool isSopaDopaModular = false;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] != null && string.Equals(renderers[i].gameObject.name, "Body_Base", StringComparison.OrdinalIgnoreCase))
+            {
+                isSopaDopaModular = true;
+                break;
+            }
+        }
+        if (!isSopaDopaModular)
+        {
+            return;
+        }
+
         for (int i = 0; i < renderers.Length; i++)
         {
             SkinnedMeshRenderer smr = renderers[i];

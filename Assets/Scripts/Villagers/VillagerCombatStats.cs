@@ -1,6 +1,13 @@
 using System;
 using UnityEngine;
 
+public enum MilitiaTier
+{
+    Tier1 = 1,
+    Tier2 = 2,
+    Tier3 = 3
+}
+
 public enum CombatRole
 {
     Recruit,
@@ -61,6 +68,10 @@ public class VillagerCombatStats : MonoBehaviour
     [SerializeField] private int mountedSkirmishRangedBonus = 2;
     [SerializeField] private float mountedSkirmishCooldownMult = 0.90f;
 
+    [Header("Shield Armor Bonuses")]
+    [SerializeField] private int shieldMeleeArmorBonus = 2;
+    [SerializeField] private int shieldPierceArmorBonus = 6;
+
     [Header("Derived Stats (Read Only)")]
     [SerializeField] private CombatRole preferredRole = CombatRole.Recruit;
     [SerializeField] private int derivedMaxHealth = 80;
@@ -68,6 +79,8 @@ public class VillagerCombatStats : MonoBehaviour
     [SerializeField] private int rangedAttack = 7;
     [SerializeField] private int effectiveAttack = 8;
     [SerializeField] private int effectiveDefense = 1;
+    [SerializeField] private int meleeArmor = 1;
+    [SerializeField] private int pierceArmor = 1;
     [SerializeField] private int armorPenetration = 0;
     [SerializeField] private float attackRange = 1.85f;
     [SerializeField] private float attackCooldown = 1.15f;
@@ -79,10 +92,14 @@ public class VillagerCombatStats : MonoBehaviour
     public int RangedAttack => rangedAttack;
     public int EffectiveAttack => effectiveAttack;
     public int EffectiveDefense => effectiveDefense;
+    public int MeleeArmor => meleeArmor;
+    public int PierceArmor => pierceArmor;
     public int ArmorPenetration => armorPenetration;
     public float AttackRange => attackRange;
     public float AttackCooldown => attackCooldown;
     public float SpeedMultiplier => speedMultiplier;
+    public MilitiaTier CurrentMilitiaTier => (MilitiaTier)Mathf.Clamp(KeepBuilding.CurrentKeepLevel, 1, 3);
+    public int PowerScore => Mathf.RoundToInt(derivedMaxHealth * 0.35f + effectiveAttack * 3.5f + (meleeArmor + pierceArmor) * 2.5f + armorPenetration * 2f);
     public bool IsRangedSpecialist => preferredRole == CombatRole.Archer || preferredRole == CombatRole.Crossbowman;
     public bool IsCrossbowSpecialist => preferredRole == CombatRole.Crossbowman;
 
@@ -137,10 +154,47 @@ public class VillagerCombatStats : MonoBehaviour
         return ToolType.Sword;
     }
 
+    public static string GetRomanTier(MilitiaTier tier)
+    {
+        if (tier == MilitiaTier.Tier3) return "III";
+        if (tier == MilitiaTier.Tier2) return "II";
+        return "I";
+    }
+
+    public static string GetTieredRoleTitle(MilitaryBranch branch, MilitiaTier tier, bool isMounted = false)
+    {
+        string title;
+        switch (branch)
+        {
+            case MilitaryBranch.Swordsman:
+                title = tier == MilitiaTier.Tier3 ? "Champion" : (tier == MilitiaTier.Tier2 ? "Men-at-Arms" : "Levy Swordsman");
+                break;
+            case MilitaryBranch.Spearman:
+                title = tier == MilitiaTier.Tier3 ? "Halberdier" : (tier == MilitiaTier.Tier2 ? "Trained Pikeman" : "Militia Spearman");
+                break;
+            case MilitaryBranch.Archer:
+                title = tier == MilitiaTier.Tier3 ? "Master Bowman" : (tier == MilitiaTier.Tier2 ? "Longbowman" : "Village Archer");
+                break;
+            case MilitaryBranch.Crossbowman:
+                title = tier == MilitiaTier.Tier3 ? "Arbalest" : "Crossbowman";
+                break;
+            default:
+                title = "Villager";
+                break;
+        }
+        return isMounted ? $"Mounted {title}" : title;
+    }
+
     public string GetRoleLabel()
     {
         RTSVillager villager = GetComponent<RTSVillager>();
         bool mounted = villager != null && villager.IsMounted;
+        MilitaryBranch branch = villager != null ? villager.CommittedBranch : MilitaryBranch.None;
+        if (branch != MilitaryBranch.None)
+        {
+            MilitiaTier tier = CurrentMilitiaTier;
+            return $"{GetTieredRoleTitle(branch, tier, mounted)} [{GetRomanTier(tier)}]";
+        }
         string baseLabel = preferredRole.ToString();
         return mounted ? $"Mounted {baseLabel}" : baseLabel;
     }
@@ -195,29 +249,57 @@ public class VillagerCombatStats : MonoBehaviour
             preferredRole = CombatRole.Infantry;
         }
 
+        // Age-Tiered Militia scaling (Tier I = baseline, Tier II = Keep Lv.2, Tier III = Keep Lv.3).
+        int ageTier = committed != MilitaryBranch.None ? Mathf.Clamp(KeepBuilding.CurrentKeepLevel, 1, 3) : 1;
+        int tierHpBonus = ageTier == 3 ? 60 : (ageTier == 2 ? 25 : 0);
+        int tierAtkBonus = ageTier == 3 ? 7 : (ageTier == 2 ? 3 : 0);
+        int tierArmorBonus = ageTier == 3 ? 4 : (ageTier == 2 ? 2 : 0);
+
         derivedMaxHealth = baseMaxHealth
             + meleeExtra * healthPerMeleeLevel
             + cavalryExtra * healthPerCavalryLevel
             + archeryExtra * healthPerArcheryLevel
-            + (isMounted ? mountedHealthBonus : 0);
+            + (isMounted ? mountedHealthBonus : 0)
+            + tierHpBonus;
 
         meleeAttack = baseMeleeAttack
             + meleeExtra * attackPerMeleeLevel
             + cavalryExtra * meleeBonusPerCavalryLevel
-            + (isMounted ? mountedMeleeChargeBonus : 0);
+            + (isMounted ? mountedMeleeChargeBonus : 0)
+            + tierAtkBonus;
 
         int baseRanged = preferredRole == CombatRole.Crossbowman ? baseCrossbowAttack : baseRangedAttack;
         rangedAttack = baseRanged
             + archeryExtra * attackPerArcheryLevel
-            + (isMounted ? mountedSkirmishRangedBonus : 0);
+            + (isMounted ? mountedSkirmishRangedBonus : 0)
+            + tierAtkBonus;
 
         effectiveAttack = IsRangedSpecialist ? rangedAttack : meleeAttack;
 
-        effectiveDefense = baseDefense
+        bool hasShield = villager != null && villager.HasShield;
+        int armorTier = villager != null ? villager.ArmorTier : 0;
+        int armorTierMelee = armorTier >= 2 ? 4 : (armorTier == 1 ? 2 : 0);
+        int armorTierPierce = armorTier >= 2 ? 3 : (armorTier == 1 ? 1 : 0);
+
+        meleeArmor = baseDefense
             + meleeExtra * defensePerMeleeLevel
             + cavalryExtra * defensePerCavalryLevel
             + archeryExtra * defensePerArcheryLevel
-            + (isMounted ? mountedDefenseBonus : 0);
+            + (isMounted ? mountedDefenseBonus : 0)
+            + (hasShield ? shieldMeleeArmorBonus : 0)
+            + armorTierMelee
+            + tierArmorBonus;
+
+        pierceArmor = baseDefense
+            + meleeExtra
+            + cavalryExtra
+            + archeryExtra
+            + (isMounted ? 1 : 0)
+            + (hasShield ? shieldPierceArmorBonus : 0)
+            + armorTierPierce
+            + tierArmorBonus;
+
+        effectiveDefense = meleeArmor;
 
         armorPenetration = preferredRole == CombatRole.Crossbowman
             ? baseCrossbowArmorPenetration + (archeryExtra / 2)
@@ -246,7 +328,7 @@ public class VillagerCombatStats : MonoBehaviour
         if (health != null)
         {
             health.baseMaxHealth = baseMaxHealth;
-            health.SetDefense(effectiveDefense);
+            health.SetArmor(meleeArmor, pierceArmor);
             health.SetMaxHealth(derivedMaxHealth, healHealthDelta);
         }
 
