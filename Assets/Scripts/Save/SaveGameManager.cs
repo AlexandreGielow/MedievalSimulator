@@ -392,6 +392,7 @@ public class SaveGameManager : MonoBehaviour
                 maxHealth = vHealth != null ? vHealth.maxHealth : 0,
                 stamina = villager.currentStamina,
                 isMustered = villager.IsMustered,
+                isHoldingPosition = villager.IsHoldingPosition,
                 committedBranch = (int)villager.CommittedBranch,
                 isMounted = villager.IsMounted,
                 hasShield = villager.HasShield,
@@ -1038,6 +1039,10 @@ public class SaveGameManager : MonoBehaviour
 
             // Teleport cleanly via NavMeshAgent.Warp and restore Idle or MusteredStandby.
             villager.ResetToIdleAfterLoad(saved.position, saved.rotation, saved.isMustered);
+            if (saved.isHoldingPosition)
+            {
+                villager.CommandHoldPosition(true);
+            }
 
             // Re-assign persisted workplace (Blacksmith or Dedicated Storage Hauler) if not mustered.
             if (!saved.isMustered && !string.IsNullOrEmpty(saved.assignedWorkplaceId))

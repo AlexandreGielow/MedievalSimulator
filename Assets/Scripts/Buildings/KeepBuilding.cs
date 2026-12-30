@@ -123,6 +123,10 @@ public class KeepBuilding : MonoBehaviour
             if (v.combatStats != null)
             {
                 v.combatStats.RecalculateStats(healHealthDelta: healDelta);
+                UnitTierVisualHook.Ensure(v.gameObject)?.ApplyTierVisual(
+                    (int)v.combatStats.CurrentMilitiaTier,
+                    v.factionId,
+                    v.IsMustered || v.CommittedBranch != MilitaryBranch.None);
             }
         }
     }

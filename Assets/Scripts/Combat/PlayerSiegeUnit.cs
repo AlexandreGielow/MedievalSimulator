@@ -44,9 +44,14 @@ public class PlayerSiegeUnit : MonoBehaviour
     private Quaternion _animatedBaseRot = Quaternion.identity;
     private Vector3 _animatedBasePos;
     private bool _isSelected;
+    private bool _isAttackMoving;
+    private Vector3 _attackMoveDest;
+    private bool _isHoldingPosition;
 
     public bool IsAlive => health == null || health.IsAlive;
     public bool IsSelected => _isSelected;
+    public bool IsHoldingPosition => _isHoldingPosition;
+    public bool IsAttackMoving => _isAttackMoving;
     public string DisplayName => engineType == SiegeEngineType.Mangonel ? "Catapult" : "Battering Ram";
     public string GetTierRoman() => unitTier >= 3 ? "III" : (unitTier == 2 ? "II" : "I");
     public string GetTierBadgeHex() => unitTier >= 3 ? "#FF5E45" : (unitTier == 2 ? "#FFD966" : "#D0D4DA");
@@ -151,14 +156,44 @@ public class PlayerSiegeUnit : MonoBehaviour
     {
         if (!IsAlive || _agent == null || !_agent.isOnNavMesh) return;
         _attackTarget = null;
+        _isAttackMoving = false;
+        _isHoldingPosition = false;
         _agent.isStopped = false;
         _agent.stoppingDistance = 0.8f;
         _agent.SetDestination(destination);
     }
 
+    public void CommandAttackMove(Vector3 destination)
+    {
+        if (!IsAlive || _agent == null || !_agent.isOnNavMesh) return;
+        _attackTarget = null;
+        _isHoldingPosition = false;
+        _isAttackMoving = true;
+        _attackMoveDest = destination;
+        _agent.isStopped = false;
+        _agent.stoppingDistance = 0.8f;
+        _agent.SetDestination(destination);
+    }
+
+    public void CommandHoldPosition(bool hold)
+    {
+        _isHoldingPosition = hold;
+        if (hold)
+        {
+            _isAttackMoving = false;
+            if (_agent != null && _agent.isOnNavMesh)
+            {
+                _agent.ResetPath();
+                _agent.isStopped = true;
+            }
+        }
+    }
+
     public void CommandAttack(GameObject target)
     {
         if (!IsAlive || target == null) return;
+        _isHoldingPosition = false;
+        _isAttackMoving = false;
         _attackTarget = target;
         if (_agent != null && _agent.isOnNavMesh)
         {
@@ -180,10 +215,36 @@ public class PlayerSiegeUnit : MonoBehaviour
             _attackTarget = null;
         }
 
-        // Auto-acquire nearest hostile target if idle.
-        if (_attackTarget == null && (_agent == null || !_agent.hasPath || _agent.remainingDistance < 1.2f))
+        // During Attack-Move, scan for hostiles along the march and resume marching when cleared.
+        if (_attackTarget == null)
         {
-            _attackTarget = FindNearestHostileTarget();
+            bool atRest = _agent == null || !_agent.hasPath || _agent.remainingDistance < 1.2f;
+            if (_isAttackMoving || atRest || _isHoldingPosition)
+            {
+                GameObject cand = FindNearestHostileTarget();
+                if (cand != null)
+                {
+                    if (!_isHoldingPosition || HorizontalDist(transform.position, GetTargetHitPoint(cand)) <= attackRange + 0.5f)
+                    {
+                        _attackTarget = cand;
+                    }
+                }
+            }
+
+            if (_attackTarget == null && _isAttackMoving && _agent != null && _agent.isOnNavMesh)
+            {
+                if (HorizontalDist(transform.position, _attackMoveDest) <= 1.6f)
+                {
+                    _isAttackMoving = false;
+                    _agent.ResetPath();
+                }
+                else if (!_agent.hasPath || _agent.isStopped)
+                {
+                    _agent.isStopped = false;
+                    _agent.stoppingDistance = 0.8f;
+                    _agent.SetDestination(_attackMoveDest);
+                }
+            }
         }
 
         if (_attackTarget == null) return;
@@ -208,6 +269,11 @@ public class PlayerSiegeUnit : MonoBehaviour
                 _animTimer = 0.65f;
                 FireSiegeStrike(_attackTarget, targetPos);
             }
+        }
+        else if (_isHoldingPosition)
+        {
+            // Hold Position: do not chase targets outside attack range.
+            _attackTarget = null;
         }
         else if (_agent != null && _agent.isOnNavMesh)
         {

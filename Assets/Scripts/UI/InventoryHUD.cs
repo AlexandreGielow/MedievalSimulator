@@ -714,6 +714,14 @@ public class InventoryHUD : MonoBehaviour
             {
                 roleDisplay += " <color=#8CD6FF>[Shielded]</color>";
             }
+            if (_selectedVillager.IsHoldingPosition)
+            {
+                roleDisplay += " <color=#8CD6FF><b>[HOLD]</b></color>";
+            }
+            else if (_selectedVillager.IsAttackMoving)
+            {
+                roleDisplay += " <color=#FF9E54><b>[A-MOVE]</b></color>";
+            }
             _sb.Append("Branch: ").Append(roleDisplay)
                 .Append("  |  ATK: ").Append(_selectedVillagerCombatStats.EffectiveAttack);
             if (_selectedVillagerCombatStats.ArmorPenetration > 0)
@@ -1205,6 +1213,7 @@ public class InventoryHUD : MonoBehaviour
         DrawAltResourceNodeLabels();
         DrawHoveredResourceNodeTooltip();
         DrawHoveredVillagerNameplate();
+        DrawControlGroupChips();
         DrawOpenTopDropdown(displayedFood, dailyDemand, starving, dailyFirewood, freezing, swordsCount, spearsCount, bowsCount, xbowsCount, shieldsCount);
 
         // Multi-unit group selection summary panel.
@@ -2791,6 +2800,50 @@ public class InventoryHUD : MonoBehaviour
         return $"vs Selected: <color={vsHex}><b>{myPwr} vs {targetPower} ({vsVerdict})</b></color>{counterTag}";
     }
 
+    private void DrawControlGroupChips()
+    {
+        ControlGroupManager cgm = ControlGroupManager.Instance;
+        if (cgm == null || !cgm.HasAnyNonEmptyGroup()) return;
+
+        const float chipW = 54f;
+        const float chipH = 26f;
+        const float gap = 6f;
+
+        int activeChips = 0;
+        for (int s = 1; s <= 9; s++)
+        {
+            if (cgm.GetGroupCount(s) > 0) activeChips++;
+        }
+        if (activeChips == 0) return;
+
+        float totalW = activeChips * chipW + (activeChips - 1) * gap;
+        float startX = Mathf.Max(16f, (Screen.width - totalW) * 0.5f);
+        float y = Screen.height - chipH - 14f;
+
+        Rect barBounds = new Rect(startX - 4f, y - 4f, totalW + 8f, chipH + 8f);
+        ActiveHudRects.Add(barBounds);
+        GUI.Box(barBounds, GUIContent.none, _boxStyle);
+
+        float x = startX;
+        for (int slot = 1; slot <= 9; slot++)
+        {
+            int count = cgm.GetGroupCount(slot);
+            if (count <= 0) continue;
+
+            Rect chipRect = new Rect(x, y, chipW, chipH);
+            bool clicked = GUI.Button(chipRect, $"[{slot}] {count}", _buttonStyle);
+            if (clicked)
+            {
+                bool shift = UnityEngine.InputSystem.Keyboard.current != null &&
+                             (UnityEngine.InputSystem.Keyboard.current.leftShiftKey.isPressed ||
+                              UnityEngine.InputSystem.Keyboard.current.rightShiftKey.isPressed);
+                bool rightClick = Event.current != null && Event.current.button == 1;
+                cgm.SelectGroup(slot, additive: shift, focusCamera: rightClick);
+            }
+            x += chipW + gap;
+        }
+    }
+
     private void DrawHoveredVillagerNameplate()
     {
         if (SettingsMenuHUD.IsMenuOpen)
@@ -2822,7 +2875,8 @@ public class InventoryHUD : MonoBehaviour
             int maxHp = sh != null ? sh.maxHealth : 240;
             bool isHostile = FactionUtility.IsHostile(GameCommandDispatcher.LocalPlayerFactionId, _hoveredSiege.factionId);
             string tag = isHostile ? "<color=#FF5E45><b>HOSTILE</b></color>" : "<color=#8CD4FF><b>SIEGE</b></color>";
-            string badge = $"<color={_hoveredSiege.GetTierBadgeHex()}><b>[{_hoveredSiege.GetTierRoman()}]</b></color>";
+            string badge = $"<color={_hoveredSiege.GetTierBadgeHex()}><b>[{_hoveredSiege.GetTierRoman()}]</b></color>"
+                + (_hoveredSiege.IsHoldingPosition ? " <color=#8CD6FF><b>[HOLD]</b></color>" : string.Empty);
             line1 = $"{tag}  {_hoveredSiege.DisplayName} {badge} Ã¢â‚¬â€ HP {curHp}/{maxHp} | SIEGE {_hoveredSiege.siegeDamage} | PWR {_hoveredSiege.PowerScore}";
             if (isHostile)
             {
@@ -2843,7 +2897,8 @@ public class InventoryHUD : MonoBehaviour
                 string tierHex = tierNum >= 3 ? "#FF5E45" : (tierNum == 2 ? "#FFD966" : "#D0D4DA");
                 string roman = tierNum >= 3 ? "III" : (tierNum == 2 ? "II" : "I");
                 string apTag = cs.ArmorPenetration > 0 ? $" (+{cs.ArmorPenetration} AP)" : string.Empty;
-                string roleBase = cs.GetRoleLabel().Replace($" [{roman}]", string.Empty);
+                string roleBase = cs.GetRoleLabel().Replace($" [{roman}]", string.Empty)
+                    + (_hoveredVillager.IsHoldingPosition ? " <color=#8CD6FF><b>[HOLD]</b></color>" : string.Empty);
                 line1 = $"{prefix}{roleBase} <color={tierHex}><b>[{roman}]</b></color> Ã¢â‚¬â€ HP {hpVal} | ATK {cs.EffectiveAttack}{apTag} | PWR {cs.PowerScore}";
                 if (isHostile)
                 {

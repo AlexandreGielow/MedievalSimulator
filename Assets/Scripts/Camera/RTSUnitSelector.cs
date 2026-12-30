@@ -40,11 +40,54 @@ public class RTSUnitSelector : MonoBehaviour
     private int _idleCycleIndex = -1;
     private RTSCameraController _cameraController;
     private static Texture2D _whiteTex;
+    private bool _isAttackMoveMode;
 
+    public static bool IsAttackMoveMode { get; private set; }
     public bool IsBoxSelecting => _isBoxDragging;
 
     public IReadOnlyList<RTSVillager> SelectedUnits => _selectedUnits;
+    public IReadOnlyList<PlayerSiegeUnit> SelectedSiegeUnits => _selectedSiegeUnits;
     public LandmarkInfo SelectedLandmark => _selectedLandmark;
+
+    public void SelectUnitsAndSiege(IList<RTSVillager> units, IList<PlayerSiegeUnit> siegeUnits, bool additive = false)
+    {
+        ClearLandmarkSelection();
+        if (!additive)
+        {
+            ClearSelectionInternal();
+            ClearSiegeSelection();
+        }
+
+        if (units != null)
+        {
+            for (int i = 0; i < units.Count; i++)
+            {
+                RTSVillager v = units[i];
+                if (v != null && v.IsAlive && !_selectedUnits.Contains(v))
+                {
+                    if (!FactionUtility.CoopAlliedPlayers && v.factionId != GameCommandDispatcher.LocalPlayerFactionId) continue;
+                    _selectedUnits.Add(v);
+                    v.SetSelected(true);
+                }
+            }
+        }
+
+        if (siegeUnits != null)
+        {
+            for (int i = 0; i < siegeUnits.Count; i++)
+            {
+                PlayerSiegeUnit s = siegeUnits[i];
+                if (s != null && s.IsAlive && !_selectedSiegeUnits.Contains(s))
+                {
+                    if (!FactionUtility.CoopAlliedPlayers && s.factionId != GameCommandDispatcher.LocalPlayerFactionId) continue;
+                    _selectedSiegeUnits.Add(s);
+                    s.SetSelected(true);
+                }
+            }
+        }
+
+        NotifySelectionChanged();
+    }
 
     public void ClearAllSelections()
     {
@@ -142,18 +185,79 @@ public class RTSUnitSelector : MonoBehaviour
     private void Awake()
     {
         ResolveCamera();
+        IsAttackMoveMode = false;
+        ControlGroupManager.EnsureInstance();
+    }
+
+    private void OnDisable()
+    {
+        SetAttackMoveMode(false);
+    }
+
+    private void SetAttackMoveMode(bool active)
+    {
+        _isAttackMoveMode = active;
+        IsAttackMoveMode = active;
     }
 
     private void Update()
     {
         Keyboard kb = Keyboard.current;
-        if (kb != null && !SettingsMenuHUD.IsMenuOpen && !IsShiftHeld() && kb.iKey.wasPressedThisFrame)
+        bool hasAnyUnitSelected = _selectedUnits.Count > 0 || _selectedSiegeUnits.Count > 0;
+        if (!hasAnyUnitSelected && _isAttackMoveMode)
         {
-            FocusNextIdleVillager();
+            SetAttackMoveMode(false);
+        }
+
+        if (kb != null && !SettingsMenuHUD.IsMenuOpen && !TitleScreenHUD.IsTitleActive)
+        {
+            if (_isAttackMoveMode && kb.escapeKey.wasPressedThisFrame)
+            {
+                SetAttackMoveMode(false);
+                InventoryHUD.ShowStatusMessage("Attack-Move cancelled.", 1.2f);
+                return;
+            }
+
+            if (!IsShiftHeld() && kb.iKey.wasPressedThisFrame)
+            {
+                SetAttackMoveMode(false);
+                FocusNextIdleVillager();
+            }
+
+            // 'A' enters Attack-Move targeting mode when combat/militia or siege units are selected.
+            if (hasAnyUnitSelected && !IsCtrlHeld() && !BuildingPlacer.IsAnyPlacing && !DirtRoadSystem.IsPaintingRoads &&
+                (TechTreeHUD.Instance == null || !TechTreeHUD.Instance.IsOpen) &&
+                kb.aKey.wasPressedThisFrame)
+            {
+                bool hasCombatSelection = _selectedSiegeUnits.Count > 0;
+                for (int i = 0; i < _selectedUnits.Count && !hasCombatSelection; i++)
+                {
+                    RTSVillager v = _selectedUnits[i];
+                    if (v != null && v.IsAlive && (v.IsMustered || v.CommittedBranch != MilitaryBranch.None || (v.equipment != null && v.equipment.HasAnyGear)))
+                    {
+                        hasCombatSelection = true;
+                    }
+                }
+
+                if (hasCombatSelection)
+                {
+                    SetAttackMoveMode(true);
+                }
+            }
+
+            // 'H' toggles Hold Position on selected friendly units & siege engines.
+            if (hasAnyUnitSelected && !IsCtrlHeld() && !BuildingPlacer.IsAnyPlacing && !DirtRoadSystem.IsPaintingRoads &&
+                (TechTreeHUD.Instance == null || !TechTreeHUD.Instance.IsOpen) &&
+                kb.hKey.wasPressedThisFrame)
+            {
+                SetAttackMoveMode(false);
+                DispatchHoldPositionToggle();
+            }
         }
 
         if (BuildingPlacer.IsAnyPlacing || DirtRoadSystem.IsPaintingRoads)
         {
+            SetAttackMoveMode(false);
             _leftPressActive = false;
             _isBoxDragging = false;
             return;
@@ -197,6 +301,13 @@ public class RTSUnitSelector : MonoBehaviour
         if (_leftPressActive && mouse.leftButton.wasReleasedThisFrame)
         {
             _leftPressActive = false;
+            if (_isAttackMoveMode)
+            {
+                _isBoxDragging = false;
+                HandleAttackMoveLeftClick(mousePos);
+                SetAttackMoveMode(false);
+                return;
+            }
             if (_isBoxDragging)
             {
                 _isBoxDragging = false;
@@ -210,8 +321,127 @@ public class RTSUnitSelector : MonoBehaviour
 
         if (mouse.rightButton.wasPressedThisFrame && !_isBoxDragging)
         {
+            if (_isAttackMoveMode)
+            {
+                SetAttackMoveMode(false);
+                InventoryHUD.ShowStatusMessage("Attack-Move cancelled.", 1.2f);
+                return;
+            }
             HandleRightClick(mousePos);
         }
+    }
+
+    private void HandleAttackMoveLeftClick(Vector2 screenPosition)
+    {
+        if (IsOverAnyHud(screenPosition) || targetCamera == null) return;
+        Ray ray = targetCamera.ScreenPointToRay(screenPosition);
+        if (!Physics.Raycast(ray, out RaycastHit hit, maxRayDistance, raycastLayers)) return;
+
+        // Clicking directly on an enemy while in Attack-Move mode attacks them directly.
+        EnemyUnit clickedEnemy = hit.collider.GetComponentInParent<EnemyUnit>();
+        if (clickedEnemy != null && clickedEnemy.IsAlive && FactionUtility.IsHostile(GameCommandDispatcher.LocalPlayerFactionId, clickedEnemy.factionId))
+        {
+            HandleRightClick(screenPosition);
+            return;
+        }
+
+        Vector3 dest = hit.point;
+        dest.y = TerrainUtility.SampleHeight(dest);
+
+        List<RTSVillager> livingUnits = new List<RTSVillager>(_selectedUnits.Count);
+        for (int i = 0; i < _selectedUnits.Count; i++)
+        {
+            if (_selectedUnits[i] != null && _selectedUnits[i].IsAlive) livingUnits.Add(_selectedUnits[i]);
+        }
+
+        List<PlayerSiegeUnit> livingSiege = new List<PlayerSiegeUnit>(_selectedSiegeUnits.Count);
+        for (int i = 0; i < _selectedSiegeUnits.Count; i++)
+        {
+            if (_selectedSiegeUnits[i] != null && _selectedSiegeUnits[i].IsAlive) livingSiege.Add(_selectedSiegeUnits[i]);
+        }
+
+        int total = livingUnits.Count + livingSiege.Count;
+        if (total == 0) return;
+
+        Vector3[] slots = new Vector3[total];
+        int cols = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(total)));
+        for (int i = 0; i < total; i++)
+        {
+            int row = i / cols;
+            int col = i % cols;
+            float ox = (col - (cols - 1) * 0.5f) * formationSpacing;
+            float oz = -row * formationSpacing;
+            Vector3 p = dest + new Vector3(ox, 0f, oz);
+            p.y = TerrainUtility.SampleHeight(p);
+            slots[i] = p;
+        }
+
+        string[] unitIds = new string[livingUnits.Count];
+        for (int i = 0; i < livingUnits.Count; i++) unitIds[i] = GameCommandDispatcher.GetEntityId(livingUnits[i]);
+
+        string[] siegeIds = new string[livingSiege.Count];
+        for (int i = 0; i < livingSiege.Count; i++) siegeIds[i] = GameCommandDispatcher.GetEntityId(livingSiege[i]);
+
+        GameCommandDispatcher.Dispatch(new AttackMoveUnitsCmd
+        {
+            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+            unitEntityIds = unitIds,
+            siegeEntityIds = siegeIds,
+            destinationSlots = slots,
+            localUnits = livingUnits.ToArray(),
+            localSiegeUnits = livingSiege.ToArray()
+        });
+
+        InventoryHUD.ShowStatusMessage($"Attack-Move ordered ({total} unit{(total == 1 ? "" : "s")}).", 1.8f);
+    }
+
+    private void DispatchHoldPositionToggle()
+    {
+        List<RTSVillager> livingUnits = new List<RTSVillager>(_selectedUnits.Count);
+        bool anyNotHolding = false;
+        for (int i = 0; i < _selectedUnits.Count; i++)
+        {
+            RTSVillager v = _selectedUnits[i];
+            if (v != null && v.IsAlive)
+            {
+                livingUnits.Add(v);
+                if (!v.IsHoldingPosition) anyNotHolding = true;
+            }
+        }
+
+        List<PlayerSiegeUnit> livingSiege = new List<PlayerSiegeUnit>(_selectedSiegeUnits.Count);
+        for (int i = 0; i < _selectedSiegeUnits.Count; i++)
+        {
+            PlayerSiegeUnit s = _selectedSiegeUnits[i];
+            if (s != null && s.IsAlive)
+            {
+                livingSiege.Add(s);
+                if (!s.IsHoldingPosition) anyNotHolding = true;
+            }
+        }
+
+        int total = livingUnits.Count + livingSiege.Count;
+        if (total == 0) return;
+
+        string[] unitIds = new string[livingUnits.Count];
+        for (int i = 0; i < livingUnits.Count; i++) unitIds[i] = GameCommandDispatcher.GetEntityId(livingUnits[i]);
+
+        string[] siegeIds = new string[livingSiege.Count];
+        for (int i = 0; i < livingSiege.Count; i++) siegeIds[i] = GameCommandDispatcher.GetEntityId(livingSiege[i]);
+
+        GameCommandDispatcher.Dispatch(new HoldPositionCmd
+        {
+            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+            unitEntityIds = unitIds,
+            siegeEntityIds = siegeIds,
+            holdPosition = anyNotHolding,
+            localUnits = livingUnits.ToArray(),
+            localSiegeUnits = livingSiege.ToArray()
+        });
+
+        InventoryHUD.ShowStatusMessage(
+            anyNotHolding ? $"Hold Position [H] active ({total} unit{(total == 1 ? "" : "s")})." : $"Hold Position released ({total} unit{(total == 1 ? "" : "s")}).",
+            1.8f);
     }
 
     private static bool IsOverAnyHud(Vector2 screenPosition)

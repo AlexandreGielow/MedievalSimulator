@@ -145,7 +145,8 @@ public class SettingsMenuHUD : MonoBehaviour
         // Only open Menu when Esc isn't canceling an active mode or closing another panel.
         if (BuildingPlacer.IsAnyPlacing ||
             DirtRoadSystem.IsPaintingRoads ||
-            MusterManager.IsAwaitingMusterTarget)
+            MusterManager.IsAwaitingMusterTarget ||
+            RTSUnitSelector.IsAttackMoveMode)
         {
             return;
         }

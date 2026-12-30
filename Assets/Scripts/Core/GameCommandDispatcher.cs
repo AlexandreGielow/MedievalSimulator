@@ -13,7 +13,9 @@ public enum GameCommandType
     Garrison = 6,
     SetCitizenLoadout = 7,
     SetWorkshopConfig = 8,
-    StartResearch = 9
+    StartResearch = 9,
+    AttackMoveUnits = 10,
+    HoldPosition = 11
 }
 
 public interface IGameCommand
@@ -168,6 +170,34 @@ public struct StartResearchCmd : IGameCommand
     public int SenderFactionId => senderFactionId;
 }
 
+[Serializable]
+public struct AttackMoveUnitsCmd : IGameCommand
+{
+    public int senderFactionId;
+    public string[] unitEntityIds;
+    public string[] siegeEntityIds;
+    public Vector3[] destinationSlots;
+    [NonSerialized] public RTSVillager[] localUnits;
+    [NonSerialized] public PlayerSiegeUnit[] localSiegeUnits;
+
+    public GameCommandType CommandType => GameCommandType.AttackMoveUnits;
+    public int SenderFactionId => senderFactionId;
+}
+
+[Serializable]
+public struct HoldPositionCmd : IGameCommand
+{
+    public int senderFactionId;
+    public string[] unitEntityIds;
+    public string[] siegeEntityIds;
+    public bool holdPosition;
+    [NonSerialized] public RTSVillager[] localUnits;
+    [NonSerialized] public PlayerSiegeUnit[] localSiegeUnits;
+
+    public GameCommandType CommandType => GameCommandType.HoldPosition;
+    public int SenderFactionId => senderFactionId;
+}
+
 /// <summary>
 /// Lightweight serializable Command Bus decoupling player inputs (RTSUnitSelector,
 /// BuildingPlacer, InventoryHUD) from direct entity mutations.
@@ -257,6 +287,20 @@ public static class GameCommandDispatcher
         OnCommandDispatched?.Invoke(cmd);
     }
 
+    public static void Dispatch(AttackMoveUnitsCmd cmd)
+    {
+        if (NetworkInterceptor != null && NetworkInterceptor(cmd)) return;
+        ExecuteLocal(cmd);
+        OnCommandDispatched?.Invoke(cmd);
+    }
+
+    public static void Dispatch(HoldPositionCmd cmd)
+    {
+        if (NetworkInterceptor != null && NetworkInterceptor(cmd)) return;
+        ExecuteLocal(cmd);
+        OnCommandDispatched?.Invoke(cmd);
+    }
+
     public static void ExecuteLocal(MoveUnitsCmd cmd)
     {
         if (cmd.localUnits == null || cmd.destinationSlots == null) return;
@@ -267,6 +311,62 @@ public static class GameCommandDispatcher
             if (cmd.localUnits[i] != null && cmd.localUnits[i].IsAlive)
             {
                 cmd.localUnits[i].CommandMoveTo(cmd.destinationSlots[i]);
+            }
+        }
+    }
+
+    public static void ExecuteLocal(AttackMoveUnitsCmd cmd)
+    {
+        int unitCount = cmd.localUnits != null && cmd.destinationSlots != null
+            ? Mathf.Min(cmd.localUnits.Length, cmd.destinationSlots.Length)
+            : 0;
+        int siegeCount = cmd.localSiegeUnits != null ? cmd.localSiegeUnits.Length : 0;
+
+        if (cmd.destinationSlots != null && cmd.destinationSlots.Length > 0 && (unitCount > 0 || siegeCount > 0))
+        {
+            CommandPulseFX.Spawn(cmd.destinationSlots[0], CommandPulseKind.AttackMove);
+        }
+
+        for (int i = 0; i < unitCount; i++)
+        {
+            if (cmd.localUnits[i] != null && cmd.localUnits[i].IsAlive)
+            {
+                cmd.localUnits[i].CommandAttackMove(cmd.destinationSlots[i]);
+            }
+        }
+
+        for (int i = 0; i < siegeCount; i++)
+        {
+            PlayerSiegeUnit s = cmd.localSiegeUnits[i];
+            if (s != null && s.IsAlive && cmd.destinationSlots != null && cmd.destinationSlots.Length > 0)
+            {
+                Vector3 slot = cmd.destinationSlots[Mathf.Min(unitCount + i, cmd.destinationSlots.Length - 1)];
+                s.CommandAttackMove(slot);
+            }
+        }
+    }
+
+    public static void ExecuteLocal(HoldPositionCmd cmd)
+    {
+        if (cmd.localUnits != null)
+        {
+            for (int i = 0; i < cmd.localUnits.Length; i++)
+            {
+                if (cmd.localUnits[i] != null && cmd.localUnits[i].IsAlive)
+                {
+                    cmd.localUnits[i].CommandHoldPosition(cmd.holdPosition);
+                }
+            }
+        }
+
+        if (cmd.localSiegeUnits != null)
+        {
+            for (int i = 0; i < cmd.localSiegeUnits.Length; i++)
+            {
+                if (cmd.localSiegeUnits[i] != null && cmd.localSiegeUnits[i].IsAlive)
+                {
+                    cmd.localSiegeUnits[i].CommandHoldPosition(cmd.holdPosition);
+                }
             }
         }
     }

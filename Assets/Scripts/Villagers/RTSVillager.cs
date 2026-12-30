@@ -591,6 +591,10 @@ public class RTSVillager : MonoBehaviour
             armorTier = (int)equipment.armorType;
         }
         SyncShieldVisual();
+
+        int tierNum = combatStats != null ? (int)combatStats.CurrentMilitiaTier : 1;
+        bool showTrim = _isMustered || committedBranch != MilitaryBranch.None;
+        UnitTierVisualHook.Ensure(gameObject)?.ApplyTierVisual(tierNum, factionId, showTrim);
     }
 
     public void ApplyCitizenLoadout(CitizenWeaponType weapon, CitizenShieldType shield, CitizenArmorType armor, bool drafted)
@@ -1223,8 +1227,20 @@ public class RTSVillager : MonoBehaviour
         }
     }
 
+    private bool _isHoldingPosition;
+    private bool _isAttackMoving;
+    private Vector3 _attackMoveDest;
+    private Health _targetHostileHealth;
+
+    public bool IsHoldingPosition => _isHoldingPosition;
+    public bool IsAttackMoving => _isAttackMoving;
+    public Vector3 AttackMoveDestination => _attackMoveDest;
+
     public void CommandMoveTo(Vector3 point)
     {
+        _isHoldingPosition = false;
+        _isAttackMoving = false;
+        _targetHostileHealth = null;
         if (_garrisonedTower != null) LeaveGarrison();
         if (_agent == null || !_agent.isOnNavMesh)
         {
@@ -1258,6 +1274,9 @@ public class RTSVillager : MonoBehaviour
     /// </summary>
     public void CommandMusterMove(Vector3 formationPoint, Quaternion facing)
     {
+        _isHoldingPosition = false;
+        _isAttackMoving = false;
+        _targetHostileHealth = null;
         if (_garrisonedTower != null) LeaveGarrison();
         if (!IsAlive || _agent == null || !_agent.isOnNavMesh)
         {
@@ -1283,6 +1302,72 @@ public class RTSVillager : MonoBehaviour
     }
 
     /// <summary>
+    /// Attack-Move ('A' + LMB): marches in formation toward destination, auto-engaging any
+    /// hostile EnemyUnit, rival RTSVillager (1v1 LAN), or hostile PlayerSiegeUnit encountered
+    /// along the way, and resumes marching once the threat is cleared.
+    /// </summary>
+    public void CommandAttackMove(Vector3 destination)
+    {
+        if (_garrisonedTower != null) LeaveGarrison();
+        if (!IsAlive || _agent == null || !_agent.isOnNavMesh) return;
+
+        RestoreChopVisuals();
+        LeaveTrainingBuilding();
+        ClearTaskTargets();
+
+        _isHoldingPosition = false;
+        _isAttackMoving = true;
+        _attackMoveDest = SampleNavMeshPoint(destination);
+        _targetEnemy = null;
+        _targetHostileHealth = null;
+        _isMustered = true;
+        _hasMusterFacing = false;
+        _combatScanTimer = 0f;
+
+        TryEquipShieldFromTownStorage(showStatusMessage: false);
+        ApplyMusterGear(true);
+        SyncCarriedVisual();
+
+        _agent.SetDestination(_attackMoveDest);
+        SetState(VillagerState.MusteredMoving, GetPrimaryCombatSkill());
+    }
+
+    /// <summary>
+    /// Hold Position ('H'): stands ground and refuses to chase enemies outside current attack range.
+    /// Melee fights only adjacent threats; ranged units fire at anything in weapon range without stepping forward.
+    /// </summary>
+    public void CommandHoldPosition(bool hold)
+    {
+        if (!IsAlive) return;
+        _isHoldingPosition = hold;
+        if (hold)
+        {
+            _isAttackMoving = false;
+            if (_garrisonedTower == null && _agent != null && _agent.isOnNavMesh)
+            {
+                _agent.ResetPath();
+            }
+
+            if (!_isMustered && _garrisonedTower == null)
+            {
+                RestoreChopVisuals();
+                LeaveTrainingBuilding();
+                ClearTaskTargets();
+                _isMustered = true;
+                TryEquipShieldFromTownStorage(showStatusMessage: false);
+                ApplyMusterGear(true);
+                SyncCarriedVisual();
+                SetState(VillagerState.MusteredStandby, GetPrimaryCombatSkill());
+            }
+            else if (currentState == VillagerState.ChasingEnemy || currentState == VillagerState.MusteredMoving)
+            {
+                SetState(VillagerState.MusteredStandby, GetPrimaryCombatSkill());
+            }
+        }
+        OnStatusChanged?.Invoke();
+    }
+
+    /// <summary>
     /// Orders this villager to equip their best weapon/armor and attack the given enemy raider.
     /// </summary>
     public void CommandAttack(EnemyUnit enemy, Vector3? approachOffset = null)
@@ -1292,6 +1377,9 @@ public class RTSVillager : MonoBehaviour
             return;
         }
 
+        _isHoldingPosition = false;
+        _isAttackMoving = false;
+        _targetHostileHealth = enemy.health;
         RestoreChopVisuals();
         LeaveTrainingBuilding();
         ClearTaskTargets();
@@ -2282,30 +2370,74 @@ public class RTSVillager : MonoBehaviour
             return;
         }
 
-        _combatScanTimer = 0.4f;
-        float range = combatStats != null && combatStats.IsRangedSpecialist
-            ? Mathf.Max(musterAutoEngageRadius, combatStats.AttackRange + 2.5f)
-            : musterAutoEngageRadius;
+        _combatScanTimer = 0.35f;
+        float attackRange = combatStats != null ? combatStats.AttackRange : 1.85f;
+        float scanRange = _isHoldingPosition
+            ? attackRange + 0.35f
+            : (combatStats != null && combatStats.IsRangedSpecialist
+                ? Mathf.Max(musterAutoEngageRadius, attackRange + 2.5f)
+                : musterAutoEngageRadius);
 
-        EnemyUnit nearest = FindNearestActiveEnemy(range);
-        if (nearest != null)
+        Health hostile = FindNearestHostileHealth(scanRange, out EnemyUnit asEnemy);
+        if (hostile != null)
         {
-            _targetEnemy = nearest;
+            _targetHostileHealth = hostile;
+            _targetEnemy = asEnemy;
             _combatRepathTimer = 0f;
-            SetState(VillagerState.ChasingEnemy, GetPrimaryCombatSkill());
+            if (_isHoldingPosition)
+            {
+                // Hold Position: engage immediately in place without moving/chasing.
+                SetState(VillagerState.AttackingEnemy, GetPrimaryCombatSkill());
+            }
+            else
+            {
+                SetState(VillagerState.ChasingEnemy, GetPrimaryCombatSkill());
+            }
+        }
+        else if (_isAttackMoving && !_isHoldingPosition && _agent != null && _agent.isOnNavMesh)
+        {
+            // Resume Attack-Move march toward destination once area is clear!
+            Vector3 toDest = _attackMoveDest - transform.position;
+            toDest.y = 0f;
+            if (toDest.magnitude > 1.8f)
+            {
+                _agent.SetDestination(_attackMoveDest);
+                SetState(VillagerState.MusteredMoving, GetPrimaryCombatSkill());
+            }
+            else
+            {
+                _isAttackMoving = false;
+            }
         }
     }
 
     private void UpdateChasingEnemy()
     {
-        if (_targetEnemy == null || !_targetEnemy.IsAlive)
+        if (_isHoldingPosition)
         {
-            _targetEnemy = FindNearestActiveEnemy(musterAutoEngageRadius);
-            if (_targetEnemy == null)
+            if (_agent != null && _agent.isOnNavMesh) _agent.ResetPath();
+            SetState(VillagerState.MusteredStandby, GetPrimaryCombatSkill());
+            return;
+        }
+
+        Health activeTarget = ResolveActiveCombatTarget();
+        if (activeTarget == null || !activeTarget.IsAlive)
+        {
+            activeTarget = FindNearestHostileHealth(musterAutoEngageRadius, out EnemyUnit nextEnemy);
+            _targetHostileHealth = activeTarget;
+            _targetEnemy = nextEnemy;
+            if (activeTarget == null)
             {
                 if (_agent.isOnNavMesh) _agent.ResetPath();
                 if (toolController != null) toolController.SetSwinging(false);
-                SetState(_isMustered ? VillagerState.MusteredStandby : VillagerState.Idle, _isMustered ? GetPrimaryCombatSkill() : (SkillType?)null);
+                if (_isAttackMoving)
+                {
+                    ResumeAttackMoveOrStandby();
+                }
+                else
+                {
+                    SetState(_isMustered ? VillagerState.MusteredStandby : VillagerState.Idle, _isMustered ? GetPrimaryCombatSkill() : (SkillType?)null);
+                }
                 return;
             }
         }
@@ -2316,7 +2448,7 @@ public class RTSVillager : MonoBehaviour
         }
 
         float attackRange = combatStats != null ? combatStats.AttackRange : 1.85f;
-        Vector3 delta = _targetEnemy.transform.position - transform.position;
+        Vector3 delta = activeTarget.transform.position - transform.position;
         delta.y = 0f;
         if (delta.magnitude <= attackRange)
         {
@@ -2329,12 +2461,12 @@ public class RTSVillager : MonoBehaviour
         if (_combatRepathTimer <= 0f)
         {
             _combatRepathTimer = 0.3f;
-            Vector3 chaseTarget = _targetEnemy.transform.position;
-            if (_attackOffsetEnemy == _targetEnemy)
+            Vector3 chaseTarget = activeTarget.transform.position;
+            if (_targetEnemy != null && _attackOffsetEnemy == _targetEnemy)
             {
                 chaseTarget += _attackApproachOffset;
                 chaseTarget.y = TerrainUtility.SampleHeight(chaseTarget);
-                chaseTarget = SampleNavMeshPoint(chaseTarget, _targetEnemy.transform.position);
+                chaseTarget = SampleNavMeshPoint(chaseTarget, activeTarget.transform.position);
             }
             _agent.SetDestination(chaseTarget);
         }
@@ -2342,14 +2474,23 @@ public class RTSVillager : MonoBehaviour
 
     private void UpdateAttackingEnemy()
     {
-        if (_targetEnemy == null || !_targetEnemy.IsAlive)
+        Health activeTarget = ResolveActiveCombatTarget();
+        if (activeTarget == null || !activeTarget.IsAlive)
         {
             if (toolController != null) toolController.SetSwinging(false);
-            _targetEnemy = FindNearestActiveEnemy(musterAutoEngageRadius);
-            if (_targetEnemy != null)
+            float attackRangeCheck = combatStats != null ? combatStats.AttackRange : 1.85f;
+            float rescanRange = _isHoldingPosition ? attackRangeCheck + 0.35f : musterAutoEngageRadius;
+            activeTarget = FindNearestHostileHealth(rescanRange, out EnemyUnit nextEnemy);
+            _targetHostileHealth = activeTarget;
+            _targetEnemy = nextEnemy;
+            if (activeTarget != null)
             {
                 _combatRepathTimer = 0f;
-                SetState(VillagerState.ChasingEnemy, GetPrimaryCombatSkill());
+                SetState(_isHoldingPosition ? VillagerState.AttackingEnemy : VillagerState.ChasingEnemy, GetPrimaryCombatSkill());
+            }
+            else if (_isAttackMoving && !_isHoldingPosition)
+            {
+                ResumeAttackMoveOrStandby();
             }
             else
             {
@@ -2359,17 +2500,25 @@ public class RTSVillager : MonoBehaviour
         }
 
         float attackRange = combatStats != null ? combatStats.AttackRange : 1.85f;
-        Vector3 delta = _targetEnemy.transform.position - transform.position;
+        Vector3 delta = activeTarget.transform.position - transform.position;
         delta.y = 0f;
         if (delta.magnitude > attackRange + 0.75f)
         {
             if (toolController != null) toolController.SetSwinging(false);
+            if (_isHoldingPosition)
+            {
+                // Hold Position: target moved out of range, drop it instead of chasing.
+                _targetEnemy = null;
+                _targetHostileHealth = null;
+                SetState(VillagerState.MusteredStandby, GetPrimaryCombatSkill());
+                return;
+            }
             _combatRepathTimer = 0f;
             SetState(VillagerState.ChasingEnemy, GetPrimaryCombatSkill());
             return;
         }
 
-        FaceTargetHorizontally(_targetEnemy.transform.position);
+        FaceTargetHorizontally(activeTarget.transform.position);
         if (toolController != null)
         {
             toolController.SetSwinging(true);
@@ -2386,37 +2535,124 @@ public class RTSVillager : MonoBehaviour
             DamageType dmgType = isRanged ? DamageType.Pierce : DamageType.Melee;
             int dmg = CombatMath.CalculateDamage(
                 gameObject,
-                _targetEnemy.gameObject,
+                activeTarget.gameObject,
                 baseDmg,
                 dmgType,
                 attackSkill,
                 transform.position,
-                _targetEnemy.transform.position,
+                activeTarget.transform.position,
                 applyTechBonus: true,
                 out float armorIgnoreFrac,
                 out bool hitShielded);
             _combatAttackTimer = cd;
 
-            if (_targetEnemy.health != null)
+            if (isRanged)
             {
-                if (isRanged)
-                {
-                    float mountHeight = isMounted ? 0.72f : 0f;
-                    Vector3 spawnOrigin = transform.position + Vector3.up * (0.45f + mountHeight) + transform.forward * 0.4f;
-                    SimpleProjectile.SpawnArrow(spawnOrigin, _targetEnemy.health, dmg, gameObject, isCrossbow ? 32f : 24f, armorPen, isCrossbow, armorIgnoreFrac, hitShielded);
-                }
-                else
-                {
-                    _targetEnemy.health.TakeDamage(dmg, gameObject, dmgType, armorIgnoreFrac, armorPen);
-                    VillageAudioManager.PlaySfx(VillageSfx.SwordClash, _targetEnemy.transform.position, 0.75f);
-                }
+                float mountHeight = isMounted ? 0.72f : 0f;
+                Vector3 spawnOrigin = transform.position + Vector3.up * (0.45f + mountHeight) + transform.forward * 0.4f;
+                SimpleProjectile.SpawnArrow(spawnOrigin, activeTarget, dmg, gameObject, isCrossbow ? 32f : 24f, armorPen, isCrossbow, armorIgnoreFrac, hitShielded);
+            }
+            else
+            {
+                activeTarget.TakeDamage(dmg, gameObject, dmgType, armorIgnoreFrac, armorPen);
+                VillageAudioManager.PlaySfx(VillageSfx.SwordClash, activeTarget.transform.position, 0.75f);
+            }
 
-                if (villagerSkills != null && xpPerCombatHit > 0)
-                {
-                    villagerSkills.AddXp(GetPrimaryCombatSkill(), xpPerCombatHit);
-                }
+            if (villagerSkills != null && xpPerCombatHit > 0)
+            {
+                villagerSkills.AddXp(GetPrimaryCombatSkill(), xpPerCombatHit);
             }
         }
+    }
+
+    private Health ResolveActiveCombatTarget()
+    {
+        if (_targetHostileHealth != null && _targetHostileHealth.IsAlive) return _targetHostileHealth;
+        if (_targetEnemy != null && _targetEnemy.IsAlive && _targetEnemy.health != null) return _targetEnemy.health;
+        return null;
+    }
+
+    private void ResumeAttackMoveOrStandby()
+    {
+        Vector3 toDest = _attackMoveDest - transform.position;
+        toDest.y = 0f;
+        if (_isAttackMoving && toDest.magnitude > 1.8f && _agent != null && _agent.isOnNavMesh)
+        {
+            _agent.SetDestination(_attackMoveDest);
+            SetState(VillagerState.MusteredMoving, GetPrimaryCombatSkill());
+        }
+        else
+        {
+            _isAttackMoving = false;
+            SetState(VillagerState.MusteredStandby, GetPrimaryCombatSkill());
+        }
+    }
+
+    /// <summary>
+    /// Unified hostile scan supporting EnemyUnit raiders, rival RTSVillagers (1v1 LAN),
+    /// and hostile PlayerSiegeUnits.
+    /// </summary>
+    private Health FindNearestHostileHealth(float maxRadius, out EnemyUnit asEnemy)
+    {
+        asEnemy = null;
+        float bestSq = maxRadius * maxRadius;
+        Health best = null;
+
+        // 1. Hostile EnemyUnit raiders
+        IReadOnlyList<EnemyUnit> enemies = EnemyUnit.ActiveEnemies;
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            EnemyUnit e = enemies[i];
+            if (e == null || !e.IsAlive || e.health == null) continue;
+            if (!FactionUtility.IsHostile(factionId, e.factionId)) continue;
+            Vector3 d = e.transform.position - transform.position;
+            d.y = 0f;
+            float sq = d.sqrMagnitude;
+            if (sq < bestSq)
+            {
+                bestSq = sq;
+                best = e.health;
+                asEnemy = e;
+            }
+        }
+
+        // 2. Hostile rival RTSVillagers (1v1 LAN)
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
+        for (int i = 0; i < villagers.Length; i++)
+        {
+            RTSVillager v = villagers[i];
+            if (v == null || v == this || !v.IsAlive || v.health == null) continue;
+            if (!FactionUtility.IsHostile(factionId, v.factionId)) continue;
+            Vector3 d = v.transform.position - transform.position;
+            d.y = 0f;
+            float sq = d.sqrMagnitude;
+            if (sq < bestSq)
+            {
+                bestSq = sq;
+                best = v.health;
+                asEnemy = null;
+            }
+        }
+
+        // 3. Hostile PlayerSiegeUnits (1v1 LAN)
+        IReadOnlyList<PlayerSiegeUnit> sieges = PlayerSiegeUnit.ActiveSiegeUnits;
+        for (int i = 0; i < sieges.Count; i++)
+        {
+            PlayerSiegeUnit s = sieges[i];
+            if (s == null || !s.IsAlive || s.health == null) continue;
+            if (!FactionUtility.IsHostile(factionId, s.factionId)) continue;
+            Vector3 d = s.transform.position - transform.position;
+            d.y = 0f;
+            float sq = d.sqrMagnitude;
+            if (sq < bestSq)
+            {
+                bestSq = sq;
+                best = s.health;
+                asEnemy = null;
+            }
+        }
+
+        return best;
     }
 
     private EnemyUnit FindNearestActiveEnemy(float maxRadius)
@@ -2463,9 +2699,34 @@ public class RTSVillager : MonoBehaviour
 
     private void UpdateMusteredMoving()
     {
+        // During Attack-Move, scan continuously for nearby hostiles to intercept mid-march!
+        if (_isAttackMoving)
+        {
+            _combatScanTimer -= Time.deltaTime;
+            if (_combatScanTimer <= 0f)
+            {
+                _combatScanTimer = 0.25f;
+                float attackRange = combatStats != null ? combatStats.AttackRange : 1.85f;
+                float scanRange = combatStats != null && combatStats.IsRangedSpecialist
+                    ? Mathf.Max(musterAutoEngageRadius, attackRange + 2.5f)
+                    : musterAutoEngageRadius;
+
+                Health hostile = FindNearestHostileHealth(scanRange, out EnemyUnit asEnemy);
+                if (hostile != null)
+                {
+                    _targetHostileHealth = hostile;
+                    _targetEnemy = asEnemy;
+                    _combatRepathTimer = 0f;
+                    SetState(VillagerState.ChasingEnemy, GetPrimaryCombatSkill());
+                    return;
+                }
+            }
+        }
+
         if (HasArrived())
         {
             _agent.ResetPath();
+            _isAttackMoving = false;
             if (_hasMusterFacing)
             {
                 transform.rotation = _musterTargetFacing;
@@ -4757,6 +5018,10 @@ public class RTSVillager : MonoBehaviour
             }
         }
         SyncShieldVisual();
+
+        int tierNum = combatStats != null ? (int)combatStats.CurrentMilitiaTier : 1;
+        bool showTrim = mustered || committedBranch != MilitaryBranch.None;
+        UnitTierVisualHook.Ensure(gameObject)?.ApplyTierVisual(tierNum, factionId, showTrim);
     }
 
     private float _nextRoadCheckTime;

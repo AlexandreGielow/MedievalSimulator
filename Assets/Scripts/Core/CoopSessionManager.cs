@@ -656,6 +656,22 @@ public class CoopSessionManager : MonoBehaviour
                 GameCommandDispatcher.ExecuteLocal(cmd);
                 break;
             }
+            case GameCommandType.AttackMoveUnits:
+            {
+                AttackMoveUnitsCmd cmd = JsonUtility.FromJson<AttackMoveUnitsCmd>(payload);
+                cmd.localUnits = ResolveVillagers(cmd.unitEntityIds);
+                cmd.localSiegeUnits = ResolveEntities<PlayerSiegeUnit>(cmd.siegeEntityIds);
+                GameCommandDispatcher.ExecuteLocal(cmd);
+                break;
+            }
+            case GameCommandType.HoldPosition:
+            {
+                HoldPositionCmd cmd = JsonUtility.FromJson<HoldPositionCmd>(payload);
+                cmd.localUnits = ResolveVillagers(cmd.unitEntityIds);
+                cmd.localSiegeUnits = ResolveEntities<PlayerSiegeUnit>(cmd.siegeEntityIds);
+                GameCommandDispatcher.ExecuteLocal(cmd);
+                break;
+            }
         }
     }
 
@@ -664,6 +680,27 @@ public class CoopSessionManager : MonoBehaviour
         if (ids == null || ids.Length == 0) return Array.Empty<RTSVillager>();
         RTSVillager[] all = FindObjectsByType<RTSVillager>();
         RTSVillager[] result = new RTSVillager[ids.Length];
+        for (int i = 0; i < ids.Length; i++)
+        {
+            string targetId = ids[i];
+            if (string.IsNullOrEmpty(targetId)) continue;
+            for (int j = 0; j < all.Length; j++)
+            {
+                if (all[j] != null && GameCommandDispatcher.GetEntityId(all[j]) == targetId)
+                {
+                    result[i] = all[j];
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    private static T[] ResolveEntities<T>(string[] ids) where T : Component
+    {
+        if (ids == null || ids.Length == 0) return Array.Empty<T>();
+        T[] all = FindObjectsByType<T>();
+        T[] result = new T[ids.Length];
         for (int i = 0; i < ids.Length; i++)
         {
             string targetId = ids[i];

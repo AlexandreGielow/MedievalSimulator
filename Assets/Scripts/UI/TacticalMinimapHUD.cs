@@ -113,7 +113,13 @@ public class TacticalMinimapHUD : MonoBehaviour
         {
             if (keyboard.nKey.wasPressedThisFrame)
             {
-                if (isLargeMap)
+                bool shift = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+                if (shift)
+                {
+                    isLargeMap = !isLargeMap;
+                    if (isLargeMap) isExpanded = true;
+                }
+                else if (isLargeMap)
                 {
                     isLargeMap = false;
                 }
@@ -121,11 +127,6 @@ public class TacticalMinimapHUD : MonoBehaviour
                 {
                     isExpanded = !isExpanded;
                 }
-            }
-            else if (keyboard.mKey.wasPressedThisFrame)
-            {
-                isLargeMap = !isLargeMap;
-                if (isLargeMap) isExpanded = true;
             }
             else if (isLargeMap && keyboard.escapeKey.wasPressedThisFrame)
             {
@@ -165,7 +166,7 @@ public class TacticalMinimapHUD : MonoBehaviour
                 collapsedH);
             _hasActiveRect = true;
 
-            if (GUI.Button(_activePanelRect, "Valley Map [N/M]", _headerStyle))
+            if (GUI.Button(_activePanelRect, "Valley Map [N]", _headerStyle))
             {
                 isExpanded = true;
             }
@@ -211,7 +212,7 @@ public class TacticalMinimapHUD : MonoBehaviour
         }
 
         Rect sizeBtnRect = new Rect(headerRect.xMax + 4f, headerRect.y, toggleBtnW, headerH);
-        string sizeBtnLabel = isLargeMap ? "Shrink [M]" : "[+]";
+        string sizeBtnLabel = isLargeMap ? "Shrink" : "[+]";
         if (GUI.Button(sizeBtnRect, sizeBtnLabel, _headerStyle))
         {
             isLargeMap = !isLargeMap;

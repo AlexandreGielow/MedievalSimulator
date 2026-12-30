@@ -183,6 +183,7 @@ public class VillagerSaveData
     public int maxHealth;
     public float stamina = 100f;
     public bool isMustered;
+    public bool isHoldingPosition;
     public int committedBranch;
     public bool isMounted;
     public bool hasShield;

@@ -7,7 +7,8 @@ public enum CommandPulseKind
 {
     Move = 0,
     Attack = 1,
-    Work = 2
+    Work = 2,
+    AttackMove = 3
 }
 
 /// <summary>
@@ -149,11 +150,13 @@ public class CommandPulseFX : MonoBehaviour
         p.Go.transform.position = worldPos;
         p.Go.transform.localScale = new Vector3(0.32f, 1f, 0.32f);
         p.Elapsed = 0f;
-        p.Duration = kind == CommandPulseKind.Attack ? 0.58f : 0.48f;
-        p.MaxScale = kind == CommandPulseKind.Attack ? 2.1f : 1.65f;
+        p.Duration = (kind == CommandPulseKind.Attack || kind == CommandPulseKind.AttackMove) ? 0.58f : 0.48f;
+        p.MaxScale = kind == CommandPulseKind.Attack ? 2.1f : (kind == CommandPulseKind.AttackMove ? 1.95f : 1.65f);
         p.BaseColor = kind == CommandPulseKind.Attack
             ? new Color(0.96f, 0.24f, 0.20f, 1f)
-            : (kind == CommandPulseKind.Work ? new Color(0.32f, 0.78f, 1.0f, 1f) : new Color(1.0f, 0.84f, 0.28f, 1f));
+            : (kind == CommandPulseKind.AttackMove
+                ? new Color(1.00f, 0.44f, 0.14f, 1f)
+                : (kind == CommandPulseKind.Work ? new Color(0.32f, 0.78f, 1.0f, 1f) : new Color(1.0f, 0.84f, 0.28f, 1f)));
         p.Active = true;
         p.Go.SetActive(true);
     }
@@ -167,7 +170,14 @@ public class CommandPulseFX : MonoBehaviour
         if (InventoryHUD.IsPointerOverHUD(mp) || BuildBarHUD.IsPointerOverHUD(mp)) return;
 
         if (_cachedSelector == null) _cachedSelector = FindAnyObjectByType<RTSUnitSelector>();
-        if (_cachedSelector == null || _cachedSelector.SelectedUnits.Count == 0) return;
+        if (_cachedSelector == null || (_cachedSelector.SelectedUnits.Count == 0 && _cachedSelector.SelectedSiegeUnits.Count == 0)) return;
+
+        if (RTSUnitSelector.IsAttackMoveMode)
+        {
+            _contextLabel = "[A] Attack-Move (LMB / RMB Cancel)";
+            _contextColor = new Color(1.00f, 0.56f, 0.22f);
+            return;
+        }
 
         Ray ray = Camera.main.ScreenPointToRay(mp);
         if (!Physics.Raycast(ray, out RaycastHit hit, 250f)) return;

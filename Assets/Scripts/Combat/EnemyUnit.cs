@@ -121,6 +121,7 @@ public class EnemyUnit : MonoBehaviour
     public void ApplyUnitTier(int tier)
     {
         unitTier = Mathf.Clamp(tier, 1, 3);
+        UnitTierVisualHook.Ensure(gameObject)?.ApplyTierVisual(unitTier, factionId, !isSiegeRam);
         if (_tierBonusApplied || unitTier <= 1) return;
         _tierBonusApplied = true;
 
