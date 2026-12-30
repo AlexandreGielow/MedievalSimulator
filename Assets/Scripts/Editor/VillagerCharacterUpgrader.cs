@@ -40,7 +40,7 @@ public static class VillagerCharacterUpgrader
         EnableInstancingOnCharacterMaterials();
 
         // 1. Upgrade scene villagers (Villager_1 = Male Burgundy, Villager_2 = Female Forest Green, Villager_3 = Male Navy).
-        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         int upgradedScene = 0;
 
         for (int i = 0; i < sceneVillagers.Length; i++)

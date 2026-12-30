@@ -125,7 +125,7 @@ public class VillageFoodManager : MonoBehaviour
 
     public bool HasActiveBackyardFoodSource(BackyardExtensionType extType)
     {
-        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>();
         for (int i = 0; i < houses.Length; i++)
         {
             if (houses[i] != null && houses[i].isActiveAndEnabled && houses[i].ExtensionType == extType)
@@ -168,7 +168,7 @@ public class VillageFoodManager : MonoBehaviour
     {
         int sources = 0;
 
-        FarmFieldPlot[] farms = FindObjectsByType<FarmFieldPlot>(FindObjectsSortMode.None);
+        FarmFieldPlot[] farms = FindObjectsByType<FarmFieldPlot>();
         for (int i = 0; i < farms.Length; i++)
         {
             if (farms[i] != null && farms[i].isActiveAndEnabled)
@@ -178,7 +178,7 @@ public class VillageFoodManager : MonoBehaviour
             }
         }
 
-        BerryBushRegrowth[] bushes = FindObjectsByType<BerryBushRegrowth>(FindObjectsSortMode.None);
+        BerryBushRegrowth[] bushes = FindObjectsByType<BerryBushRegrowth>();
         for (int i = 0; i < bushes.Length; i++)
         {
             if (bushes[i] != null && bushes[i].isActiveAndEnabled)
@@ -207,7 +207,7 @@ public class VillageFoodManager : MonoBehaviour
         }
 
         int occupiedHouses = 0;
-        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>();
         for (int i = 0; i < houses.Length; i++)
         {
             HouseBuilding h = houses[i];
@@ -292,8 +292,8 @@ public class VillageFoodManager : MonoBehaviour
         if (burned < neededWood)
         {
             isFreezing = true;
-            InventoryHUD.ShowStatusMessage("Cold Snap! Out of Firewood — chop Wood to heat houses!", 4.0f);
-            VillageToastHUD.Push("Villagers Freezing!", "Out of Firewood — chop Wood to heat houses.", ToastCategory.Alert, Vector3.zero, duration: 9f, dedupeKey: "village_freezing", dedupeCooldownSeconds: 25f);
+            InventoryHUD.ShowStatusMessage("Cold Snap! Out of Firewood â€” chop Wood to heat houses!", 4.0f);
+            VillageToastHUD.Push("Villagers Freezing!", "Out of Firewood â€” chop Wood to heat houses.", ToastCategory.Alert, Vector3.zero, duration: 9f, dedupeKey: "village_freezing", dedupeCooldownSeconds: 25f);
         }
         else
         {
@@ -421,10 +421,10 @@ public class VillageFoodManager : MonoBehaviour
                 }
             }
 
-            InventoryHUD.ShowStatusMessage("Famine! Out of Food — gather berries or build Farm Fields!", 4.2f);
+            InventoryHUD.ShowStatusMessage("Famine! Out of Food â€” gather berries or build Farm Fields!", 4.2f);
             RTSVillager firstHungry = alive.Count > 0 ? alive[0] : null;
             Vector3 focusPos = firstHungry != null ? firstHungry.transform.position : Vector3.zero;
-            VillageToastHUD.Push("Villagers Starving!", "Out of Food — gather food or build farms.", ToastCategory.Alert, focusPos, firstHungry, duration: 9f, dedupeKey: "village_starving", dedupeCooldownSeconds: 25f);
+            VillageToastHUD.Push("Villagers Starving!", "Out of Food â€” gather food or build farms.", ToastCategory.Alert, focusPos, firstHungry, duration: 9f, dedupeKey: "village_starving", dedupeCooldownSeconds: 25f);
         }
         else
         {

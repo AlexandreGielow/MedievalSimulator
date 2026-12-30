@@ -8,7 +8,7 @@ public static class NavMeshBakerMenu
     [MenuItem("Tools/MedievalSimulator/Bake NavMesh")]
     public static void BakeAllNavMeshSurfaces()
     {
-        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>();
         int bakedCount = 0;
 
         foreach (NavMeshSurface surface in surfaces)
@@ -45,7 +45,7 @@ public static class NavMeshBakerMenu
         Inventory stockpileInventory = woodpileGo != null ? woodpileGo.GetComponent<Inventory>() : null;
 
         // Wire landmarks (Woodpile, Campfire, Well) - keep EntityLevel on landmarks/buildings.
-        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>();
         foreach (LandmarkInfo landmark in landmarks)
         {
             EntityLevel lvl = landmark.GetComponent<EntityLevel>();
@@ -90,7 +90,7 @@ public static class NavMeshBakerMenu
         }
 
         // Wire villagers - upgrade from generic EntityLevel to per-skill VillagerSkills.
-        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>();
         foreach (RTSVillager villager in villagers)
         {
             EntityLevel oldGenericLevel = villager.GetComponent<EntityLevel>();
@@ -149,7 +149,7 @@ public static class NavMeshBakerMenu
             EditorUtility.SetDirty(villager);
         }
 
-        RTSUnitSelector selector = Object.FindFirstObjectByType<RTSUnitSelector>();
+        RTSUnitSelector selector = Object.FindAnyObjectByType<RTSUnitSelector>();
         Camera mainCam = Camera.main;
         if (selector != null && mainCam != null)
         {
@@ -159,7 +159,7 @@ public static class NavMeshBakerMenu
             EditorUtility.SetDirty(selector);
         }
 
-        InventoryHUD hud = Object.FindFirstObjectByType<InventoryHUD>();
+        InventoryHUD hud = Object.FindAnyObjectByType<InventoryHUD>();
         if (hud != null)
         {
             SerializedObject so = new SerializedObject(hud);
@@ -216,7 +216,7 @@ public static class NavMeshBakerMenu
 
         // Attach stable SaveableEntity IDs to all scene trees, landmarks, and villagers.
         int saveableCount = 0;
-        HarvestableTree[] allTrees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableTree[] allTrees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include);
         foreach (HarvestableTree t in allTrees)
         {
             EnsureSaveable(t.gameObject);
@@ -433,8 +433,8 @@ public static class NavMeshBakerMenu
         Material ironVeinMat = LoadOrCreateUrpLitMat("Assets/Materials/M_IronVein.mat", new Color(0.58f, 0.34f, 0.18f), 0.65f, 0.45f);
         Material foodCrateMat = LoadOrCreateUrpLitMat("Assets/Materials/M_FoodCrate.mat", new Color(0.76f, 0.62f, 0.30f), 0.0f, 0.12f);
 
-        // 2. Ensure existing Tree_1–Tree_7 have Wood / Woodcutting / remainingYield = 3.
-        HarvestableTree[] trees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        // 2. Ensure existing Tree_1Ã¢â‚¬â€œTree_7 have Wood / Woodcutting / remainingYield = 3.
+        HarvestableTree[] trees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include);
         foreach (HarvestableTree t in trees)
         {
             t.resourceType = ResourceType.Wood;
@@ -538,7 +538,7 @@ public static class NavMeshBakerMenu
         }
 
         // 7. Add CarriedOre child visual onto each villager and wire carried materials.
-        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>();
         foreach (RTSVillager v in villagers)
         {
             Transform oreChild = v.transform.Find("CarriedOre");
@@ -581,7 +581,7 @@ public static class NavMeshBakerMenu
         }
 
         // 8. Refresh GrassSpawner so grass clears around the new Stone & Iron nodes.
-        GrassSpawner grass = Object.FindFirstObjectByType<GrassSpawner>();
+        GrassSpawner grass = Object.FindAnyObjectByType<GrassSpawner>();
         if (grass != null)
         {
             grass.RebuildGrass();
@@ -970,7 +970,7 @@ public static class NavMeshBakerMenu
         };
 
         // 2. Randomly assign the 3 bark materials across Tree_1..Tree_7 trunks (shuffled so all 3 appear).
-        HarvestableTree[] trees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableTree[] trees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include);
         System.Random rng = new System.Random();
         int updatedTrunks = 0;
 
@@ -1008,7 +1008,7 @@ public static class NavMeshBakerMenu
         }
 
         // 3. Slow day/night cycle speed by 10x (24s -> 240s per day).
-        TimeManager tm = Object.FindFirstObjectByType<TimeManager>();
+        TimeManager tm = Object.FindAnyObjectByType<TimeManager>();
         if (tm != null)
         {
             tm.secondsPerDay = 240f;

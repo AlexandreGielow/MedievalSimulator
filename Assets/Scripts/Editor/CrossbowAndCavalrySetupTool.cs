@@ -92,7 +92,7 @@ public static class CrossbowAndCavalrySetupTool
     private static int WireVillagers(GameObject crossbowPrefab)
     {
         int count = 0;
-        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < sceneVillagers.Length; i++)
         {
             RTSVillager v = sceneVillagers[i];
@@ -162,7 +162,7 @@ public static class CrossbowAndCavalrySetupTool
             }
         }
 
-        BlacksmithProduction[] sceneSmithies = Object.FindObjectsByType<BlacksmithProduction>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        BlacksmithProduction[] sceneSmithies = Object.FindObjectsByType<BlacksmithProduction>(FindObjectsInactive.Include);
         for (int i = 0; i < sceneSmithies.Length; i++)
         {
             if (sceneSmithies[i] == null) continue;

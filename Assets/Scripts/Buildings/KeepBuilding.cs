@@ -106,7 +106,7 @@ public class KeepBuilding : MonoBehaviour
         string roman = VillagerCombatStats.GetRomanTier((MilitiaTier)Mathf.Clamp(newLevel, 1, 3));
         VillageToastHUD.Push(
             $"Age {roman} Reached!",
-            $"{GetTierName()} built — Militia upgraded to Tier {roman}!",
+            $"{GetTierName()} built â€” Militia upgraded to Tier {roman}!",
             ToastCategory.Success,
             transform.position,
             duration: 9f);
@@ -115,7 +115,7 @@ public class KeepBuilding : MonoBehaviour
 
     private void RefreshFactionMilitiaStats(bool healDelta)
     {
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager v = villagers[i];

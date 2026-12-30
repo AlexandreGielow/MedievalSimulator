@@ -186,12 +186,12 @@ public class SaveGameManager : MonoBehaviour
     {
         ResolveReferences();
 
-        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
-        ImmigrationManager imm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindFirstObjectByType<ImmigrationManager>();
-        VillageApprovalManager approvalMgr = VillageApprovalManager.Instance != null ? VillageApprovalManager.Instance : FindFirstObjectByType<VillageApprovalManager>();
-        RaidManager raidMgr = RaidManager.Instance != null ? RaidManager.Instance : FindFirstObjectByType<RaidManager>();
+        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
+        ImmigrationManager imm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindAnyObjectByType<ImmigrationManager>();
+        VillageApprovalManager approvalMgr = VillageApprovalManager.Instance != null ? VillageApprovalManager.Instance : FindAnyObjectByType<VillageApprovalManager>();
+        RaidManager raidMgr = RaidManager.Instance != null ? RaidManager.Instance : FindAnyObjectByType<RaidManager>();
 
-        WeatherManager wm = WeatherManager.Instance != null ? WeatherManager.Instance : FindFirstObjectByType<WeatherManager>();
+        WeatherManager wm = WeatherManager.Instance != null ? WeatherManager.Instance : FindAnyObjectByType<WeatherManager>();
 
         SaveData data = new SaveData
         {
@@ -224,9 +224,9 @@ public class SaveGameManager : MonoBehaviour
             data.globalResources = CaptureInventory(stockpileInventory);
         }
 
-        // 2. All static harvestable resource nodes (trees, stone boulders, iron veins — include inactive)
+        // 2. All static harvestable resource nodes (trees, stone boulders, iron veins Ã¢â‚¬â€ include inactive)
         // and player-planted forestry saplings.
-        HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             HarvestableNode node = nodes[i];
@@ -260,7 +260,7 @@ public class SaveGameManager : MonoBehaviour
         }
 
         // 3. Scene landmarks & player-placed buildings.
-        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include);
         for (int i = 0; i < landmarks.Length; i++)
         {
             LandmarkInfo landmark = landmarks[i];
@@ -357,7 +357,7 @@ public class SaveGameManager : MonoBehaviour
         }
 
         // 4. Villagers (Transform, carried Inventory, VillagerSkills).
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager villager = villagers[i];
@@ -420,7 +420,7 @@ public class SaveGameManager : MonoBehaviour
         }
 
         // 7. Built player Siege Engines (Battering Rams & Catapults).
-        PlayerSiegeUnit[] siegeUnits = FindObjectsByType<PlayerSiegeUnit>(FindObjectsSortMode.None);
+        PlayerSiegeUnit[] siegeUnits = FindObjectsByType<PlayerSiegeUnit>();
         for (int i = 0; i < siegeUnits.Length; i++)
         {
             PlayerSiegeUnit su = siegeUnits[i];
@@ -444,7 +444,7 @@ public class SaveGameManager : MonoBehaviour
         }
 
         // 8. Active enemies (preserves unitTier, role & HP across mid-raid F5/F9 and LAN snapshots).
-        EnemyUnit[] activeEnemies = FindObjectsByType<EnemyUnit>(FindObjectsSortMode.None);
+        EnemyUnit[] activeEnemies = FindObjectsByType<EnemyUnit>();
         for (int i = 0; i < activeEnemies.Length; i++)
         {
             EnemyUnit eu = activeEnemies[i];
@@ -527,7 +527,7 @@ public class SaveGameManager : MonoBehaviour
             BuildingPlacer.Instance.CancelPlacement();
         }
 
-        RTSUnitSelector selector = FindFirstObjectByType<RTSUnitSelector>();
+        RTSUnitSelector selector = FindAnyObjectByType<RTSUnitSelector>();
         if (selector != null)
         {
             selector.ClearAllSelections();
@@ -564,20 +564,20 @@ public class SaveGameManager : MonoBehaviour
             GamePacingProfile.SetActiveByName(data.pacingProfileName);
         }
 
-        ImmigrationManager loadedImm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindFirstObjectByType<ImmigrationManager>();
+        ImmigrationManager loadedImm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindAnyObjectByType<ImmigrationManager>();
         if (loadedImm != null)
         {
             loadedImm.MonthsSinceLastImmigrant = data.monthsSinceLastImmigrant;
             loadedImm.DaysSinceLastImmigrant = data.daysSinceLastImmigrant;
         }
 
-        VillageApprovalManager loadedApproval = VillageApprovalManager.Instance != null ? VillageApprovalManager.Instance : FindFirstObjectByType<VillageApprovalManager>();
+        VillageApprovalManager loadedApproval = VillageApprovalManager.Instance != null ? VillageApprovalManager.Instance : FindAnyObjectByType<VillageApprovalManager>();
         if (loadedApproval != null)
         {
             loadedApproval.RestoreState(data.taxLevel, data.hasUnpaidUpkeep);
         }
 
-        RaidManager loadedRaid = RaidManager.Instance != null ? RaidManager.Instance : FindFirstObjectByType<RaidManager>();
+        RaidManager loadedRaid = RaidManager.Instance != null ? RaidManager.Instance : FindAnyObjectByType<RaidManager>();
         if (loadedRaid != null)
         {
             loadedRaid.RestoreRaidState(data.raidWaveNumber, data.daysUntilNextRaid);
@@ -600,7 +600,7 @@ public class SaveGameManager : MonoBehaviour
             roadSys.RestoreRoadStrokes(data.roadStrokes);
         }
 
-        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
+        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
         if (tm != null)
         {
             tm.SetDateAndTime(
@@ -611,7 +611,7 @@ public class SaveGameManager : MonoBehaviour
 
         DayNightController dnc = DayNightController.Instance != null
             ? DayNightController.Instance
-            : FindFirstObjectByType<DayNightController>();
+            : FindAnyObjectByType<DayNightController>();
         if (dnc != null)
         {
             dnc.ApplyLightingImmediate();
@@ -639,7 +639,7 @@ public class SaveGameManager : MonoBehaviour
         }
 
         Dictionary<string, HarvestableNode> sceneNodes = new Dictionary<string, HarvestableNode>();
-        HarvestableNode[] allNodes = FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] allNodes = FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < allNodes.Length; i++)
         {
             SaveableEntity entity = allNodes[i].GetComponent<SaveableEntity>();
@@ -662,7 +662,7 @@ public class SaveGameManager : MonoBehaviour
     private void RestorePlantedTrees(List<PlantedTreeSaveData> savedPlanted)
     {
         // Destroy previously dynamically planted saplings before recreating saved ones.
-        PlantableTreeGrowth[] existingPlanted = FindObjectsByType<PlantableTreeGrowth>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        PlantableTreeGrowth[] existingPlanted = FindObjectsByType<PlantableTreeGrowth>(FindObjectsInactive.Include);
         for (int i = 0; i < existingPlanted.Length; i++)
         {
             if (existingPlanted[i] != null)
@@ -735,7 +735,7 @@ public class SaveGameManager : MonoBehaviour
 
         // Collect existing scene landmarks and destroy any previously player-placed buildings.
         Dictionary<string, LandmarkInfo> sceneLandmarks = new Dictionary<string, LandmarkInfo>();
-        LandmarkInfo[] existingLandmarks = FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        LandmarkInfo[] existingLandmarks = FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include);
 
         for (int i = 0; i < existingLandmarks.Length; i++)
         {
@@ -925,7 +925,7 @@ public class SaveGameManager : MonoBehaviour
 
         // Index all houses by SaveableEntity ID and clear old resident assignments before relinking.
         Dictionary<string, HouseBuilding> housesById = new Dictionary<string, HouseBuilding>();
-        HouseBuilding[] allHouses = FindObjectsByType<HouseBuilding>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HouseBuilding[] allHouses = FindObjectsByType<HouseBuilding>(FindObjectsInactive.Include);
         for (int i = 0; i < allHouses.Length; i++)
         {
             allHouses[i].ClearResidents();
@@ -938,7 +938,7 @@ public class SaveGameManager : MonoBehaviour
 
         // Keep pre-placed starter villagers; destroy previously dynamically-spawned immigrants.
         Dictionary<string, RTSVillager> sceneVillagers = new Dictionary<string, RTSVillager>();
-        RTSVillager[] existingVillagers = FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] existingVillagers = FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < existingVillagers.Length; i++)
         {
             RTSVillager v = existingVillagers[i];
@@ -958,7 +958,7 @@ public class SaveGameManager : MonoBehaviour
 
         ImmigrationManager imm = ImmigrationManager.Instance != null
             ? ImmigrationManager.Instance
-            : FindFirstObjectByType<ImmigrationManager>();
+            : FindAnyObjectByType<ImmigrationManager>();
 
         for (int i = 0; i < savedVillagers.Count; i++)
         {
@@ -1012,7 +1012,7 @@ public class SaveGameManager : MonoBehaviour
             {
                 if (saved.currentHealth <= 0)
                 {
-                    // Fallen villager from a previous battle — keep deactivated instead of spawning an uncommandable 0-HP ghost.
+                    // Fallen villager from a previous battle Ã¢â‚¬â€ keep deactivated instead of spawning an uncommandable 0-HP ghost.
                     villager.gameObject.SetActive(false);
                     continue;
                 }
@@ -1054,7 +1054,7 @@ public class SaveGameManager : MonoBehaviour
 
     private void RestoreSiegeUnits(List<SiegeUnitSaveData> savedSiegeUnits)
     {
-        PlayerSiegeUnit[] existing = FindObjectsByType<PlayerSiegeUnit>(FindObjectsSortMode.None);
+        PlayerSiegeUnit[] existing = FindObjectsByType<PlayerSiegeUnit>();
         for (int i = 0; i < existing.Length; i++)
         {
             if (existing[i] != null) Destroy(existing[i].gameObject);
@@ -1123,7 +1123,7 @@ public class SaveGameManager : MonoBehaviour
 
     private void RestoreActiveEnemies(List<EnemyUnitSaveData> savedEnemies)
     {
-        EnemyUnit[] existing = FindObjectsByType<EnemyUnit>(FindObjectsSortMode.None);
+        EnemyUnit[] existing = FindObjectsByType<EnemyUnit>();
         for (int i = 0; i < existing.Length; i++)
         {
             if (existing[i] != null) Destroy(existing[i].gameObject);
@@ -1131,7 +1131,7 @@ public class SaveGameManager : MonoBehaviour
 
         if (savedEnemies == null || savedEnemies.Count == 0) return;
 
-        RaidManager rm = RaidManager.Instance != null ? RaidManager.Instance : FindFirstObjectByType<RaidManager>();
+        RaidManager rm = RaidManager.Instance != null ? RaidManager.Instance : FindAnyObjectByType<RaidManager>();
         if (rm == null) return;
 
         for (int i = 0; i < savedEnemies.Count; i++)
@@ -1166,7 +1166,7 @@ public class SaveGameManager : MonoBehaviour
     {
         if (villager == null || string.IsNullOrEmpty(workplaceId)) return;
 
-        SaveableEntity[] entities = FindObjectsByType<SaveableEntity>(FindObjectsSortMode.None);
+        SaveableEntity[] entities = FindObjectsByType<SaveableEntity>();
         for (int i = 0; i < entities.Length; i++)
         {
             SaveableEntity se = entities[i];
@@ -1337,7 +1337,7 @@ public class SaveGameManager : MonoBehaviour
 
         if (buildingDefinitions == null || buildingDefinitions.Count == 0)
         {
-            BuildBarHUD bar = FindFirstObjectByType<BuildBarHUD>();
+            BuildBarHUD bar = FindAnyObjectByType<BuildBarHUD>();
             if (bar != null && bar.buildings != null && bar.buildings.Count > 0)
             {
                 buildingDefinitions = new List<BuildingDefinition>(bar.buildings);

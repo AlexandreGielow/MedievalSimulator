@@ -46,7 +46,7 @@ public static class WaterWorksIntegratorTool
         int riverCount = 0;
         int pondCount = 0;
 
-        MeshRenderer[] renderers = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        MeshRenderer[] renderers = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include);
         for (int i = 0; i < renderers.Length; i++)
         {
             MeshRenderer mr = renderers[i];

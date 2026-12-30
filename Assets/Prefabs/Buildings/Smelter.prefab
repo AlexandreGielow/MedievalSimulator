@@ -18,7 +18,6 @@ GameObject:
   - component: {fileID: 5183843730135198927}
   - component: {fileID: 1800769504776074621}
   - component: {fileID: 8546565259483809410}
-  - component: {fileID: 1957715237453484630}
   m_Layer: 0
   m_Name: Smelter
   m_TagString: Untagged
@@ -222,25 +221,6 @@ MonoBehaviour:
   productionLimit: 0
   isRefiningActive: 0
   refiningProgress: 0
---- !u!114 &1957715237453484630
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 770283029135013375}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b27e50fd8a5dcc9429912eb62b78bd99, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::BuildingAmbientFX
-  chimneySmoke: {fileID: 0}
-  forgeSparks: {fileID: 0}
-  waterRipples: {fileID: 0}
-  baseSmokeRate: 4.5
-  winterSmokeMultiplier: 2
-  baseSparkRate: 7
-  baseRippleRate: 0.85
 --- !u!1 &2817293316893026863
 GameObject:
   m_ObjectHideFlags: 0
@@ -461,10 +441,10 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 6597902427396772393}
+  - {fileID: 884678457393341519}
   m_Father: {fileID: 8818898274587995687}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &452048154287364336
+--- !u!1001 &5877910499753569942
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -521,10 +501,10 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
---- !u!4 &6597902427396772393 stripped
+--- !u!4 &884678457393341519 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6761462330003245785, guid: 89b090b4e1c3d0e488aac085c3476ea7, type: 3}
-  m_PrefabInstance: {fileID: 452048154287364336}
+  m_PrefabInstance: {fileID: 5877910499753569942}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &8514638699934014050
 PrefabInstance:

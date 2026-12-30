@@ -130,7 +130,7 @@ public class RaidManager : MonoBehaviour
         float baselineRaiderPower = 100f * (12f * 0.5f + 1f); // 700 baseline power
         float totalPower = 0f;
 
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager v = villagers[i];
@@ -241,7 +241,7 @@ public class RaidManager : MonoBehaviour
             targetPos = EnemyUnit.ActiveEnemies[0].transform.position;
         }
 
-        RTSCameraController camCtrl = FindFirstObjectByType<RTSCameraController>();
+        RTSCameraController camCtrl = FindAnyObjectByType<RTSCameraController>();
         if (camCtrl != null)
         {
             camCtrl.FocusOnPosition(targetPos);
@@ -349,7 +349,7 @@ public class RaidManager : MonoBehaviour
         int ramsSpawned = 0;
         if (batteringRamPrefab != null)
         {
-            bool hasDefenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None).Length > 0;
+            bool hasDefenses = FindObjectsByType<DefensiveStructure>().Length > 0;
             bool shouldSpawnRam = waveNumber >= firstSiegeWave || (hasDefenses && waveNumber >= 2);
             if (shouldSpawnRam)
             {
@@ -411,7 +411,7 @@ public class RaidManager : MonoBehaviour
     /// <summary>
     /// Builds a balanced, escalating combined-arms warband across waves so raiders aren't just Footmen:
     /// - Wave 1: Footmen + Raider Archers + Spearmen
-    /// - Wave 2–3: Adds Shielded Raiders frontline + Archers + Spearmen
+    /// - Wave 2Ã¢â‚¬â€œ3: Adds Shielded Raiders frontline + Archers + Spearmen
     /// - Wave 4: Adds AP Raider Crossbowmen (Tier II+)
     /// - Wave 5+: Adds fast Raider Cavalry flankers
     /// - Wave 7+: Led by a mounted Tier III Raider Captain
@@ -538,7 +538,7 @@ public class RaidManager : MonoBehaviour
     {
         if (ActiveRaiderCount > 0) return 0;
 
-        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>();
         List<DefensiveStructure> damaged = new List<DefensiveStructure>(8);
         for (int i = 0; i < defenses.Length; i++)
         {
@@ -551,7 +551,7 @@ public class RaidManager : MonoBehaviour
 
         if (damaged.Count == 0) return 0;
 
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         int dispatched = 0;
 
         for (int i = 0; i < villagers.Length && dispatched < damaged.Count * 2; i++)
@@ -594,7 +594,7 @@ public class RaidManager : MonoBehaviour
             if (campGo != null) enemySpawnCamp = campGo.transform;
         }
 
-        BridgeStructure[] bridges = FindObjectsByType<BridgeStructure>(FindObjectsSortMode.None);
+        BridgeStructure[] bridges = FindObjectsByType<BridgeStructure>();
         bool hasBridge = bridges != null && bridges.Length > 0 && bridges[0] != null;
 
         // 1. Only spawn across the river at EnemySpawnCamp when a Wooden Bridge connects both banks.

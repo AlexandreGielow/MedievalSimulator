@@ -76,7 +76,7 @@ public static class BakeryPastureTavernSetupTool
             PrefabUtility.UnloadPrefabContents(root);
         }
 
-        StorageNode[] sceneNodes = Object.FindObjectsByType<StorageNode>(FindObjectsSortMode.None);
+        StorageNode[] sceneNodes = Object.FindObjectsByType<StorageNode>();
         for (int i = 0; i < sceneNodes.Length; i++)
         {
             StorageNode sn = sceneNodes[i];

@@ -53,7 +53,7 @@ public class VillageToastHUD : MonoBehaviour
     {
         if (Instance != null) return Instance;
 
-        VillageToastHUD existing = FindFirstObjectByType<VillageToastHUD>();
+        VillageToastHUD existing = FindAnyObjectByType<VillageToastHUD>();
         if (existing != null)
         {
             Instance = existing;
@@ -228,7 +228,7 @@ public class VillageToastHUD : MonoBehaviour
 
             // Close ('x') button
             Rect closeRect = new Rect(cardRect.xMax - 24f, cardRect.y + 4f, 20f, 20f);
-            bool clickedClose = GUI.Button(closeRect, "×", _closeStyle);
+            bool clickedClose = GUI.Button(closeRect, "Ã—", _closeStyle);
 
             bool hasTarget = item.focusWorldPos.HasValue || (item.focusVillager != null && item.focusVillager.IsAlive);
 
@@ -276,7 +276,7 @@ public class VillageToastHUD : MonoBehaviour
         if (item.focusVillager != null && item.focusVillager.IsAlive)
         {
             worldPos = item.focusVillager.transform.position;
-            RTSUnitSelector selector = FindFirstObjectByType<RTSUnitSelector>();
+            RTSUnitSelector selector = FindAnyObjectByType<RTSUnitSelector>();
             if (selector != null)
             {
                 selector.SelectUnits(new List<RTSVillager> { item.focusVillager });
@@ -285,7 +285,7 @@ public class VillageToastHUD : MonoBehaviour
 
         if (worldPos.HasValue)
         {
-            RTSCameraController cam = FindFirstObjectByType<RTSCameraController>();
+            RTSCameraController cam = FindAnyObjectByType<RTSCameraController>();
             if (cam != null)
             {
                 cam.FocusOnPosition(worldPos.Value);

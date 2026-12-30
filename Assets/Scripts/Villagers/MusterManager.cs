@@ -36,7 +36,7 @@ public class MusterManager : MonoBehaviour
     {
         get
         {
-            RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+            RTSVillager[] all = FindObjectsByType<RTSVillager>();
             for (int i = 0; i < all.Length; i++)
             {
                 if (all[i] != null && all[i].IsAlive && all[i].IsMustered)
@@ -54,7 +54,7 @@ public class MusterManager : MonoBehaviour
         get
         {
             int count = 0;
-            RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+            RTSVillager[] all = FindObjectsByType<RTSVillager>();
             for (int i = 0; i < all.Length; i++)
             {
                 if (all[i] != null && all[i].IsAlive && all[i].IsMustered)
@@ -190,7 +190,7 @@ public class MusterManager : MonoBehaviour
         // 2. Otherwise pull all trained militia (Melee, Archery, or Cavalry Lv.2+).
         if (_pendingRoster.Count == 0)
         {
-            RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+            RTSVillager[] all = FindObjectsByType<RTSVillager>();
             for (int i = 0; i < all.Length; i++)
             {
                 RTSVillager v = all[i];
@@ -242,7 +242,7 @@ public class MusterManager : MonoBehaviour
         string groupLabel = usedSelection
             ? "selected unit(s)"
             : (usedLevyFallback ? "villager(s) (Peasant Levy)" : "trained militia");
-        InventoryHUD.ShowStatusMessage($"Mustered {_pendingRoster.Count} {groupLabel} — Right-click to form up!", 3.2f);
+        InventoryHUD.ShowStatusMessage($"Mustered {_pendingRoster.Count} {groupLabel} â€” Right-click to form up!", 3.2f);
     }
 
     public void CancelMusterTargeting()
@@ -260,7 +260,7 @@ public class MusterManager : MonoBehaviour
         CancelMusterTargeting();
 
         int stoodDown = 0;
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < all.Length; i++)
         {
             if (all[i] != null && all[i].IsMustered)

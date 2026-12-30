@@ -222,7 +222,7 @@ public class InventoryHUD : MonoBehaviour
 
         if (unitSelector == null)
         {
-            unitSelector = FindFirstObjectByType<RTSUnitSelector>();
+            unitSelector = FindAnyObjectByType<RTSUnitSelector>();
         }
     }
 
@@ -358,7 +358,7 @@ public class InventoryHUD : MonoBehaviour
 
     private void BindTimeAndImmigration()
     {
-        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
+        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
         if (tm != null)
         {
             tm.OnDayChanged -= HandleDayChanged;
@@ -367,7 +367,7 @@ public class InventoryHUD : MonoBehaviour
             _currentDay = tm.currentDay;
         }
 
-        ImmigrationManager imm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindFirstObjectByType<ImmigrationManager>();
+        ImmigrationManager imm = ImmigrationManager.Instance != null ? ImmigrationManager.Instance : FindAnyObjectByType<ImmigrationManager>();
         if (imm != null)
         {
             imm.OnPopulationOrHousingChanged -= HandlePopOrHousingChanged;
@@ -936,7 +936,7 @@ public class InventoryHUD : MonoBehaviour
         DrawAoeResourceCell(resBtnRect.x + 132f, resBtnRect.y + 5f, _iconIron,  _iron,         new Color(0.70f, 0.84f, 0.98f));
         DrawAoeResourceCell(resBtnRect.x + 194f, resBtnRect.y + 5f, _iconFood,  displayedFood, starving ? new Color(1f, 0.42f, 0.38f) : new Color(0.66f, 0.96f, 0.60f));
         DrawAoeResourceCell(resBtnRect.x + 256f, resBtnRect.y + 5f, _iconGold,  _gold,         new Color(1.00f, 0.86f, 0.30f));
-        GUI.Label(new Rect(resBtnRect.xMax - 20f, resBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Resources ? "▲" : "▼", _aoeValStyle);
+        GUI.Label(new Rect(resBtnRect.xMax - 20f, resBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Resources ? "Ã¢â€“Â²" : "Ã¢â€“Â¼", _aoeValStyle);
 
         Rect armsBtnRect = new Rect(358f, 4f, 92f, 28f);
         GUI.backgroundColor = _openDropdown == TopDropdownTab.Arms ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
@@ -945,7 +945,7 @@ public class InventoryHUD : MonoBehaviour
             _openDropdown = _openDropdown == TopDropdownTab.Arms ? TopDropdownTab.None : TopDropdownTab.Arms;
         }
         DrawAoeResourceCell(armsBtnRect.x + 8f, armsBtnRect.y + 5f, _iconArms, totalArms, new Color(0.86f, 0.90f, 0.96f));
-        GUI.Label(new Rect(armsBtnRect.xMax - 20f, armsBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Arms ? "▲" : "▼", _aoeValStyle);
+        GUI.Label(new Rect(armsBtnRect.xMax - 20f, armsBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Arms ? "Ã¢â€“Â²" : "Ã¢â€“Â¼", _aoeValStyle);
 
         Rect popBtnRect = new Rect(456f, 4f, 108f, 28f);
         GUI.backgroundColor = _openDropdown == TopDropdownTab.Population ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
@@ -958,7 +958,7 @@ public class InventoryHUD : MonoBehaviour
         GUI.contentColor = _currentPop >= _housingCap ? new Color(1f, 0.78f, 0.36f) : new Color(0.95f, 0.94f, 0.88f);
         GUI.Label(new Rect(popBtnRect.x + 30f, popBtnRect.y + 4f, 56f, 20f), $"{_currentPop}/{_housingCap}", _aoeValStyle);
         GUI.contentColor = prevPopCol;
-        GUI.Label(new Rect(popBtnRect.xMax - 20f, popBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Population ? "▲" : "▼", _aoeValStyle);
+        GUI.Label(new Rect(popBtnRect.xMax - 20f, popBtnRect.y + 4f, 16f, 20f), _openDropdown == TopDropdownTab.Population ? "Ã¢â€“Â²" : "Ã¢â€“Â¼", _aoeValStyle);
         GUI.backgroundColor = prevPillBg;
 
         // Top-bar inline status summary (Calendar | Approval | Next Raid)
@@ -975,6 +975,14 @@ public class InventoryHUD : MonoBehaviour
         string approvalInline = approvalMgr != null
             ? $"  |  Appr: <color={(approvalMgr.Approval >= 75 ? "#6BE07B" : (approvalMgr.Approval >= 45 ? "#F5E8C8" : (approvalMgr.Approval >= 25 ? "#FFC857" : "#FF5C54")))}>{approvalMgr.Approval}%</color>"
             : string.Empty;
+        string settlerSuffix = string.Empty;
+        ImmigrationManager immHud = ResolveManager(ref _cachedImmMgr, ImmigrationManager.Instance);
+        if (immHud != null)
+        {
+            string immLabel = immHud.GetNextImmigrantCountdownLabel(out bool immPaused);
+            string immColor = immPaused ? "#FFC857" : "#9CE6A8";
+            settlerSuffix = $"  |  <color={immColor}>{immLabel}</color>";
+        }
         string merchantSuffix = TradingPostBuilding.IsAnyMerchantPresent() ? "  |  <color=#FFD966>Merchant!</color>" : string.Empty;
         string raidTimerSuffix = raidMgr != null ? $"  |  <color=#FF9988>{raidMgr.GetNextRaidCountdownLabel()}</color>" : string.Empty;
         if (raidMgr != null && raidMgr.ActiveRaiderCount > 0)
@@ -984,7 +992,7 @@ public class InventoryHUD : MonoBehaviour
 
         bool prevSubRich = _subLabelStyle.richText;
         _subLabelStyle.richText = true;
-        GUI.Label(new Rect(572f, 8f, Mathf.Max(200f, Screen.width - 788f), 22f), $"{seasonPrefix}{approvalInline}{merchantSuffix}{raidTimerSuffix}", _subLabelStyle);
+        GUI.Label(new Rect(572f, 8f, Mathf.Max(200f, Screen.width - 788f), 22f), $"{seasonPrefix}{approvalInline}{settlerSuffix}{merchantSuffix}{raidTimerSuffix}", _subLabelStyle);
         _subLabelStyle.richText = prevSubRich;
 
         // Clickable Idle Villager badge on the right side of the top bar (left of Menu Esc button).
@@ -995,7 +1003,7 @@ public class InventoryHUD : MonoBehaviour
         GUI.contentColor = idleCount > 0 ? new Color(1.0f, 0.96f, 0.82f, 1f) : new Color(0.75f, 0.75f, 0.78f, 0.9f);
         if (GUI.Button(new Rect(Screen.width - 210f, 4f, 92f, 28f), $"Idle: {idleCount} (I)", _buttonStyle))
         {
-            if (unitSelector == null) unitSelector = FindFirstObjectByType<RTSUnitSelector>();
+            if (unitSelector == null) unitSelector = FindAnyObjectByType<RTSUnitSelector>();
             if (unitSelector != null) unitSelector.FocusNextIdleVillager();
         }
         GUI.backgroundColor = prevIdleBg;
@@ -1016,11 +1024,14 @@ public class InventoryHUD : MonoBehaviour
         float btnX = 14f;
         if (tm != null)
         {
+            bool prevSpdEn = GUI.enabled;
+            GUI.enabled = !TimeManager.IsSpeedLockedByLan;
             string speedLabel = $"Speed: {tm.GetSpeedLabel()}";
             if (GUI.Button(new Rect(btnX, btnY, 106f, 28f), speedLabel, _buttonStyle))
             {
                 tm.CycleSpeed();
             }
+            GUI.enabled = prevSpdEn;
 
             btnX += 112f;
         }
@@ -1136,7 +1147,7 @@ public class InventoryHUD : MonoBehaviour
 
             int activeCount = raidMgr.ActiveRaiderCount;
             string countText = activeCount > 0 ? $"{activeCount} raiders active" : $"{raidMgr.LastRaidWaveSize} raiders spotted";
-            string bannerLabel = $"! RAID WAVE {raidMgr.WaveNumber}  —  {countText} ({raidMgr.LastRaidDirectionLabel})  [Click to Focus]";
+            string bannerLabel = $"! RAID WAVE {raidMgr.WaveNumber}  Ã¢â‚¬â€  {countText} ({raidMgr.LastRaidDirectionLabel})  [Click to Focus]";
             if (GUI.Button(bannerRect, bannerLabel, _buttonStyle))
             {
                 raidMgr.FocusCameraOnLastRaid();
@@ -1470,7 +1481,7 @@ public class InventoryHUD : MonoBehaviour
             }
             if (hasStoneCamp)
             {
-                panelHeight += 54f;
+                panelHeight += 82f;
             }
             if (hasPasture)
             {
@@ -2315,6 +2326,11 @@ public class InventoryHUD : MonoBehaviour
                 }
                 GUI.enabled = prevSEn;
                 y += 26f;
+                if (GUI.Button(new Rect(28f, y, 284f, 22f), $"Mine Target: {_selectedLandmarkStoneCamp.GetTargetModeLabel()}", _buttonStyle))
+                {
+                    _selectedLandmarkStoneCamp.CycleTargetMode();
+                }
+                y += 26f;
                 GUI.Label(new Rect(28f, y, 296f, 20f), $"Assigned: {_selectedLandmarkStoneCamp.GetAssignedMinersLabel()}", _skillsLabelStyle);
                 y += 22f;
             }
@@ -2360,7 +2376,7 @@ public class InventoryHUD : MonoBehaviour
                 {
                     Color prevCol = GUI.contentColor;
                     GUI.contentColor = new Color(0.55f, 0.92f, 0.58f);
-                    GUI.Label(new Rect(28f, y, 296f, 22f), $"ACTIVE — Unlimited {_selectedLandmarkMiningPit.MinedResource} Mine", _subLabelStyle);
+                    GUI.Label(new Rect(28f, y, 296f, 22f), $"ACTIVE Ã¢â‚¬â€ Unlimited {_selectedLandmarkMiningPit.MinedResource} Mine", _subLabelStyle);
                     GUI.contentColor = prevCol;
                     y += 24f;
                     GUI.Label(new Rect(28f, y, 296f, 20f), "Right-click with villagers to mine indefinitely", _skillsLabelStyle);
@@ -2368,7 +2384,7 @@ public class InventoryHUD : MonoBehaviour
                 }
                 else
                 {
-                    GUI.Label(new Rect(28f, y, 296f, 20f), "Sealed Shaft — Pay 50 Gold to activate unlimited mining", _skillsLabelStyle);
+                    GUI.Label(new Rect(28f, y, 296f, 20f), "Sealed Shaft Ã¢â‚¬â€ Pay 50 Gold to activate unlimited mining", _skillsLabelStyle);
                     y += 22f;
 
                     bool canPay = _selectedLandmarkMiningPit.CanAffordActivation();
@@ -2795,7 +2811,7 @@ public class InventoryHUD : MonoBehaviour
             string atkLabel = _hoveredEnemy.isSiegeRam ? "SIEGE" : "ATK";
             string apTag = _hoveredEnemy.raiderRole == RaiderRole.RaiderCrossbowman ? " (+4 AP)" : string.Empty;
             string badge = $"<color={_hoveredEnemy.GetTierBadgeHex()}><b>[{_hoveredEnemy.GetTierRoman()}]</b></color>";
-            line1 = $"<color=#FF5E45><b>HOSTILE</b></color>  {_hoveredEnemy.GetTieredRoleName(includeBadge: false)} {badge} — HP {curHp}/{maxHp} | {atkLabel} {atk}{apTag} | PWR {_hoveredEnemy.PowerScore}";
+            line1 = $"<color=#FF5E45><b>HOSTILE</b></color>  {_hoveredEnemy.GetTieredRoleName(includeBadge: false)} {badge} Ã¢â‚¬â€ HP {curHp}/{maxHp} | {atkLabel} {atk}{apTag} | PWR {_hoveredEnemy.PowerScore}";
             line2 = BuildCombatComparisonLine(_hoveredEnemy.gameObject, _hoveredEnemy.PowerScore);
             plateW = 430f;
         }
@@ -2807,7 +2823,7 @@ public class InventoryHUD : MonoBehaviour
             bool isHostile = FactionUtility.IsHostile(GameCommandDispatcher.LocalPlayerFactionId, _hoveredSiege.factionId);
             string tag = isHostile ? "<color=#FF5E45><b>HOSTILE</b></color>" : "<color=#8CD4FF><b>SIEGE</b></color>";
             string badge = $"<color={_hoveredSiege.GetTierBadgeHex()}><b>[{_hoveredSiege.GetTierRoman()}]</b></color>";
-            line1 = $"{tag}  {_hoveredSiege.DisplayName} {badge} — HP {curHp}/{maxHp} | SIEGE {_hoveredSiege.siegeDamage} | PWR {_hoveredSiege.PowerScore}";
+            line1 = $"{tag}  {_hoveredSiege.DisplayName} {badge} Ã¢â‚¬â€ HP {curHp}/{maxHp} | SIEGE {_hoveredSiege.siegeDamage} | PWR {_hoveredSiege.PowerScore}";
             if (isHostile)
             {
                 line2 = BuildCombatComparisonLine(_hoveredSiege.gameObject, _hoveredSiege.PowerScore);
@@ -2828,7 +2844,7 @@ public class InventoryHUD : MonoBehaviour
                 string roman = tierNum >= 3 ? "III" : (tierNum == 2 ? "II" : "I");
                 string apTag = cs.ArmorPenetration > 0 ? $" (+{cs.ArmorPenetration} AP)" : string.Empty;
                 string roleBase = cs.GetRoleLabel().Replace($" [{roman}]", string.Empty);
-                line1 = $"{prefix}{roleBase} <color={tierHex}><b>[{roman}]</b></color> — HP {hpVal} | ATK {cs.EffectiveAttack}{apTag} | PWR {cs.PowerScore}";
+                line1 = $"{prefix}{roleBase} <color={tierHex}><b>[{roman}]</b></color> Ã¢â‚¬â€ HP {hpVal} | ATK {cs.EffectiveAttack}{apTag} | PWR {cs.PowerScore}";
                 if (isHostile)
                 {
                     line2 = BuildCombatComparisonLine(_hoveredVillager.gameObject, cs.PowerScore);
@@ -2838,7 +2854,7 @@ public class InventoryHUD : MonoBehaviour
             else
             {
                 string role = _hoveredVillager.HasCartUpgrade ? "Hauler (Cart)" : "Villager";
-                line1 = $"{prefix}{_hoveredVillager.name} — {role} ({_hoveredVillager.GetStatusLabel()})";
+                line1 = $"{prefix}{_hoveredVillager.name} Ã¢â‚¬â€ {role} ({_hoveredVillager.GetStatusLabel()})";
                 plateW = 326f;
             }
         }
@@ -2924,7 +2940,7 @@ public class InventoryHUD : MonoBehaviour
         }
         else if (_openDropdown == TopDropdownTab.Population)
         {
-            RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+            RTSVillager[] all = FindObjectsByType<RTSVillager>();
             int civIdle = 0, civWork = 0;
             List<RTSVillager> swordsmen = new List<RTSVillager>();
             List<RTSVillager> spearmen = new List<RTSVillager>();
@@ -2957,10 +2973,10 @@ public class InventoryHUD : MonoBehaviour
             GUI.Box(r, GUIContent.none, _boxStyle);
 
             float y = r.y + 8f;
-            GUI.Label(new Rect(r.x + 10f, y, 256f, 20f), $"CIVILIANS ({civIdle + civWork}) — Idle: {civIdle}  Work: {civWork}", _skillsLabelStyle); y += 22f;
+            GUI.Label(new Rect(r.x + 10f, y, 256f, 20f), $"CIVILIANS ({civIdle + civWork}) Ã¢â‚¬â€ Idle: {civIdle}  Work: {civWork}", _skillsLabelStyle); y += 22f;
             if (GUI.Button(new Rect(r.x + 10f, y, 256f, 24f), $"Jump to Idle Villager ({civIdle})", _buttonStyle))
             {
-                if (unitSelector == null) unitSelector = FindFirstObjectByType<RTSUnitSelector>();
+                if (unitSelector == null) unitSelector = FindAnyObjectByType<RTSUnitSelector>();
                 unitSelector?.FocusNextIdleVillager();
                 _openDropdown = TopDropdownTab.None;
             }
@@ -2981,7 +2997,7 @@ public class InventoryHUD : MonoBehaviour
         GUI.enabled = units.Count > 0;
         if (GUI.Button(new Rect(x, y, w, 24f), label, _buttonStyle))
         {
-            if (unitSelector == null) unitSelector = FindFirstObjectByType<RTSUnitSelector>();
+            if (unitSelector == null) unitSelector = FindAnyObjectByType<RTSUnitSelector>();
             if (unitSelector != null)
             {
                 unitSelector.SelectUnits(units);
@@ -3137,7 +3153,7 @@ public class InventoryHUD : MonoBehaviour
             Vector3 sp = cam.WorldToScreenPoint(n.transform.position + Vector3.up * yOff);
             if (sp.z <= 0f || sp.x < 0f || sp.x > Screen.width || sp.y < 0f || sp.y > Screen.height) continue;
 
-            string tag = n.isUnlimited ? $"{n.resourceType}: ∞" : $"{n.resourceType}: {n.remainingYield}";
+            string tag = n.isUnlimited ? $"{n.resourceType}: Ã¢Ë†Å¾" : $"{n.resourceType}: {n.remainingYield}";
             const float tagW = 84f;
             const float tagH = 18f;
             Rect r = new Rect(sp.x - tagW * 0.5f, Screen.height - sp.y - tagH * 0.5f, tagW, tagH);
@@ -3239,7 +3255,7 @@ public class InventoryHUD : MonoBehaviour
         {
             limit += 5;
         }
-        if (GUI.Button(new Rect(286f, y, 28f, 22f), "∞", _buttonStyle))
+        if (GUI.Button(new Rect(286f, y, 28f, 22f), "Ã¢Ë†Å¾", _buttonStyle))
         {
             limit = 0;
         }
@@ -3249,7 +3265,7 @@ public class InventoryHUD : MonoBehaviour
     private void DrawAltBuildingWorkerBadges(Camera cam, Vector3 camPos)
     {
         EnsureResourceIcons();
-        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>();
         for (int i = 0; i < landmarks.Length; i++)
         {
             LandmarkInfo lm = landmarks[i];

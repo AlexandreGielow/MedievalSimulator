@@ -78,7 +78,7 @@ public static class StorageHouseSetupTool
         }
 
         // Update any existing Granary instances in the open scene.
-        StorageNode[] sceneNodes = Object.FindObjectsByType<StorageNode>(FindObjectsSortMode.None);
+        StorageNode[] sceneNodes = Object.FindObjectsByType<StorageNode>();
         for (int i = 0; i < sceneNodes.Length; i++)
         {
             StorageNode sn = sceneNodes[i];

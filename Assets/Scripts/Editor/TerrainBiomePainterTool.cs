@@ -213,7 +213,7 @@ public static class TerrainBiomePainterTool
 
         string yughuesNote = yughuesLayersWired > 0
             ? $"wired {yughuesLayersWired}/5 Yughues ground materials (resized {resizedTextures} texture(s) to <=1024px)"
-            : "Yughues pack not found in Assets/ yet — painted full 7-layer biome splatmap using fallback textures (re-run after importing Yughues to swap textures automatically!)";
+            : "Yughues pack not found in Assets/ yet â€” painted full 7-layer biome splatmap using fallback textures (re-run after importing Yughues to swap textures automatically!)";
 
         Debug.Log($"[TerrainBiomePainterTool] Done! {yughuesNote} | Trees={treePositions.Count}, ForestCells={forestCells}, CliffCells={cliffCells}, DesertCells={desertCells}. Layer 3 (TL_DirtRoad) preserved.");
     }
@@ -321,7 +321,7 @@ public static class TerrainBiomePainterTool
     private static List<Vector2> CollectAllTreeXZ()
     {
         List<Vector2> list = new List<Vector2>(256);
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>();
         for (int i = 0; i < nodes.Length; i++)
         {
             HarvestableNode n = nodes[i];

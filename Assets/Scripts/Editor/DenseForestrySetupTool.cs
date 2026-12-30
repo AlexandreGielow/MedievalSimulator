@@ -70,7 +70,7 @@ public static class DenseForestrySetupTool
         }
 
         // 5. Rebake NavMeshSurface(s) so new trees carve cleanly.
-        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>();
         for (int i = 0; i < surfaces.Length; i++)
         {
             if (surfaces[i] != null)
@@ -108,7 +108,7 @@ public static class DenseForestrySetupTool
 
     private static int UpgradeExistingTreeYields(GameObject stumpPrefab)
     {
-        HarvestableTree[] trees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableTree[] trees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include);
         int updated = 0;
 
         for (int i = 0; i < trees.Length; i++)
@@ -176,7 +176,7 @@ public static class DenseForestrySetupTool
         List<Vector2> occupiedResources = new List<Vector2>(64);
         List<Vector2> occupiedBuildings = new List<Vector2>(64);
 
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] == null) continue;
@@ -191,7 +191,7 @@ public static class DenseForestrySetupTool
             }
         }
 
-        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include);
         for (int i = 0; i < landmarks.Length; i++)
         {
             if (landmarks[i] == null) continue;

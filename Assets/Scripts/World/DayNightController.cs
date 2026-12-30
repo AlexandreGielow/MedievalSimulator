@@ -17,6 +17,10 @@ public class DayNightController : MonoBehaviour
 
     [Header("Sun Orientation")]
     public float sunYawOffset = -35f;
+    public const string PrefDayNightCycleKey = "MS_Gameplay_DayNightCycle";
+    [Tooltip("When disabled, locks visual lighting to bright golden afternoon daylight while calendar days still advance.")]
+    public bool enableDayNightCycle = true;
+    [Range(0.28f, 0.68f)] public float fixedDaylightTimeOfDay = 0.42f;
 
     [Header("Lighting Curves & Gradients")]
     public Gradient sunColorGradient;
@@ -28,7 +32,12 @@ public class DayNightController : MonoBehaviour
     public bool enableSeasonalTinting = true;
     public bool enableAtmosphericFog = true;
     public bool controlFogDensity = true;
-    [Range(0.0005f, 0.015f)] public float baseFogDensity = 0.0045f;
+    [Range(0.0005f, 0.015f)] public float baseFogDensity = 0.0026f;
+
+    [Header("Stylized Trilight Ground-Bounce Tints")]
+    public Color trilightSkyTint = new Color(0.76f, 0.89f, 1.08f, 1f);
+    public Color trilightEquatorTint = new Color(0.96f, 0.94f, 0.89f, 1f);
+    public Color trilightGroundBounceTint = new Color(0.64f, 0.58f, 0.41f, 1f);
 
     [Header("Moving Cloud Shadows (URP Light Cookie)")]
     public bool enableCloudShadows = true;
@@ -56,8 +65,17 @@ public class DayNightController : MonoBehaviour
         }
 
         Instance = this;
+        enableDayNightCycle = PlayerPrefs.GetInt(PrefDayNightCycleKey, 1) != 0;
         EnsureDefaultCurves();
         ResolveReferences();
+    }
+
+    public void SetDayNightCycleEnabled(bool enabled)
+    {
+        enableDayNightCycle = enabled;
+        PlayerPrefs.SetInt(PrefDayNightCycleKey, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+        ApplyLightingImmediate();
     }
 
     private void Start()
@@ -126,7 +144,7 @@ public class DayNightController : MonoBehaviour
 
     public void ApplyLighting(float t)
     {
-        t = Mathf.Repeat(t, 1f);
+        t = enableDayNightCycle ? Mathf.Repeat(t, 1f) : Mathf.Clamp01(fixedDaylightTimeOfDay);
 
         GetSeasonalModifiers(
             out Color sunTint,
@@ -189,12 +207,12 @@ public class DayNightController : MonoBehaviour
             UpdateCloudShadowScroll();
         }
 
-        // Balance warm directional sunlight against cooler Trilight sky/equator/ground ambient fill.
+        // Balance warm directional sunlight against cooler Trilight sky fill & warm earthy ground-bounce light.
         Color ambientBase = ambientColorGradient.Evaluate(t) * ambientTint;
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = ambientBase * new Color(0.92f, 1.00f, 1.14f);
-        RenderSettings.ambientEquatorColor = ambientBase * new Color(1.00f, 0.96f, 0.92f);
-        RenderSettings.ambientGroundColor = ambientBase * new Color(0.54f, 0.52f, 0.46f);
+        RenderSettings.ambientSkyColor = ambientBase * trilightSkyTint;
+        RenderSettings.ambientEquatorColor = ambientBase * trilightEquatorTint;
+        RenderSettings.ambientGroundColor = ambientBase * trilightGroundBounceTint;
 
         RenderSettings.fog = enableAtmosphericFog;
         if (enableAtmosphericFog)
@@ -370,12 +388,12 @@ public class DayNightController : MonoBehaviour
     {
         if (timeManager == null)
         {
-            timeManager = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
+            timeManager = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
         }
 
         if (sunLight == null)
         {
-            Light[] lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+            Light[] lights = FindObjectsByType<Light>();
             for (int i = 0; i < lights.Length; i++)
             {
                 if (lights[i].type == LightType.Directional)

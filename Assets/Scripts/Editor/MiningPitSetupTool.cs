@@ -45,7 +45,7 @@ public static class MiningPitSetupTool
     private static int UpgradeMineralNodesInScene()
     {
         int count = 0;
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             HarvestableNode n = nodes[i];

@@ -58,7 +58,7 @@ public static class Batch10QAVerifierTool
         Check("EnemySpawnCamp (NE P2 Anchor)", enemyCamp != null,
             enemyCamp != null ? $"{enemyCamp.transform.position}" : "Missing");
 
-        NavMeshSurface[] navSurfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+        NavMeshSurface[] navSurfaces = Object.FindObjectsByType<NavMeshSurface>();
         bool hasBakedNav = false;
         for (int i = 0; i < navSurfaces.Length; i++)
             if (navSurfaces[i] != null && navSurfaces[i].navMeshData != null) hasBakedNav = true;
@@ -89,7 +89,7 @@ public static class Batch10QAVerifierTool
 
         // 6. Missing Scripts Audit across active scene
         int missingScripts = 0;
-        GameObject[] allGos = Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        GameObject[] allGos = Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include);
         for (int i = 0; i < allGos.Length; i++)
         {
             missingScripts += GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(allGos[i]);

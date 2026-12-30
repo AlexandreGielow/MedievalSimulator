@@ -18,12 +18,13 @@ public class TacticalMinimapHUD : MonoBehaviour
     public float marginRight = 16f;
     public float marginBottom = 16f;
     public bool isExpanded = true;
+    public bool isLargeMap = false;
 
     [Header("World Bounds (Auto-synced from Terrain)")]
     public Vector2 worldMinXZ = new Vector2(-64f, -64f);
     public Vector2 worldMaxXZ = new Vector2(64f, 64f);
 
-    private const int MapResolution = 128;
+    private const int MapResolution = 256;
 
     private Texture2D _terrainMapTex;
     private Texture2D _frameBgTex;
@@ -52,7 +53,7 @@ public class TacticalMinimapHUD : MonoBehaviour
     public static TacticalMinimapHUD EnsureInstance()
     {
         if (Instance != null) return Instance;
-        TacticalMinimapHUD existing = FindFirstObjectByType<TacticalMinimapHUD>();
+        TacticalMinimapHUD existing = FindAnyObjectByType<TacticalMinimapHUD>();
         if (existing != null)
         {
             Instance = existing;
@@ -108,12 +109,31 @@ public class TacticalMinimapHUD : MonoBehaviour
     private void Update()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.nKey.wasPressedThisFrame)
+        if (keyboard != null)
         {
-            isExpanded = !isExpanded;
+            if (keyboard.nKey.wasPressedThisFrame)
+            {
+                if (isLargeMap)
+                {
+                    isLargeMap = false;
+                }
+                else
+                {
+                    isExpanded = !isExpanded;
+                }
+            }
+            else if (keyboard.mKey.wasPressedThisFrame)
+            {
+                isLargeMap = !isLargeMap;
+                if (isLargeMap) isExpanded = true;
+            }
+            else if (isLargeMap && keyboard.escapeKey.wasPressedThisFrame)
+            {
+                isLargeMap = false;
+            }
         }
 
-        if (isExpanded && Time.unscaledTime >= _nextMarkerRefreshTime)
+        if ((isExpanded || isLargeMap) && Time.unscaledTime >= _nextMarkerRefreshTime)
         {
             _nextMarkerRefreshTime = Time.unscaledTime + 0.45f;
             RefreshCachedMarkers();
@@ -134,9 +154,9 @@ public class TacticalMinimapHUD : MonoBehaviour
         const float headerH = 22f;
         const float legendH = 18f;
 
-        if (!isExpanded)
+        if (!isExpanded && !isLargeMap)
         {
-            float collapsedW = 138f;
+            float collapsedW = 148f;
             float collapsedH = 28f;
             _activePanelRect = new Rect(
                 Screen.width - collapsedW - marginRight,
@@ -145,33 +165,60 @@ public class TacticalMinimapHUD : MonoBehaviour
                 collapsedH);
             _hasActiveRect = true;
 
-            if (GUI.Button(_activePanelRect, "Valley Map [N]", _headerStyle))
+            if (GUI.Button(_activePanelRect, "Valley Map [N/M]", _headerStyle))
             {
                 isExpanded = true;
             }
             return;
         }
 
-        float panelW = mapSize + pad * 2f;
-        float panelH = headerH + mapSize + legendH + pad * 3f;
-        _activePanelRect = new Rect(
-            Screen.width - panelW - marginRight,
-            Screen.height - panelH - marginBottom,
-            panelW,
-            panelH);
+        float currentMapSize = isLargeMap
+            ? Mathf.Clamp(Mathf.Min(Screen.width, Screen.height) * 0.72f, 340f, 640f)
+            : mapSize;
+
+        float panelW = currentMapSize + pad * 2f;
+        float panelH = headerH + currentMapSize + legendH + pad * 3f;
+
+        if (isLargeMap)
+        {
+            _activePanelRect = new Rect(
+                (Screen.width - panelW) * 0.5f,
+                (Screen.height - panelH) * 0.5f,
+                panelW,
+                panelH);
+        }
+        else
+        {
+            _activePanelRect = new Rect(
+                Screen.width - panelW - marginRight,
+                Screen.height - panelH - marginBottom,
+                panelW,
+                panelH);
+        }
         _hasActiveRect = true;
 
         GUI.Box(_activePanelRect, GUIContent.none, _frameStyle);
 
-        // Clickable header bar to collapse minimap.
-        Rect headerRect = new Rect(_activePanelRect.x + pad, _activePanelRect.y + pad, mapSize, headerH);
-        if (GUI.Button(headerRect, "Valley Map [N]  (Click to Pan)", _headerStyle))
+        // Header bar: main title collapses (or closes large map), right-side [+] / [-] button toggles Big Map [M].
+        float toggleBtnW = isLargeMap ? 88f : 32f;
+        Rect headerRect = new Rect(_activePanelRect.x + pad, _activePanelRect.y + pad, currentMapSize - toggleBtnW - 4f, headerH);
+        string headerLabel = isLargeMap ? "Valley Map Ã¢â‚¬â€ Tactical View (Click to Pan)" : "Valley Map [N]";
+        if (GUI.Button(headerRect, headerLabel, _headerStyle))
         {
-            isExpanded = false;
+            if (isLargeMap) isLargeMap = false;
+            else isExpanded = false;
             return;
         }
 
-        _activeMapRect = new Rect(_activePanelRect.x + pad, headerRect.yMax + 4f, mapSize, mapSize);
+        Rect sizeBtnRect = new Rect(headerRect.xMax + 4f, headerRect.y, toggleBtnW, headerH);
+        string sizeBtnLabel = isLargeMap ? "Shrink [M]" : "[+]";
+        if (GUI.Button(sizeBtnRect, sizeBtnLabel, _headerStyle))
+        {
+            isLargeMap = !isLargeMap;
+            return;
+        }
+
+        _activeMapRect = new Rect(_activePanelRect.x + pad, headerRect.yMax + 4f, currentMapSize, currentMapSize);
         float camYaw = GetCameraYawDegrees();
 
         // Keep the minimap locked cleanly North-Up inside its frame (no IMGUI rotation spill outside borders).
@@ -197,8 +244,8 @@ public class TacticalMinimapHUD : MonoBehaviour
         DrawNorthIndicator(0f);
 
         // Compact bottom legend.
-        Rect legendRect = new Rect(_activePanelRect.x + pad, _activeMapRect.yMax + 2f, mapSize, legendH);
-        GUI.Label(legendRect, "<color=#FFD233>■</color>Gold <color=#8EA6C2>■</color>Iron <color=#E6D2A2>■</color>Town <color=#FF3B30>■</color>Raid", _legendStyle);
+        Rect legendRect = new Rect(_activePanelRect.x + pad, _activeMapRect.yMax + 2f, currentMapSize, legendH);
+        GUI.Label(legendRect, "<color=#FFD233>Ã¢â€“Â </color>Gold <color=#8EA6C2>Ã¢â€“Â </color>Iron <color=#E6D2A2>Ã¢â€“Â </color>Town <color=#FF3B30>Ã¢â€“Â </color>Raid", _legendStyle);
 
         // Handle click & drag camera panning on the North-Up minimap.
         HandleMapMouseInput(0f);
@@ -206,7 +253,7 @@ public class TacticalMinimapHUD : MonoBehaviour
 
     private float GetCameraYawDegrees()
     {
-        RTSCameraController camCtrl = FindFirstObjectByType<RTSCameraController>();
+        RTSCameraController camCtrl = FindAnyObjectByType<RTSCameraController>();
         if (camCtrl != null) return camCtrl.transform.eulerAngles.y;
         return Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
     }
@@ -250,7 +297,7 @@ public class TacticalMinimapHUD : MonoBehaviour
         float wx = Mathf.Lerp(worldMinXZ.x, worldMaxXZ.x, u);
         float wz = Mathf.Lerp(worldMinXZ.y, worldMaxXZ.y, v);
 
-        RTSCameraController camCtrl = FindFirstObjectByType<RTSCameraController>();
+        RTSCameraController camCtrl = FindAnyObjectByType<RTSCameraController>();
         if (camCtrl != null)
         {
             camCtrl.FocusOnPosition(new Vector3(wx, 0f, wz));
@@ -301,7 +348,7 @@ public class TacticalMinimapHUD : MonoBehaviour
 
     private void DrawCameraIndicator(float camYaw)
     {
-        RTSCameraController camCtrl = FindFirstObjectByType<RTSCameraController>();
+        RTSCameraController camCtrl = FindAnyObjectByType<RTSCameraController>();
         Vector3 focusPos = camCtrl != null
             ? camCtrl.transform.position
             : (Camera.main != null ? Camera.main.transform.position : Vector3.zero);
@@ -362,7 +409,7 @@ public class TacticalMinimapHUD : MonoBehaviour
         _villagerMarkers.Clear();
 
         // 1. Distant Gold, Iron & Stone veins.
-        HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>(FindObjectsSortMode.None);
+        HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>();
         for (int i = 0; i < nodes.Length; i++)
         {
             HarvestableNode n = nodes[i];
@@ -383,7 +430,7 @@ public class TacticalMinimapHUD : MonoBehaviour
         }
 
         // 2. Village Landmarks & Placed Buildings.
-        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>();
         for (int i = 0; i < landmarks.Length; i++)
         {
             LandmarkInfo lm = landmarks[i];
@@ -400,7 +447,7 @@ public class TacticalMinimapHUD : MonoBehaviour
         }
 
         // 3. Friendly Villagers & Militia.
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager v = villagers[i];

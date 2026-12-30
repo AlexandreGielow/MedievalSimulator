@@ -24,7 +24,7 @@ public static class VillagerHealthWiringTool
         int sceneCount = 0;
 
         // 1. Wire all active & inactive villagers in the open scene.
-        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         if (sceneVillagers.Length == 0)
         {
             Debug.LogError("[VillagerHealthWiringTool] Found 0 RTSVillager components after scene reload! Aborting without modifying scene or prefab.");

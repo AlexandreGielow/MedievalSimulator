@@ -45,7 +45,7 @@ public static class BuildingAssetGenerator
 
         List<BuildingDefinition> definitions = new List<BuildingDefinition>();
 
-        // 0. House (Housing, 4 Wood, 0 Stone — cozy medieval cottage with HouseBuilding)
+        // 0. House (Housing, 4 Wood, 0 Stone â€” cozy medieval cottage with HouseBuilding)
         Vector3 houseFootprint = new Vector3(3.6f, 3.4f, 3.4f);
         GameObject housePrefab = SaveBuildingPrefab(
             "House", houseFootprint, false, 0, 3,
@@ -251,7 +251,7 @@ public static class BuildingAssetGenerator
         });
         definitions.Add(CreateOrUpdateDefinition("PalisadeWall", "Palisade", BuildingCategory.Defense, 2, 0, palisadeFootprint, palisadePrefab, false, 0, 3));
 
-        // 8. Wooden Gate (Defense, 4 Wood, 0 Stone — hinged double doors + NavMesh carving toggle)
+        // 8. Wooden Gate (Defense, 4 Wood, 0 Stone â€” hinged double doors + NavMesh carving toggle)
         Vector3 gateFootprint = new Vector3(4.0f, 3.0f, 1.0f);
         GameObject gatePrefab = SaveBuildingPrefab(
             "WoodenGate", gateFootprint, false, 0, 3,
@@ -302,7 +302,7 @@ public static class BuildingAssetGenerator
         });
         definitions.Add(CreateOrUpdateDefinition("WoodenGate", "Gate", BuildingCategory.Defense, 4, 0, gateFootprint, gatePrefab, false, 0, 3));
 
-        // 9. Watchtower (Defense, 6 Wood, 2 Stone — raised platform, roof, railings, GarrisonAnchor)
+        // 9. Watchtower (Defense, 6 Wood, 2 Stone â€” raised platform, roof, railings, GarrisonAnchor)
         Vector3 towerFootprint = new Vector3(3.2f, 5.8f, 3.2f);
         GameObject towerPrefab = SaveBuildingPrefab(
             "Watchtower", towerFootprint, false, 0, 3,
@@ -720,7 +720,7 @@ public static class BuildingAssetGenerator
 
     private static void WireSceneVillagerTools(GameObject axePrefab, GameObject pickaxePrefab, GameObject swordPrefab, GameObject bowPrefab)
     {
-        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager v = villagers[i];
@@ -977,7 +977,7 @@ public static class BuildingAssetGenerator
         }
 
         Light directionalSun = null;
-        Light[] sceneLights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+        Light[] sceneLights = Object.FindObjectsByType<Light>();
         for (int i = 0; i < sceneLights.Length; i++)
         {
             if (sceneLights[i].type == LightType.Directional)

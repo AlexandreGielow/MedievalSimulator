@@ -45,11 +45,25 @@ public class GrassSpawner : MonoBehaviour
     public int desertSandLayerIndex = 6;
     [Range(0.05f, 0.9f)] public float desertGrassClearThreshold = 0.35f;
 
+    [Header("Camera-Centered Detail Bubble (Optimization)")]
+    public bool enableCameraDetailBubble = true;
+    [Range(30f, 180f)] public float grassDetailBubbleRadius = 92f;
+    [Range(15f, 140f)] public float grassFadeStartRadius = 64f;
+    [Range(16f, 64f)] public float chunkSize = 32f;
+
+    private sealed class GrassChunk
+    {
+        public Vector2 CenterXZ;
+        public Bounds Bounds;
+        public readonly List<Matrix4x4[]> GrassBatches = new List<Matrix4x4[]>();
+        public readonly List<Matrix4x4[]> AccentBatches = new List<Matrix4x4[]>();
+    }
+
     private Mesh _tuftMesh;
     private Material _runtimeFallbackMaterial;
     private MaterialPropertyBlock _seasonMpb;
-    private readonly List<Matrix4x4[]> _batches = new List<Matrix4x4[]>();
-    private readonly List<Matrix4x4[]> _accentBatches = new List<Matrix4x4[]>();
+    private readonly List<GrassChunk> _chunks = new List<GrassChunk>();
+    private readonly Plane[] _frustumPlanes = new Plane[6];
     private bool _isBuilt;
 
     private float[,,] _cachedAlphaMap;
@@ -89,7 +103,7 @@ public class GrassSpawner : MonoBehaviour
 
         Mesh activeGrassMesh = customGrassMesh != null ? customGrassMesh : _tuftMesh;
         Material mat = grassMaterial != null ? grassMaterial : _runtimeFallbackMaterial;
-        if (activeGrassMesh == null || mat == null || (_batches.Count == 0 && _accentBatches.Count == 0))
+        if (activeGrassMesh == null || mat == null || _chunks.Count == 0)
         {
             return;
         }
@@ -97,6 +111,12 @@ public class GrassSpawner : MonoBehaviour
         if (!mat.enableInstancing)
         {
             mat.enableInstancing = true;
+        }
+
+        bool drawAccents = customAccentMesh != null && accentMaterial != null;
+        if (drawAccents && !accentMaterial.enableInstancing)
+        {
+            accentMaterial.enableInstancing = true;
         }
 
         MaterialPropertyBlock mpb = null;
@@ -109,43 +129,75 @@ public class GrassSpawner : MonoBehaviour
             mpb = _seasonMpb;
         }
 
-        for (int i = 0; i < _batches.Count; i++)
+        Camera cam = ResolveActiveCamera();
+        bool useBubble = enableCameraDetailBubble && cam != null;
+        Vector2 focusXZ = Vector2.zero;
+        if (useBubble)
         {
-            Matrix4x4[] batch = _batches[i];
-            if (batch != null && batch.Length > 0)
+            focusXZ = ComputeCameraFocusXZ(cam);
+            GeometryUtility.CalculateFrustumPlanes(cam, _frustumPlanes);
+        }
+
+        float maxRadius = Mathf.Max(20f, grassDetailBubbleRadius);
+        float fadeStart = Mathf.Clamp(grassFadeStartRadius, 10f, maxRadius - 4f);
+        float chunkCullMargin = chunkSize * 0.72f;
+
+        for (int c = 0; c < _chunks.Count; c++)
+        {
+            GrassChunk chunk = _chunks[c];
+            float keepRatio = 1f;
+
+            if (useBubble)
             {
+                float dist = Vector2.Distance(chunk.CenterXZ, focusXZ);
+                if (dist > maxRadius + chunkCullMargin)
+                {
+                    continue;
+                }
+
+                if (!GeometryUtility.TestPlanesAABB(_frustumPlanes, chunk.Bounds))
+                {
+                    continue;
+                }
+
+                if (dist > fadeStart)
+                {
+                    float fadeT = Mathf.Clamp01((dist - fadeStart) / Mathf.Max(1f, maxRadius - fadeStart));
+                    keepRatio = Mathf.Lerp(1f, 0.12f, fadeT * fadeT);
+                }
+            }
+
+            for (int i = 0; i < chunk.GrassBatches.Count; i++)
+            {
+                Matrix4x4[] batch = chunk.GrassBatches[i];
+                if (batch == null || batch.Length == 0) continue;
+                int count = keepRatio >= 0.999f ? batch.Length : Mathf.Clamp(Mathf.RoundToInt(batch.Length * keepRatio), 1, batch.Length);
                 Graphics.DrawMeshInstanced(
                     activeGrassMesh,
                     0,
                     mat,
                     batch,
-                    batch.Length,
+                    count,
                     mpb,
                     ShadowCastingMode.Off,
                     true,
                     gameObject.layer
                 );
             }
-        }
 
-        if (customAccentMesh != null && accentMaterial != null && _accentBatches.Count > 0)
-        {
-            if (!accentMaterial.enableInstancing)
+            if (drawAccents)
             {
-                accentMaterial.enableInstancing = true;
-            }
-
-            for (int i = 0; i < _accentBatches.Count; i++)
-            {
-                Matrix4x4[] batch = _accentBatches[i];
-                if (batch != null && batch.Length > 0)
+                for (int i = 0; i < chunk.AccentBatches.Count; i++)
                 {
+                    Matrix4x4[] batch = chunk.AccentBatches[i];
+                    if (batch == null || batch.Length == 0) continue;
+                    int count = keepRatio >= 0.999f ? batch.Length : Mathf.Clamp(Mathf.RoundToInt(batch.Length * keepRatio), 1, batch.Length);
                     Graphics.DrawMeshInstanced(
                         customAccentMesh,
                         0,
                         accentMaterial,
                         batch,
-                        batch.Length,
+                        count,
                         mpb,
                         ShadowCastingMode.Off,
                         true,
@@ -155,6 +207,36 @@ public class GrassSpawner : MonoBehaviour
             }
         }
     }
+
+    private static Camera ResolveActiveCamera()
+    {
+        if (Application.isPlaying)
+        {
+            return Camera.main;
+        }
+#if UNITY_EDITOR
+        if (UnityEditor.SceneView.lastActiveSceneView != null && UnityEditor.SceneView.lastActiveSceneView.camera != null)
+        {
+            return UnityEditor.SceneView.lastActiveSceneView.camera;
+        }
+#endif
+        return Camera.main;
+    }
+
+    private static Vector2 ComputeCameraFocusXZ(Camera cam)
+    {
+        Vector3 camPos = cam.transform.position;
+        Vector3 fwd = cam.transform.forward;
+        if (fwd.y < -0.05f)
+        {
+            float t = Mathf.Clamp((0f - camPos.y) / fwd.y, 0f, 110f);
+            Vector3 hit = camPos + fwd * t;
+            return new Vector2(hit.x, hit.z);
+        }
+        return new Vector2(camPos.x, camPos.z);
+    }
+
+    public int ChunkCount => _chunks.Count;
 
     [ContextMenu("Rebuild Grass Field")]
     public void RebuildGrass()
@@ -167,8 +249,7 @@ public class GrassSpawner : MonoBehaviour
 
     private void BuildInstanceBatches()
     {
-        _batches.Clear();
-        _accentBatches.Clear();
+        _chunks.Clear();
         CacheTerrainAlphamap();
 
         List<Vector3> landmarkPositions = CollectLandmarkPositions();
@@ -215,7 +296,7 @@ public class GrassSpawner : MonoBehaviour
             }
         }
 
-        // 2. Denser grass clusters around perimeter trees (Tree_1–Tree_7).
+        // 2. Denser grass clusters around perimeter trees (Tree_1â€“Tree_7).
         for (int t = 0; t < treePositions.Count; t++)
         {
             Vector3 treeCenter = treePositions[t];
@@ -267,12 +348,69 @@ public class GrassSpawner : MonoBehaviour
             }
         }
 
-        // Slice into hardware GPU instancing batches (max 1023 per DrawMeshInstanced call).
-        SliceIntoBatches(matrices, _batches);
-        SliceIntoBatches(accentMatrices, _accentBatches);
+        // Partition into spatial chunks so only chunks inside the camera's detail bubble are drawn.
+        BuildSpatialChunks(matrices, accentMatrices);
 
-        // Clear cached alphamap after building batches so we don't hold extra memory in RAM.
+        // Clear cached alphamap after building chunks so we don't hold extra memory in RAM.
         _cachedAlphaMap = null;
+    }
+
+    private void BuildSpatialChunks(List<Matrix4x4> grassMatrices, List<Matrix4x4> accentMatrices)
+    {
+        float cell = Mathf.Max(16f, chunkSize);
+        Dictionary<Vector2Int, List<Matrix4x4>> grassBuckets = new Dictionary<Vector2Int, List<Matrix4x4>>();
+        Dictionary<Vector2Int, List<Matrix4x4>> accentBuckets = new Dictionary<Vector2Int, List<Matrix4x4>>();
+        Dictionary<Vector2Int, Vector2> minMaxY = new Dictionary<Vector2Int, Vector2>();
+
+        void AddToBucket(Dictionary<Vector2Int, List<Matrix4x4>> buckets, Matrix4x4 m)
+        {
+            Vector3 p = m.GetColumn(3);
+            Vector2Int key = new Vector2Int(Mathf.FloorToInt(p.x / cell), Mathf.FloorToInt(p.z / cell));
+            if (!buckets.TryGetValue(key, out List<Matrix4x4> list))
+            {
+                list = new List<Matrix4x4>();
+                buckets[key] = list;
+            }
+            list.Add(m);
+
+            if (minMaxY.TryGetValue(key, out Vector2 yr))
+            {
+                minMaxY[key] = new Vector2(Mathf.Min(yr.x, p.y), Mathf.Max(yr.y, p.y));
+            }
+            else
+            {
+                minMaxY[key] = new Vector2(p.y, p.y);
+            }
+        }
+
+        for (int i = 0; i < grassMatrices.Count; i++) AddToBucket(grassBuckets, grassMatrices[i]);
+        for (int i = 0; i < accentMatrices.Count; i++) AddToBucket(accentBuckets, accentMatrices[i]);
+
+        HashSet<Vector2Int> allKeys = new HashSet<Vector2Int>(grassBuckets.Keys);
+        foreach (Vector2Int k in accentBuckets.Keys) allKeys.Add(k);
+
+        foreach (Vector2Int k in allKeys)
+        {
+            GrassChunk chunk = new GrassChunk();
+            float cx = (k.x + 0.5f) * cell;
+            float cz = (k.y + 0.5f) * cell;
+            chunk.CenterXZ = new Vector2(cx, cz);
+            Vector2 yr = minMaxY.TryGetValue(k, out Vector2 yv) ? yv : new Vector2(-2f, 2f);
+            float midY = (yr.x + yr.y) * 0.5f;
+            float heightY = Mathf.Max(4f, (yr.y - yr.x) + 3.5f);
+            chunk.Bounds = new Bounds(new Vector3(cx, midY, cz), new Vector3(cell + 2f, heightY, cell + 2f));
+
+            if (grassBuckets.TryGetValue(k, out List<Matrix4x4> gList))
+            {
+                SliceIntoBatches(gList, chunk.GrassBatches);
+            }
+            if (accentBuckets.TryGetValue(k, out List<Matrix4x4> aList))
+            {
+                SliceIntoBatches(aList, chunk.AccentBatches);
+            }
+
+            _chunks.Add(chunk);
+        }
     }
 
     private static void SliceIntoBatches(List<Matrix4x4> source, List<Matrix4x4[]> target)
@@ -422,7 +560,7 @@ public class GrassSpawner : MonoBehaviour
     private List<Vector3> CollectLandmarkPositions()
     {
         List<Vector3> result = new List<Vector3>(8);
-        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>();
         for (int i = 0; i < landmarks.Length; i++)
         {
             if (landmarks[i] != null)
@@ -444,7 +582,7 @@ public class GrassSpawner : MonoBehaviour
     private List<Vector3> CollectAllResourceNodePositions()
     {
         List<Vector3> result = new List<Vector3>(16);
-        HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>(FindObjectsSortMode.None);
+        HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>();
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] != null)
@@ -459,7 +597,7 @@ public class GrassSpawner : MonoBehaviour
     private List<Vector3> CollectTreePositions()
     {
         List<Vector3> result = new List<Vector3>(8);
-        HarvestableTree[] trees = FindObjectsByType<HarvestableTree>(FindObjectsSortMode.None);
+        HarvestableTree[] trees = FindObjectsByType<HarvestableTree>();
         for (int i = 0; i < trees.Length; i++)
         {
             if (trees[i] != null)
@@ -631,8 +769,7 @@ public class GrassSpawner : MonoBehaviour
             _runtimeFallbackMaterial = null;
         }
 
-        _batches.Clear();
-        _accentBatches.Clear();
+        _chunks.Clear();
         _isBuilt = false;
     }
 }

@@ -146,16 +146,16 @@ public class LogisticsManager : MonoBehaviour
         float bestDistSq = float.MaxValue;
         Vector3 origin = homeStorage != null ? homeStorage.transform.position : (worker != null ? worker.transform.position : Vector3.zero);
 
-        BlacksmithProduction[] blacksmiths = FindObjectsByType<BlacksmithProduction>(FindObjectsSortMode.None);
+        BlacksmithProduction[] blacksmiths = FindObjectsByType<BlacksmithProduction>();
         EvaluateWorkshopSupplyDemand(blacksmiths, homeStorage, worker, origin, ref bestDistSq, ref source, ref targetWorkshop, ref neededType, ref neededAmount);
 
-        RefineryProduction[] refineries = FindObjectsByType<RefineryProduction>(FindObjectsSortMode.None);
+        RefineryProduction[] refineries = FindObjectsByType<RefineryProduction>();
         EvaluateWorkshopSupplyDemand(refineries, homeStorage, worker, origin, ref bestDistSq, ref source, ref targetWorkshop, ref neededType, ref neededAmount);
 
-        ShieldmakerProduction[] shieldmakers = FindObjectsByType<ShieldmakerProduction>(FindObjectsSortMode.None);
+        ShieldmakerProduction[] shieldmakers = FindObjectsByType<ShieldmakerProduction>();
         EvaluateWorkshopSupplyDemand(shieldmakers, homeStorage, worker, origin, ref bestDistSq, ref source, ref targetWorkshop, ref neededType, ref neededAmount);
 
-        ArmorerProduction[] armorers = FindObjectsByType<ArmorerProduction>(FindObjectsSortMode.None);
+        ArmorerProduction[] armorers = FindObjectsByType<ArmorerProduction>();
         EvaluateWorkshopSupplyDemand(armorers, homeStorage, worker, origin, ref bestDistSq, ref source, ref targetWorkshop, ref neededType, ref neededAmount);
 
         return source != null && targetWorkshop != null && neededAmount > 0;

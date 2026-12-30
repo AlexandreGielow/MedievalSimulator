@@ -49,7 +49,7 @@ public class NightLightController : MonoBehaviour
 
     private void Start()
     {
-        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
+        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
         if (tm != null)
         {
             tm.OnNightStateChanged -= HandleNightStateChanged;

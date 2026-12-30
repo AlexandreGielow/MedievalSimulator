@@ -224,7 +224,7 @@ public static class ChimneySmokeSetupTool
             if (oldFxSmoke != null) Object.DestroyImmediate(oldFxSmoke.gameObject);
             Transform oldFxSparks = root.transform.Find("FX_ForgeSparks");
             if (oldFxSparks != null) Object.DestroyImmediate(oldFxSparks.gameObject);
-            BuildingFXController oldFxCtrl = root.GetComponent<BuildingFXController>();
+            BuildingAmbientFX oldFxCtrl = root.GetComponent<BuildingAmbientFX>();
             if (oldFxCtrl != null) Object.DestroyImmediate(oldFxCtrl);
 
             Transform anchor = root.transform.Find("ChimneyAnchor");

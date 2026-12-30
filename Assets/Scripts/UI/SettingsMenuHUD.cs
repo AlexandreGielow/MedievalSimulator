@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -22,6 +23,9 @@ public class SettingsMenuHUD : MonoBehaviour
     private const string PrefBloom = "MS_Gfx_Bloom";
     private const string PrefFogEnabled = "MS_Gfx_FogEnabled";
     private const string PrefFogDensity = "MS_Gfx_FogDensity";
+    private const string PrefDisplayMode = "MS_Gfx_DisplayMode";
+    private const string PrefResWidth = "MS_Gfx_ResWidth";
+    private const string PrefResHeight = "MS_Gfx_ResHeight";
     private const string PrefRaidFreqMonths = "MS_Raid_FreqMonths";
     private const string PrefRaidDifficulty = "MS_Raid_Difficulty";
 
@@ -29,6 +33,13 @@ public class SettingsMenuHUD : MonoBehaviour
     private static readonly string[] AaLabels = { "Off", "FXAA", "SMAA (Low)", "SMAA (Med)", "SMAA (High)" };
     private static readonly int[] MsaaValues = { 1, 2, 4 };
     private static readonly string[] MsaaLabels = { "Off", "2x", "4x" };
+    private static readonly string[] DisplayModeLabels = { "Fullscreen", "Borderless", "Windowed" };
+    private static readonly FullScreenMode[] DisplayModeValues =
+    {
+        FullScreenMode.ExclusiveFullScreen,
+        FullScreenMode.FullScreenWindow,
+        FullScreenMode.Windowed
+    };
     private static readonly int[] RaidMonthOptions = { 0, 1, 2, 3, 4, 6 };
     private static readonly string[] RaidMonthLabels = { "Off (Manual)", "Every 1 Month", "Every 2 Months", "Every 3 Months", "Every 4 Months", "Every 6 Months" };
     private static readonly string[] RaidDiffLabels = { "Easy (75%)", "Medium (100%)", "Hard (125%)" };
@@ -44,7 +55,10 @@ public class SettingsMenuHUD : MonoBehaviour
     private bool _postProcessingEnabled = true;
     private bool _bloomEnabled = true;
     private bool _fogEnabled = true;
-    private float _fogDensity = 0.0045f;
+    private float _fogDensity = 0.0026f;
+    private int _displayModeIndex = 1; // 0=Fullscreen, 1=Borderless, 2=Windowed
+    private readonly List<Vector2Int> _availableResolutions = new List<Vector2Int>();
+    private int _resolutionIndex = 0;
     private int _raidFreqIndex = 2; // Default: Every 2 Months
     private int _raidDiffIndex = 1; // Default: Medium (100%)
 
@@ -97,6 +111,9 @@ public class SettingsMenuHUD : MonoBehaviour
     {
         ApplyGraphicsSettings(persist: false);
         ApplyRaidSettings(persist: false);
+#if !UNITY_EDITOR
+        ApplyDisplaySettings(persist: false);
+#endif
     }
 
     private void OnDestroy()
@@ -165,7 +182,7 @@ public class SettingsMenuHUD : MonoBehaviour
         _userChangedSpeedInMenu = false;
 
         TimeManager tm = TimeManager.Instance;
-        if (tm != null)
+        if (tm != null && !TimeManager.IsSpeedLockedByLan)
         {
             _speedBeforePause = tm.speedMultiplier;
             tm.speedMultiplier = 0f;
@@ -178,7 +195,7 @@ public class SettingsMenuHUD : MonoBehaviour
         _isOpen = false;
 
         TimeManager tm = TimeManager.Instance;
-        if (tm != null && !_userChangedSpeedInMenu && _speedBeforePause > 0f)
+        if (tm != null && !TimeManager.IsSpeedLockedByLan && !_userChangedSpeedInMenu && _speedBeforePause > 0f)
         {
             tm.speedMultiplier = _speedBeforePause;
         }
@@ -197,7 +214,16 @@ public class SettingsMenuHUD : MonoBehaviour
         _postProcessingEnabled = PlayerPrefs.GetInt(PrefPostProcess, 1) != 0;
         _bloomEnabled = PlayerPrefs.GetInt(PrefBloom, 1) != 0;
         _fogEnabled = PlayerPrefs.GetInt(PrefFogEnabled, 1) != 0;
-        _fogDensity = Mathf.Clamp(PlayerPrefs.GetFloat(PrefFogDensity, 0.0045f), 0f, 0.012f);
+        _fogDensity = Mathf.Clamp(PlayerPrefs.GetFloat(PrefFogDensity, 0.0026f), 0f, 0.012f);
+
+        BuildAvailableResolutions();
+        int defaultMode = Screen.fullScreenMode == FullScreenMode.Windowed ? 2
+            : (Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 0 : 1);
+        _displayModeIndex = Mathf.Clamp(PlayerPrefs.GetInt(PrefDisplayMode, defaultMode), 0, DisplayModeValues.Length - 1);
+
+        int savedW = PlayerPrefs.GetInt(PrefResWidth, Screen.width);
+        int savedH = PlayerPrefs.GetInt(PrefResHeight, Screen.height);
+        _resolutionIndex = FindClosestResolutionIndex(savedW, savedH);
 
         int savedMonths = PlayerPrefs.GetInt(PrefRaidFreqMonths, 2);
         _raidFreqIndex = 2;
@@ -220,6 +246,12 @@ public class SettingsMenuHUD : MonoBehaviour
         PlayerPrefs.SetInt(PrefBloom, _bloomEnabled ? 1 : 0);
         PlayerPrefs.SetInt(PrefFogEnabled, _fogEnabled ? 1 : 0);
         PlayerPrefs.SetFloat(PrefFogDensity, _fogDensity);
+        PlayerPrefs.SetInt(PrefDisplayMode, _displayModeIndex);
+        if (_availableResolutions.Count > 0 && _resolutionIndex >= 0 && _resolutionIndex < _availableResolutions.Count)
+        {
+            PlayerPrefs.SetInt(PrefResWidth, _availableResolutions[_resolutionIndex].x);
+            PlayerPrefs.SetInt(PrefResHeight, _availableResolutions[_resolutionIndex].y);
+        }
         PlayerPrefs.SetInt(PrefRaidFreqMonths, RaidMonthOptions[_raidFreqIndex]);
         PlayerPrefs.SetInt(PrefRaidDifficulty, _raidDiffIndex);
         PlayerPrefs.Save();
@@ -246,8 +278,83 @@ public class SettingsMenuHUD : MonoBehaviour
         _postProcessingEnabled = true;
         _bloomEnabled = true;
         _fogEnabled = true;
-        _fogDensity = 0.0045f;
+        _fogDensity = 0.0026f;
         ApplyGraphicsSettings(persist: true);
+    }
+
+    private void BuildAvailableResolutions()
+    {
+        _availableResolutions.Clear();
+        HashSet<long> seen = new HashSet<long>();
+
+        Resolution[] sysRes = Screen.resolutions;
+        if (sysRes != null)
+        {
+            for (int i = 0; i < sysRes.Length; i++)
+            {
+                int w = sysRes[i].width;
+                int h = sysRes[i].height;
+                if (w < 1024 || h < 600) continue;
+                long key = ((long)w << 32) | (uint)h;
+                if (seen.Add(key))
+                {
+                    _availableResolutions.Add(new Vector2Int(w, h));
+                }
+            }
+        }
+
+        // Guarantee common 16:9 desktop presets are always available (e.g. inside Editor or VMs).
+        Vector2Int[] fallbacks =
+        {
+            new Vector2Int(1280, 720),
+            new Vector2Int(1600, 900),
+            new Vector2Int(1920, 1080),
+            new Vector2Int(2560, 1440),
+            new Vector2Int(3840, 2160)
+        };
+        for (int i = 0; i < fallbacks.Length; i++)
+        {
+            long key = ((long)fallbacks[i].x << 32) | (uint)fallbacks[i].y;
+            if (seen.Add(key))
+            {
+                _availableResolutions.Add(fallbacks[i]);
+            }
+        }
+
+        _availableResolutions.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
+    }
+
+    private int FindClosestResolutionIndex(int targetW, int targetH)
+    {
+        if (_availableResolutions.Count == 0) return 0;
+        int bestIdx = 0;
+        long bestDiff = long.MaxValue;
+        for (int i = 0; i < _availableResolutions.Count; i++)
+        {
+            long dw = _availableResolutions[i].x - targetW;
+            long dh = _availableResolutions[i].y - targetH;
+            long diff = dw * dw + dh * dh;
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    private void ApplyDisplaySettings(bool persist)
+    {
+        if (_availableResolutions.Count == 0) BuildAvailableResolutions();
+        Vector2Int res = _availableResolutions[Mathf.Clamp(_resolutionIndex, 0, _availableResolutions.Count - 1)];
+        FullScreenMode mode = DisplayModeValues[Mathf.Clamp(_displayModeIndex, 0, DisplayModeValues.Length - 1)];
+
+        Screen.SetResolution(res.x, res.y, mode);
+        if (persist)
+        {
+            SaveGraphicsPrefs();
+            InventoryHUD.ShowStatusMessage($"Display: {res.x}×{res.y} ({DisplayModeLabels[_displayModeIndex]})", 2.2f);
+        }
     }
 
     private void ApplyGraphicsSettings(bool persist)
@@ -338,8 +445,8 @@ public class SettingsMenuHUD : MonoBehaviour
         // Dim full-screen backdrop.
         GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _backdropTex);
 
-        const float panelW = 420f;
-        const float panelH = 474f;
+        const float panelW = 440f;
+        const float panelH = 568f;
         float px = (Screen.width - panelW) * 0.5f;
         float py = (Screen.height - panelH) * 0.5f;
 
@@ -465,13 +572,16 @@ public class SettingsMenuHUD : MonoBehaviour
 
     private void DrawGameplayAndRaidsTab(float px, float y, float panelW)
     {
-        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), "Game Speed", _sectionStyle);
+        bool lanLocked = TimeManager.IsSpeedLockedByLan;
+        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), lanLocked ? "Game Speed (Locked to 1x in LAN)" : "Game Speed", _sectionStyle);
         y += 26f;
 
         TimeManager tm = TimeManager.Instance;
         float[] speeds = { 0f, 1f, 2f, 4f };
         string[] speedLabels = { "Pause", "1x", "2x", "4x" };
         float sBtnW = (panelW - 40f - 18f) / 4f;
+        bool prevSpdEnabled = GUI.enabled;
+        GUI.enabled = !lanLocked;
         for (int i = 0; i < speeds.Length; i++)
         {
             bool active = tm != null && Mathf.Approximately(tm.speedMultiplier, speeds[i]);
@@ -479,7 +589,7 @@ public class SettingsMenuHUD : MonoBehaviour
             GUI.backgroundColor = active ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
             if (GUI.Button(new Rect(px + 20f + i * (sBtnW + 6f), y, sBtnW, 28f), speedLabels[i], _buttonStyle))
             {
-                if (tm != null)
+                if (tm != null && !lanLocked)
                 {
                     tm.speedMultiplier = speeds[i];
                     _userChangedSpeedInMenu = true;
@@ -488,6 +598,7 @@ public class SettingsMenuHUD : MonoBehaviour
             }
             GUI.backgroundColor = prevBg;
         }
+        GUI.enabled = prevSpdEnabled;
         y += 42f;
 
         GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), "Raider Waves & Difficulty", _sectionStyle);
@@ -564,6 +675,17 @@ public class SettingsMenuHUD : MonoBehaviour
             y += 24f;
         }
 
+        DayNightController dnc = DayNightController.Instance != null ? DayNightController.Instance : FindAnyObjectByType<DayNightController>();
+        if (dnc != null)
+        {
+            bool nextDayNight = GUI.Toggle(new Rect(px + 20f, y, panelW - 40f, 22f), dnc.enableDayNightCycle, "  Day / Night Lighting Cycle (Off = Permanent Daylight)");
+            if (nextDayNight != dnc.enableDayNightCycle)
+            {
+                dnc.SetDayNightCycleEnabled(nextDayNight);
+            }
+            y += 24f;
+        }
+
         SaveGameManager sgm = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
         if (sgm != null)
         {
@@ -586,8 +708,50 @@ public class SettingsMenuHUD : MonoBehaviour
 
     private void DrawGraphicsTab(float px, float y, float panelW)
     {
-        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), "URP Graphics & Atmosphere", _sectionStyle);
-        y += 28f;
+        string gpuInfo = $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType})";
+        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 20f), gpuInfo, _labelStyle);
+        y += 22f;
+
+        GUI.Label(new Rect(px + 20f, y, panelW - 40f, 22f), "Display, Resolution & URP Graphics", _sectionStyle);
+        y += 24f;
+
+        // 0a. Display Mode (Fullscreen / Borderless / Windowed)
+        GUI.Label(new Rect(px + 20f, y + 3f, 118f, 22f), "Display Mode", _labelStyle);
+        float dBtnW = (panelW - 166f - 12f) / 3f;
+        for (int i = 0; i < DisplayModeLabels.Length; i++)
+        {
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = _displayModeIndex == i ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+            if (GUI.Button(new Rect(px + 146f + i * (dBtnW + 6f), y, dBtnW, 24f), DisplayModeLabels[i], _buttonStyle))
+            {
+                if (_displayModeIndex != i)
+                {
+                    _displayModeIndex = i;
+                    ApplyDisplaySettings(persist: true);
+                }
+            }
+            GUI.backgroundColor = prevBg;
+        }
+        y += 30f;
+
+        // 0b. Resolution Selector (< WxH > + Apply)
+        if (_availableResolutions.Count == 0) BuildAvailableResolutions();
+        Vector2Int curRes = _availableResolutions[Mathf.Clamp(_resolutionIndex, 0, _availableResolutions.Count - 1)];
+        GUI.Label(new Rect(px + 20f, y + 3f, 118f, 22f), "Resolution", _labelStyle);
+        if (GUI.Button(new Rect(px + 146f, y, 28f, 24f), "<", _buttonStyle))
+        {
+            _resolutionIndex = (_resolutionIndex - 1 + _availableResolutions.Count) % _availableResolutions.Count;
+        }
+        GUI.Label(new Rect(px + 178f, y + 3f, 116f, 22f), $"{curRes.x} × {curRes.y}", _labelStyle);
+        if (GUI.Button(new Rect(px + 296f, y, 28f, 24f), ">", _buttonStyle))
+        {
+            _resolutionIndex = (_resolutionIndex + 1) % _availableResolutions.Count;
+        }
+        if (GUI.Button(new Rect(px + 330f, y, panelW - 350f, 24f), "Apply", _buttonStyle))
+        {
+            ApplyDisplaySettings(persist: true);
+        }
+        y += 34f;
 
         bool changed = false;
 

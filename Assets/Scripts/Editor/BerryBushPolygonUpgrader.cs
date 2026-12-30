@@ -56,7 +56,7 @@ public static class BerryBushPolygonUpgrader
         BuildBerryBushPrefab(stemsMesh, canopyAMesh, leafCardsMesh, berryClusterMesh, barkMat, foliageMat, leafCardMat, berryMat);
 
         // 4. Upgrade every scene BerryBush in place (preserving SaveableEntity IDs & transforms).
-        BerryBushRegrowth[] sceneBushes = Object.FindObjectsByType<BerryBushRegrowth>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        BerryBushRegrowth[] sceneBushes = Object.FindObjectsByType<BerryBushRegrowth>(FindObjectsInactive.Include);
         int upgraded = 0;
         for (int i = 0; i < sceneBushes.Length; i++)
         {

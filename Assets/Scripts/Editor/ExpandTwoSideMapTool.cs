@@ -59,7 +59,7 @@ public static class ExpandTwoSideMapTool
         Transform enemyCamp = EnsureEnemySpawnCamp();
         int spawnedResources = EnsureDualSideResources();
 
-        // 5. Ensure every starter building has a front-door RoadAnchor (no automatic dirt paths — player paints roads!).
+        // 5. Ensure every starter building has a front-door RoadAnchor (no automatic dirt paths â€” player paints roads!).
         EnsureStarterBuildingRoadAnchors();
 
         // 6. Sync bounds across TacticalMinimapHUD, RTSCameraController, BuildingPlacer, GrassSpawner, and RaidManager.
@@ -463,7 +463,7 @@ public static class ExpandTwoSideMapTool
         }
 
         // Move all starter RTSVillagers with the village.
-        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < villagers.Length; i++)
         {
             if (villagers[i] == null || !movedSet.Add(villagers[i].transform)) continue;
@@ -474,7 +474,7 @@ public static class ExpandTwoSideMapTool
         }
 
         // Move starter BerryBushes close to the old clearing so early food stays right beside the village.
-        BerryBushRegrowth[] bushes = Object.FindObjectsByType<BerryBushRegrowth>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        BerryBushRegrowth[] bushes = Object.FindObjectsByType<BerryBushRegrowth>(FindObjectsInactive.Include);
         for (int i = 0; i < bushes.Length; i++)
         {
             if (bushes[i] == null || !movedSet.Add(bushes[i].transform)) continue;
@@ -571,7 +571,7 @@ public static class ExpandTwoSideMapTool
         dualRoot = go.transform;
 
         // Collect all existing scene tree species & mineral vein templates so forests stay diverse & URP-ready.
-        HarvestableNode[] existingNodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsSortMode.None);
+        HarvestableNode[] existingNodes = Object.FindObjectsByType<HarvestableNode>();
         List<GameObject> treeTemplates = new List<GameObject>();
         GameObject stoneTemplate = null;
         GameObject ironTemplate = null;
@@ -732,7 +732,7 @@ public static class ExpandTwoSideMapTool
         GameObject envGo = GameObject.Find("[Environment]") ?? new GameObject("[Environment]");
         Transform dualRoot = envGo.transform.Find("TwoSideResources") ?? envGo.transform;
 
-        HarvestableNode[] existingNodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsSortMode.None);
+        HarvestableNode[] existingNodes = Object.FindObjectsByType<HarvestableNode>();
         GameObject goldTpl = null;
         for (int i = 0; i < existingNodes.Length; i++)
         {
@@ -813,7 +813,7 @@ public static class ExpandTwoSideMapTool
 
     private static void EnsureStarterBuildingRoadAnchors()
     {
-        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>();
         for (int i = 0; i < landmarks.Length; i++)
         {
             LandmarkInfo lm = landmarks[i];
@@ -896,7 +896,7 @@ public static class ExpandTwoSideMapTool
 
     private static int RebakeAllNavMeshes()
     {
-        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>();
         int baked = 0;
         for (int i = 0; i < surfaces.Length; i++)
         {
@@ -910,7 +910,7 @@ public static class ExpandTwoSideMapTool
 
     private static void SnapExistingResourceNodesToTerrain()
     {
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] == null) continue;

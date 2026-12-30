@@ -102,7 +102,7 @@ public class DirtRoadSystem : MonoBehaviour
     public static DirtRoadSystem EnsureInstance()
     {
         if (Instance != null) return Instance;
-        DirtRoadSystem existing = FindFirstObjectByType<DirtRoadSystem>();
+        DirtRoadSystem existing = FindAnyObjectByType<DirtRoadSystem>();
         if (existing != null)
         {
             Instance = existing;
@@ -516,7 +516,7 @@ public class DirtRoadSystem : MonoBehaviour
         Vector3 bestPos = Vector3.zero;
         float bestDistSq = maxDistance * maxDistance;
 
-        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>();
         for (int i = 0; i < landmarks.Length; i++)
         {
             LandmarkInfo lm = landmarks[i];
@@ -727,7 +727,7 @@ public class DirtRoadSystem : MonoBehaviour
 
     private void RefreshSceneGrass()
     {
-        GrassSpawner[] spawners = FindObjectsByType<GrassSpawner>(FindObjectsSortMode.None);
+        GrassSpawner[] spawners = FindObjectsByType<GrassSpawner>();
         for (int i = 0; i < spawners.Length; i++)
         {
             if (spawners[i] != null)
@@ -808,7 +808,7 @@ public class DirtRoadSystem : MonoBehaviour
     private void RefreshBuildingRoadAnchors()
     {
         _cachedRoadAnchors.Clear();
-        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>();
         for (int i = 0; i < landmarks.Length; i++)
         {
             LandmarkInfo lm = landmarks[i];

@@ -282,7 +282,7 @@ public class PlayerSiegeUnit : MonoBehaviour
         // In 1v1 PvP mode, also damage hostile villagers & defensive structures in splash radius.
         if (!FactionUtility.CoopAlliedPlayers)
         {
-            RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+            RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
             for (int i = 0; i < villagers.Length; i++)
             {
                 RTSVillager v = villagers[i];
@@ -294,7 +294,7 @@ public class PlayerSiegeUnit : MonoBehaviour
             }
         }
 
-        DefensiveStructure[] defs = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defs = FindObjectsByType<DefensiveStructure>();
         for (int i = 0; i < defs.Length; i++)
         {
             DefensiveStructure d = defs[i];

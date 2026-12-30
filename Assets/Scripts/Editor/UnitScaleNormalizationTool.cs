@@ -22,7 +22,7 @@ public static class UnitScaleNormalizationTool
     public static void NormalizeAllUnitScales()
     {
         int sceneVillagersNormalized = 0;
-        RTSVillager[] sceneVillagers = UnityEngine.Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] sceneVillagers = UnityEngine.Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < sceneVillagers.Length; i++)
         {
             if (sceneVillagers[i] == null) continue;
@@ -34,7 +34,7 @@ public static class UnitScaleNormalizationTool
         }
 
         int sceneRaidersNormalized = 0;
-        EnemyUnit[] sceneEnemies = UnityEngine.Object.FindObjectsByType<EnemyUnit>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        EnemyUnit[] sceneEnemies = UnityEngine.Object.FindObjectsByType<EnemyUnit>(FindObjectsInactive.Include);
         for (int i = 0; i < sceneEnemies.Length; i++)
         {
             EnemyUnit e = sceneEnemies[i];

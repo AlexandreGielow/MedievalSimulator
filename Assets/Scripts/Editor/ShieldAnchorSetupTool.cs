@@ -57,7 +57,7 @@ public static class ShieldAnchorSetupTool
         }
 
         // 3. Wire all scene RTSVillagers
-        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>();
         for (int i = 0; i < sceneVillagers.Length; i++)
         {
             RTSVillager v = sceneVillagers[i];
@@ -70,7 +70,7 @@ public static class ShieldAnchorSetupTool
         }
 
         // 4. Wire scene Blacksmiths & Woodpile StorageNodes to accept Shield
-        BlacksmithProduction[] sceneSmiths = Object.FindObjectsByType<BlacksmithProduction>(FindObjectsSortMode.None);
+        BlacksmithProduction[] sceneSmiths = Object.FindObjectsByType<BlacksmithProduction>();
         for (int i = 0; i < sceneSmiths.Length; i++)
         {
             StorageNode sn = sceneSmiths[i] != null ? sceneSmiths[i].GetComponent<StorageNode>() : null;

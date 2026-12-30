@@ -407,7 +407,7 @@ public class CoopSessionManager : MonoBehaviour
     private void SendInitialSnapshotToPeer(PeerConnection peer)
     {
         if (peer == null || !peer.alive) return;
-        SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindFirstObjectByType<SaveGameManager>();
+        SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
         if (saveMgr == null) return;
 
         string snapshotJson = saveMgr.CaptureSnapshotJson();
@@ -443,7 +443,7 @@ public class CoopSessionManager : MonoBehaviour
             ActiveMode = (LanGameMode)env.cmdType;
             FactionUtility.CoopAlliedPlayers = (ActiveMode == LanGameMode.SharedCoop);
 
-            SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindFirstObjectByType<SaveGameManager>();
+            SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
             if (saveMgr != null)
             {
                 _applyingRemoteCommand = true;
@@ -466,8 +466,8 @@ public class CoopSessionManager : MonoBehaviour
 
             _awaitingInitialSnapshot = false;
             StatusMessage = ActiveMode == LanGameMode.Versus1v1
-                ? "Connected (1v1 — Player 2 Northeast Base)"
-                : "Connected (Co-op — Player 2 Synced)";
+                ? "Connected (1v1 Ã¢â‚¬â€ Player 2 Northeast Base)"
+                : "Connected (Co-op Ã¢â‚¬â€ Player 2 Synced)";
             InventoryHUD.ShowStatusMessage(
                 ActiveMode == LanGameMode.Versus1v1
                     ? "1v1 Match Started! Defend your Northeast village & conquer across the river!"
@@ -662,7 +662,7 @@ public class CoopSessionManager : MonoBehaviour
     private static RTSVillager[] ResolveVillagers(string[] ids)
     {
         if (ids == null || ids.Length == 0) return Array.Empty<RTSVillager>();
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>();
         RTSVillager[] result = new RTSVillager[ids.Length];
         for (int i = 0; i < ids.Length; i++)
         {
@@ -683,7 +683,7 @@ public class CoopSessionManager : MonoBehaviour
     private static T ResolveEntity<T>(string entityId) where T : Component
     {
         if (string.IsNullOrEmpty(entityId)) return null;
-        T[] all = FindObjectsByType<T>(FindObjectsSortMode.None);
+        T[] all = FindObjectsByType<T>();
         for (int i = 0; i < all.Length; i++)
         {
             if (all[i] != null && GameCommandDispatcher.GetEntityId(all[i]) == entityId)
@@ -705,7 +705,7 @@ public class CoopSessionManager : MonoBehaviour
         p2Origin.y = TerrainUtility.SampleHeight(p2Origin);
 
         // Spawn 3 Player 2 starter villagers if not already present.
-        RTSVillager[] existing = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] existing = FindObjectsByType<RTSVillager>();
         int p2Count = 0;
         RTSVillager template = null;
         for (int i = 0; i < existing.Length; i++)

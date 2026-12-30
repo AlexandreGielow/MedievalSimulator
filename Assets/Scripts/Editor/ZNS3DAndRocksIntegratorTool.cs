@@ -7,7 +7,7 @@ using UnityEngine;
 
 /// <summary>
 /// Integrates ZNS3D MEDIEVAL_3D_GAME_PACK (modular buildings, walls, well, props) and
-/// Jermesa Mountain Terrain Rocks (rock_set_01..04 ONLY — keeping our existing European Forests trees!):
+/// Jermesa Mountain Terrain Rocks (rock_set_01..04 ONLY â€” keeping our existing European Forests trees!):
 /// - Converts materials in both packs to URP/Lit + GPU Instancing and clamps textures to <= 1024.
 /// - Upgrades village building prefabs & scene Well/Houses while preserving all root RTS components.
 /// - Scatters ~45 scenic Jermesa rock formations across hills, ridges & overlooks, then rebakes NavMesh.
@@ -34,7 +34,7 @@ public static class ZNS3DAndRocksIntegratorTool
         int rocksPlaced = ScatterJermesaScenicRocks();
 
         // Rebake NavMesh so villagers & raiders navigate cleanly around new scenic boulders.
-        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>();
         for (int i = 0; i < surfaces.Length; i++)
         {
             if (surfaces[i] != null)
@@ -538,7 +538,7 @@ public static class ZNS3DAndRocksIntegratorTool
         fittedHeightY = targetHeightY;
         if (!TryComputeBoundsInSpace(t, t.parent, out Bounds raw)) return;
 
-        // Rotate 90° around Y whenever the wall's wide face runs along Z instead of X in parent space.
+        // Rotate 90Â° around Y whenever the wall's wide face runs along Z instead of X in parent space.
         if (raw.size.z > raw.size.x)
         {
             t.localRotation = Quaternion.Euler(0f, 90f, 0f);

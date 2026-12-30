@@ -18,10 +18,11 @@ public class RTSCameraController : MonoBehaviour
     [SerializeField] private bool autoFocusPlayerVillageOnStart = true;
 
     [Header("Zoom (Mouse Scroll Wheel)")]
-    [SerializeField] private float zoomSpeed = 6f;
+    [SerializeField] private float zoomSpeed = 8f;
     [SerializeField] private float zoomSmoothing = 10f;
     [SerializeField] private float minZoom = 10f;
-    [SerializeField] private float maxZoom = 82f;
+    [SerializeField] private float maxZoom = 160f;
+    [SerializeField] private float hardMaxZoomCeiling = 175f;
 
     [Header("Rotation (Middle Mouse Drag / Q & E)")]
     [SerializeField] private float keyRotationSpeed = 90f;
@@ -66,6 +67,19 @@ public class RTSCameraController : MonoBehaviour
 
     private void Start()
     {
+        maxZoom = Mathf.Clamp(maxZoom, minZoom + 10f, hardMaxZoomCeiling);
+        _currentZoom = Mathf.Clamp(_currentZoom, minZoom, maxZoom);
+        _targetZoom = Mathf.Clamp(_targetZoom, minZoom, maxZoom);
+
+        if (cameraTransform != null)
+        {
+            Camera cam = cameraTransform.GetComponent<Camera>();
+            if (cam != null && cam.farClipPlane < 900f)
+            {
+                cam.farClipPlane = 900f;
+            }
+        }
+
         Terrain t = Terrain.activeTerrain ?? FindAnyObjectByType<Terrain>();
         if (t != null && t.terrainData != null)
         {
@@ -159,7 +173,9 @@ public class RTSCameraController : MonoBehaviour
             moveDirection.Normalize();
         }
 
-        _targetPosition += moveDirection * (panSpeed * Time.deltaTime);
+        float zoomT = Mathf.InverseLerp(minZoom, maxZoom, _currentZoom);
+        float effectivePanSpeed = panSpeed * Mathf.Lerp(0.85f, 2.0f, zoomT);
+        _targetPosition += moveDirection * (effectivePanSpeed * Time.unscaledDeltaTime);
         _targetPosition.x = Mathf.Clamp(_targetPosition.x, -panBoundsHalfExtent, panBoundsHalfExtent);
         _targetPosition.z = Mathf.Clamp(_targetPosition.z, -panBoundsHalfExtent, panBoundsHalfExtent);
     }
@@ -175,7 +191,7 @@ public class RTSCameraController : MonoBehaviour
 
             if (!Mathf.Approximately(keyYaw, 0f))
             {
-                _targetYaw += keyYaw * keyRotationSpeed * Time.deltaTime;
+                _targetYaw += keyYaw * keyRotationSpeed * Time.unscaledDeltaTime;
             }
         }
 
@@ -208,12 +224,14 @@ public class RTSCameraController : MonoBehaviour
 
         // Normalize scroll values across platforms/InputSystem versions (120 per notch vs 1 per notch).
         float normalizedScroll = Mathf.Abs(scrollY) > 10f ? scrollY / 120f : scrollY;
-        _targetZoom = Mathf.Clamp(_targetZoom - normalizedScroll * zoomSpeed, minZoom, maxZoom);
+        float zoomT = Mathf.InverseLerp(minZoom, maxZoom, _currentZoom);
+        float dynamicZoomStep = zoomSpeed * Mathf.Lerp(1.0f, 2.4f, zoomT);
+        _targetZoom = Mathf.Clamp(_targetZoom - normalizedScroll * dynamicZoomStep, minZoom, maxZoom);
     }
 
     private void ApplySmoothing()
     {
-        float dt = Time.deltaTime;
+        float dt = Time.unscaledDeltaTime;
 
         float groundY = TerrainUtility.SampleHeight(_targetPosition);
         _targetPosition.y = Mathf.Lerp(_targetPosition.y, groundY, Mathf.Clamp01(heightFollowSmoothing * dt));

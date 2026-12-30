@@ -62,7 +62,7 @@ public static class GoldSystemSetupTool
     private static int WireCarriedGoldOntoVillagers(Material carriedGoldMat)
     {
         int count = 0;
-        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < sceneVillagers.Length; i++)
         {
             if (sceneVillagers[i] == null) continue;

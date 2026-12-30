@@ -8,7 +8,7 @@ using UnityEngine.AI;
 /// One-click idempotent playtest visual & resource polish tool
 /// ([MenuItem("Tools/World/Apply Playtest Visual & Resource Polish")]):
 /// 1. Upgrades Rocks, Iron Veins, Gold Veins, and Food Bushes with cohesive stylized
-///    medieval matte URP/Lit GPU-instanced materials (Smoothness 0.08–0.20).
+///    medieval matte URP/Lit GPU-instanced materials (Smoothness 0.08â€“0.20).
 /// 2. Scales up Cut Stone props on Stonecutter.prefab for crisp RTS readability.
 /// 3. Enlarges Lv. 1 House visual & synced BoxCollider/NavMeshObstacle/ChimneyAnchor.
 /// 4. Replaces the starter Campfire centerpiece visual with a medieval Starter Tent
@@ -50,7 +50,7 @@ public static class PlaytestEnvironmentPolishTool
         Material berryMat = CreateOrUpdateMat("Assets/Materials/Resources/M_StylizedBerries_URP.mat", urpLit, new Color(0.78f, 0.13f, 0.24f, 1f), metallic: 0.0f, smoothness: 0.18f);
 
         int count = 0;
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>();
         for (int i = 0; i < nodes.Length; i++)
         {
             HarvestableNode n = nodes[i];

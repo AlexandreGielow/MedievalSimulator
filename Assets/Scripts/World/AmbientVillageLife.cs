@@ -103,7 +103,7 @@ public class AmbientVillageLife : MonoBehaviour
     {
         _brazierLights.Clear();
 
-        KeepBuilding[] keeps = FindObjectsByType<KeepBuilding>(FindObjectsSortMode.None);
+        KeepBuilding[] keeps = FindObjectsByType<KeepBuilding>();
         for (int i = 0; i < keeps.Length; i++)
         {
             if (keeps[i] != null) AttachBrazierLight(keeps[i].transform, new Vector3(0f, 2.1f, 0f));
@@ -256,7 +256,7 @@ public class AmbientVillageLife : MonoBehaviour
 
     private void UpdateUnitDustKicks()
     {
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         float now = Time.unscaledTime;
 
         for (int i = 0; i < villagers.Length; i++)
@@ -313,13 +313,13 @@ public class AmbientVillageLife : MonoBehaviour
 
     private void RefreshFactionBanners()
     {
-        KeepBuilding[] keeps = FindObjectsByType<KeepBuilding>(FindObjectsSortMode.None);
+        KeepBuilding[] keeps = FindObjectsByType<KeepBuilding>();
         for (int i = 0; i < keeps.Length; i++)
         {
             if (keeps[i] != null) FactionUtility.AttachOrUpdateBannerPennant(keeps[i].transform, keeps[i].factionId, new Vector3(1.1f, 3.2f, 0f));
         }
 
-        DefensiveStructure[] defs = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defs = FindObjectsByType<DefensiveStructure>();
         for (int i = 0; i < defs.Length; i++)
         {
             DefensiveStructure d = defs[i];
@@ -329,7 +329,7 @@ public class AmbientVillageLife : MonoBehaviour
             }
         }
 
-        MilitaryTrainingBuilding[] mil = FindObjectsByType<MilitaryTrainingBuilding>(FindObjectsSortMode.None);
+        MilitaryTrainingBuilding[] mil = FindObjectsByType<MilitaryTrainingBuilding>();
         for (int i = 0; i < mil.Length; i++)
         {
             if (mil[i] != null)

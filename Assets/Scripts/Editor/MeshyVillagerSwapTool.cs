@@ -61,7 +61,7 @@ public static class MeshyVillagerSwapTool
         }
 
         int swappedScene = 0;
-        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>();
         for (int i = 0; i < sceneVillagers.Length; i++)
         {
             if (sceneVillagers[i] != null && SwapCharacterVisual(sceneVillagers[i].gameObject, meshyModel, meshyUrpMat))
@@ -99,7 +99,7 @@ public static class MeshyVillagerSwapTool
             PrefabUtility.UnloadPrefabContents(root);
         }
 
-        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>();
         for (int i = 0; i < sceneVillagers.Length; i++)
         {
             if (sceneVillagers[i] == null) continue;
@@ -114,7 +114,7 @@ public static class MeshyVillagerSwapTool
 
         AssetDatabase.SaveAssets();
         if (!Application.isPlaying) EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-        Debug.Log($"[MeshyVillagerSwapTool] Flipped CharacterVisual facing 180° on {flipped} villager(s).");
+        Debug.Log($"[MeshyVillagerSwapTool] Flipped CharacterVisual facing 180Â° on {flipped} villager(s).");
     }
 
     private static void ConfigureFbxImporter(string fbxPath)

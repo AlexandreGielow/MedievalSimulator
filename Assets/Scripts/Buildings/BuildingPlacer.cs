@@ -121,7 +121,7 @@ public class BuildingPlacer : MonoBehaviour
 
         if (!definition.IsUnlocked())
         {
-            InventoryHUD.ShowStatusMessage($"{definition.buildingName} is locked — {definition.GetLockReason()}", 2.4f);
+            InventoryHUD.ShowStatusMessage($"{definition.buildingName} is locked â€” {definition.GetLockReason()}", 2.4f);
             return;
         }
 
@@ -189,7 +189,7 @@ public class BuildingPlacer : MonoBehaviour
 
         bool shiftHeld = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
 
-        // Scroll-wheel rotation (15° steps per notch; Shift + scroll for smooth free rotation).
+        // Scroll-wheel rotation (15Â° steps per notch; Shift + scroll for smooth free rotation).
         if (mouse != null)
         {
             float scrollY = mouse.scroll.ReadValue().y;
@@ -209,7 +209,7 @@ public class BuildingPlacer : MonoBehaviour
             }
         }
 
-        // Keyboard rotation: R = quick 90° snap, Q/E = 15° steps.
+        // Keyboard rotation: R = quick 90Â° snap, Q/E = 15Â° steps.
         if (keyboard != null)
         {
             if (keyboard.rKey.wasPressedThisFrame)
@@ -672,7 +672,7 @@ public class BuildingPlacer : MonoBehaviour
             return false;
         }
 
-        DefensiveStructure[] neighbors = FindObjectsByType<DefensiveStructure>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        DefensiveStructure[] neighbors = FindObjectsByType<DefensiveStructure>(FindObjectsInactive.Exclude);
         if (neighbors == null || neighbors.Length == 0)
         {
             return false;
@@ -743,7 +743,7 @@ public class BuildingPlacer : MonoBehaviour
                 // Compute yaw whose local +right points along edgeDir (so walls align flush end-to-end).
                 float alignedYaw = Mathf.Repeat(Mathf.Atan2(-edgeDir.z, edgeDir.x) * Mathf.Rad2Deg, 360f);
 
-                // Support 90° corner snaps if the player intentionally rotated perpendicular to this wall.
+                // Support 90Â° corner snaps if the player intentionally rotated perpendicular to this wall.
                 float deltaPerpA = Mathf.Abs(Mathf.DeltaAngle(userYaw, alignedYaw + 90f));
                 float deltaPerpB = Mathf.Abs(Mathf.DeltaAngle(userYaw, alignedYaw - 90f));
                 bool wantsCorner = Mathf.Min(deltaPerpA, deltaPerpB) <= 22.5f;
@@ -1216,82 +1216,30 @@ public class BuildingPlacer : MonoBehaviour
             {
                 ptg.visualRoot.localScale *= Mathf.Clamp(ptg.saplingScale, 0.15f, 0.5f);
             }
-            Destroy(ptg);
         }
 
-        foreach (HarvestableNode hn in ghost.GetComponentsInChildren<HarvestableNode>(true))
+        // Dependency-safe 3-pass strip on temporary ghost so [RequireComponent] (e.g. StorageNode/RefineryProduction -> Inventory)
+        // never throws "Can't remove Inventory because ... depends on it".
+        foreach (MonoBehaviour mb in ghost.GetComponentsInChildren<MonoBehaviour>(true))
         {
-            Destroy(hn);
-        }
-
-        foreach (FarmFieldPlot ffp in ghost.GetComponentsInChildren<FarmFieldPlot>(true))
-        {
-            Destroy(ffp);
-        }
-
-        foreach (LandmarkInfo lm in ghost.GetComponentsInChildren<LandmarkInfo>(true))
-        {
-            Destroy(lm);
-        }
-
-        foreach (EntityLevel lvl in ghost.GetComponentsInChildren<EntityLevel>(true))
-        {
-            Destroy(lvl);
-        }
-
-        foreach (NightLightController nlc in ghost.GetComponentsInChildren<NightLightController>(true))
-        {
-            Destroy(nlc);
-        }
-
-        foreach (HouseBuilding hb in ghost.GetComponentsInChildren<HouseBuilding>(true))
-        {
-            Destroy(hb);
-        }
-
-        foreach (MilitaryTrainingBuilding mtb in ghost.GetComponentsInChildren<MilitaryTrainingBuilding>(true))
-        {
-            Destroy(mtb);
-        }
-
-        foreach (ResearchHallBuilding rhb in ghost.GetComponentsInChildren<ResearchHallBuilding>(true))
-        {
-            Destroy(rhb);
-        }
-
-        foreach (BlacksmithProduction bp in ghost.GetComponentsInChildren<BlacksmithProduction>(true))
-        {
-            Destroy(bp);
-        }
-
-        foreach (SmelterBuilding sb in ghost.GetComponentsInChildren<SmelterBuilding>(true))
-        {
-            Destroy(sb);
-        }
-
-        foreach (ConstructionSite cs in ghost.GetComponentsInChildren<ConstructionSite>(true))
-        {
-            Destroy(cs);
-        }
-
-        foreach (DefensiveStructure ds in ghost.GetComponentsInChildren<DefensiveStructure>(true))
-        {
-            Destroy(ds);
-        }
-
-        foreach (SaveableEntity se in ghost.GetComponentsInChildren<SaveableEntity>(true))
-        {
-            Destroy(se);
+            if (mb == null) continue;
+            if (mb is StorageNode || mb is Inventory || mb is EntityLevel) continue;
+            DestroyImmediate(mb);
         }
 
         foreach (StorageNode sn in ghost.GetComponentsInChildren<StorageNode>(true))
         {
-            Destroy(sn);
+            if (sn != null) DestroyImmediate(sn);
         }
 
         foreach (Inventory inv in ghost.GetComponentsInChildren<Inventory>(true))
         {
-            Destroy(inv);
+            if (inv != null) DestroyImmediate(inv);
+        }
+
+        foreach (EntityLevel lvl in ghost.GetComponentsInChildren<EntityLevel>(true))
+        {
+            if (lvl != null) DestroyImmediate(lvl);
         }
 
         foreach (Light l in ghost.GetComponentsInChildren<Light>(true))

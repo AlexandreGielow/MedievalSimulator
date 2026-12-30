@@ -69,7 +69,7 @@ public class VillageAudioManager : MonoBehaviour
     public static VillageAudioManager EnsureInstance()
     {
         if (Instance != null) return Instance;
-        VillageAudioManager existing = FindFirstObjectByType<VillageAudioManager>();
+        VillageAudioManager existing = FindAnyObjectByType<VillageAudioManager>();
         if (existing != null)
         {
             Instance = existing;

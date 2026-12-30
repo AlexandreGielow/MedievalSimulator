@@ -323,7 +323,7 @@ public class RTSVillager : MonoBehaviour
     /// </summary>
     public static RTSVillager FindNearestAvailableWorker(Vector3 nearPos, int requiredFactionId)
     {
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>();
         RTSVillager best = null;
         float bestDistSq = float.MaxValue;
 
@@ -1428,7 +1428,7 @@ public class RTSVillager : MonoBehaviour
         // 1. Enforce permanent weapon branch compatibility (Stable accepts ANY weapon branch as a mount layer).
         if (!building.CanAcceptBranch(committedBranch))
         {
-            InventoryHUD.ShowStatusMessage($"{name}: Already committed as {committedBranch} — cannot retrain!", 2.8f);
+            InventoryHUD.ShowStatusMessage($"{name}: Already committed as {committedBranch} â€” cannot retrain!", 2.8f);
             return;
         }
 
@@ -1533,8 +1533,8 @@ public class RTSVillager : MonoBehaviour
                 TryEquipArmorFromTownStorage();
                 InventoryHUD.ShowStatusMessage(
                     gotShield
-                        ? $"{name} armed with {reqWeapon} + Shield — committed as {targetBranch}!"
-                        : $"{name} armed with {reqWeapon} — committed as {targetBranch}!",
+                        ? $"{name} armed with {reqWeapon} + Shield â€” committed as {targetBranch}!"
+                        : $"{name} armed with {reqWeapon} â€” committed as {targetBranch}!",
                     2.8f);
             }
         }
@@ -2524,7 +2524,7 @@ public class RTSVillager : MonoBehaviour
         Vector3? gatherTarget = null;
         if (isNight && !string.IsNullOrEmpty(assignedHouseId))
         {
-            HouseBuilding[] houses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+            HouseBuilding[] houses = FindObjectsByType<HouseBuilding>();
             for (int i = 0; i < houses.Length; i++)
             {
                 SaveableEntity se = houses[i] != null ? houses[i].GetComponent<SaveableEntity>() : null;
@@ -2929,7 +2929,7 @@ public class RTSVillager : MonoBehaviour
 
         string gearNote = gotShield ? " + Shield" : "";
         if (gotArmor) gearNote += armorTier >= 2 ? " + Mail" : " + Leather";
-        InventoryHUD.ShowStatusMessage($"{name} equipped {_reservedWeaponType}{gearNote} — heading to train!", 2.5f);
+        InventoryHUD.ShowStatusMessage($"{name} equipped {_reservedWeaponType}{gearNote} â€” heading to train!", 2.5f);
 
         if (targetBuilding != null && targetBuilding.isActiveAndEnabled)
         {
@@ -3354,7 +3354,7 @@ public class RTSVillager : MonoBehaviour
         if (!_repairTarget.TryConsumeRepairMaterial())
         {
             ResourceType needed = _repairTarget.GetRepairResourceType();
-            InventoryHUD.ShowStatusMessage($"Paused repairs — need {needed}!", 2.5f);
+            InventoryHUD.ShowStatusMessage($"Paused repairs â€” need {needed}!", 2.5f);
             _repairTarget = null;
             UnequipTool();
             SetState(VillagerState.Idle, null);
@@ -3386,7 +3386,7 @@ public class RTSVillager : MonoBehaviour
     private bool TryChainNextDamagedDefense()
     {
         if (_agent == null || !_agent.isOnNavMesh || !IsAlive || _isMustered) return false;
-        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>();
         DefensiveStructure best = null;
         float bestDistSq = 45f * 45f;
 
@@ -3502,7 +3502,7 @@ public class RTSVillager : MonoBehaviour
 
     private ConstructionSite FindNearestIncompleteConstructionSite(float maxRadius)
     {
-        ConstructionSite[] sites = FindObjectsByType<ConstructionSite>(FindObjectsSortMode.None);
+        ConstructionSite[] sites = FindObjectsByType<ConstructionSite>();
         ConstructionSite best = null;
         float bestDistSq = maxRadius * maxRadius;
         for (int i = 0; i < sites.Length; i++)
@@ -3809,7 +3809,7 @@ public class RTSVillager : MonoBehaviour
         LogisticsManager lm = LogisticsManager.Instance;
         if (lm == null) return;
 
-        // Priority 1: Supply Demand — deliver missing ingredients to any active workshop!
+        // Priority 1: Supply Demand â€” deliver missing ingredients to any active workshop!
         if (lm.TryFindSupplyDemandJob(_assignedStorage, this, out StorageNode supplySource, out IProductionWorkshop targetWs, out ResourceType reqType, out int reqAmt))
         {
             _isHaulJob = true;
@@ -3832,7 +3832,7 @@ public class RTSVillager : MonoBehaviour
             }
         }
 
-        // Priority 2: Collect Surplus — haul finished goods from camps/orchards/workshops back to assigned storage!
+        // Priority 2: Collect Surplus â€” haul finished goods from camps/orchards/workshops back to assigned storage!
         if (lm.TryFindSurplusPickupForDeposit(_assignedStorage, transform.position, this, out StorageNode surplusSource, out ResourceType surplusType))
         {
             _isHaulJob = true;

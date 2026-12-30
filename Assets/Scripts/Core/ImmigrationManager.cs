@@ -61,10 +61,58 @@ public class ImmigrationManager : MonoBehaviour
 
     public int EffectivePopulationCap => Mathf.Min(TotalHousingCapacity, Mathf.Max(1, maxPopulationPerPlayer));
 
+    /// <summary>
+    /// Returns a concise, live countdown label for the HUD showing when the next immigrant wave arrives
+    /// (or why immigration is currently paused: Pop Cap, Need House, or Approval &lt; 50%).
+    /// </summary>
+    public string GetNextImmigrantCountdownLabel(out bool isPaused)
+    {
+        if (CurrentPopulation >= maxPopulationPerPlayer)
+        {
+            isPaused = true;
+            return $"Settlers: Cap ({maxPopulationPerPlayer})";
+        }
+
+        if (TotalFreeSlots <= 0)
+        {
+            isPaused = true;
+            return "Settlers: Need House";
+        }
+
+        VillageApprovalManager approvalMgr = VillageApprovalManager.Instance;
+        if (approvalMgr != null && approvalMgr.Approval < 50)
+        {
+            isPaused = true;
+            return "Settlers: Appr < 50%";
+        }
+
+        isPaused = false;
+        int interval = Mathf.Max(1, Mathf.RoundToInt(GamePacingProfile.Active.immigrationIntervalDays));
+        int fullDaysRemaining = interval - daysSinceLastImmigrant;
+        if (fullDaysRemaining <= 0)
+        {
+            return "Settlers: Next Dawn";
+        }
+
+        TimeManager tm = TimeManager.Instance;
+        float fracDayLeft = tm != null ? Mathf.Clamp01(1f - tm.timeOfDay) : 0.5f;
+        int wholeDays = Mathf.Max(0, fullDaysRemaining - 1);
+        int hours = Mathf.Clamp(Mathf.CeilToInt(fracDayLeft * 24f), 1, 24);
+        if (hours >= 24)
+        {
+            wholeDays++;
+            hours = 0;
+        }
+
+        return wholeDays > 0
+            ? $"Settlers: {wholeDays}d {hours}h"
+            : $"Settlers: {hours}h";
+    }
+
     public int GetFactionPopulation(int factionId)
     {
         int count = 0;
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < all.Length; i++)
         {
             if (all[i] != null && all[i].IsAlive && all[i].factionId == factionId)
@@ -127,7 +175,7 @@ public class ImmigrationManager : MonoBehaviour
 
     private static void SyncRegisteredHousesFromScene()
     {
-        HouseBuilding[] sceneHouses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+        HouseBuilding[] sceneHouses = FindObjectsByType<HouseBuilding>();
         for (int i = 0; i < sceneHouses.Length; i++)
         {
             HouseBuilding h = sceneHouses[i];
@@ -454,7 +502,7 @@ public class ImmigrationManager : MonoBehaviour
     /// </summary>
     public int AssignHomelessVillagersToOpenHouses()
     {
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>();
         int assigned = 0;
 
         for (int i = 0; i < all.Length; i++)
@@ -554,7 +602,7 @@ public class ImmigrationManager : MonoBehaviour
     private void SyncNextVillagerNumberFromScene()
     {
         int highest = 3;
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < all.Length; i++)
         {
             string n = all[i].name;
@@ -571,7 +619,7 @@ public class ImmigrationManager : MonoBehaviour
 
     private void BindTimeManager()
     {
-        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
+        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
         if (tm != null)
         {
             if (_boundTimeManager != null && _boundTimeManager != tm)

@@ -20,7 +20,7 @@ public static class TreeResourceFixTool
         int fixedCount = 0;
         int checkedCount = 0;
 
-        Transform[] allTransforms = Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
+        Transform[] allTransforms = Object.FindObjectsByType<Transform>();
         for (int i = 0; i < allTransforms.Length; i++)
         {
             Transform t = allTransforms[i];

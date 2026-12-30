@@ -9,7 +9,7 @@ using UnityEngine.AI;
 /// Upgrades European Forests - Realistic Trees materials to clean URP Lit
 /// (Alpha Clipping + double-sided for foliage, proper normal maps for bark,
 /// fallback textures for missing Chestnut leaf maps, GPU Instancing enabled),
-/// swaps Tree_1–Tree_7 visuals, and populates rolling hills with additional
+/// swaps Tree_1â€“Tree_7 visuals, and populates rolling hills with additional
 /// harvestable forest trees while keeping the village clearing & river corridor open.
 /// </summary>
 public static class TreeAssetUpgrader
@@ -86,7 +86,7 @@ public static class TreeAssetUpgrader
         }
 
         // Rebake NavMeshSurface(s).
-        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>();
         for (int i = 0; i < surfaces.Length; i++)
         {
             surfaces[i].BuildNavMesh();
@@ -361,7 +361,7 @@ public static class TreeAssetUpgrader
 
         // Collect all existing obstacles (starter trees, stone/iron nodes, landmarks) to keep spacing clean.
         List<Vector2> occupied = new List<Vector2>();
-        HarvestableNode[] existingNodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] existingNodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < existingNodes.Length; i++)
         {
             if (existingNodes[i] != null)
@@ -371,7 +371,7 @@ public static class TreeAssetUpgrader
             }
         }
 
-        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include);
         for (int i = 0; i < landmarks.Length; i++)
         {
             if (landmarks[i] != null)

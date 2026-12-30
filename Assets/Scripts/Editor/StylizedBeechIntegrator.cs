@@ -50,7 +50,7 @@ public static class StylizedBeechIntegrator
         // 5. Rebake NavMeshSurface(s) so new Beech tree obstacles carve cleanly.
         if (beechTreesPlaced > 0)
         {
-            NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+            NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>();
             for (int i = 0; i < surfaces.Length; i++)
             {
                 if (surfaces[i] != null)
@@ -344,7 +344,7 @@ public static class StylizedBeechIntegrator
         List<Vector2> occupiedResources = new List<Vector2>(64);
         List<Vector2> occupiedBuildings = CollectBuildingPositions();
 
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] == null) continue;
@@ -564,7 +564,7 @@ public static class StylizedBeechIntegrator
     private static List<Vector2> CollectBridgePositions()
     {
         List<Vector2> list = new List<Vector2>();
-        BridgeStructure[] bridges = Object.FindObjectsByType<BridgeStructure>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        BridgeStructure[] bridges = Object.FindObjectsByType<BridgeStructure>(FindObjectsInactive.Include);
         for (int i = 0; i < bridges.Length; i++)
         {
             if (bridges[i] != null)
@@ -578,7 +578,7 @@ public static class StylizedBeechIntegrator
     private static List<Vector2> CollectBuildingPositions()
     {
         List<Vector2> list = new List<Vector2>();
-        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include);
         for (int i = 0; i < landmarks.Length; i++)
         {
             if (landmarks[i] != null)

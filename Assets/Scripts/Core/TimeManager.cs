@@ -42,6 +42,8 @@ public class TimeManager : MonoBehaviour
 
     public bool IsNight => timeOfDay < dawnThreshold || timeOfDay > duskThreshold;
     public bool IsPaused => speedMultiplier <= 0.001f;
+    public static bool IsSpeedLockedByLan =>
+        CoopSessionManager.Instance != null && CoopSessionManager.Instance.IsConnected;
     public Season CurrentSeason => (Season)((Mathf.Max(1, currentMonth) - 1) % 4);
     public int CurrentYear => ((Mathf.Max(1, currentMonth) - 1) / 4) + 1;
     public bool IsWinter => CurrentSeason == Season.Winter;
@@ -93,6 +95,7 @@ public class TimeManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        Time.timeScale = 1f;
         if (Instance == this)
         {
             Instance = null;
@@ -101,12 +104,32 @@ public class TimeManager : MonoBehaviour
 
     private void Update()
     {
-        if (speedMultiplier <= 0f || secondsPerDay <= 0f)
+        if (IsSpeedLockedByLan)
+        {
+            speedMultiplier = 1f;
+        }
+
+        // Sync Unity's simulation Time.timeScale so villager movement, harvesting, crafting,
+        // building, combat, and animations all scale in lockstep with the chosen game speed.
+        if (TitleScreenHUD.IsTitleActive)
+        {
+            Time.timeScale = 1f;
+            return;
+        }
+
+        float clampedScale = Mathf.Clamp(speedMultiplier, 0f, 4f);
+        if (!Mathf.Approximately(Time.timeScale, clampedScale))
+        {
+            Time.timeScale = clampedScale;
+        }
+
+        if (clampedScale <= 0f || secondsPerDay <= 0f)
         {
             return;
         }
 
-        timeOfDay += (Time.deltaTime * speedMultiplier) / secondsPerDay;
+        // Time.deltaTime is already scaled by Time.timeScale, so do NOT multiply by speedMultiplier again.
+        timeOfDay += Time.deltaTime / secondsPerDay;
 
         while (timeOfDay >= 1f)
         {
@@ -119,15 +142,28 @@ public class TimeManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Cycles playback speed: 1x -> 4x -> Pause (0x) -> 1x.
+    /// Cycles playback speed: 1x -> 2x -> 4x -> Pause (0x) -> 1x.
+    /// Locked to 1x in LAN / Co-op mode so all peers stay synchronized.
     /// </summary>
     public void CycleSpeed()
     {
+        if (IsSpeedLockedByLan)
+        {
+            speedMultiplier = 1f;
+            Time.timeScale = 1f;
+            InventoryHUD.ShowStatusMessage("Game speed is locked to 1x in LAN mode.", 2.2f);
+            return;
+        }
+
         if (IsPaused)
         {
             speedMultiplier = 1f;
         }
-        else if (speedMultiplier < 2.5f)
+        else if (speedMultiplier < 1.5f)
+        {
+            speedMultiplier = 2f;
+        }
+        else if (speedMultiplier < 3.0f)
         {
             speedMultiplier = 4f;
         }
@@ -135,10 +171,13 @@ public class TimeManager : MonoBehaviour
         {
             speedMultiplier = 0f;
         }
+
+        Time.timeScale = Mathf.Clamp(speedMultiplier, 0f, 4f);
     }
 
     public string GetSpeedLabel()
     {
+        if (IsSpeedLockedByLan) return "1x (LAN)";
         return IsPaused ? "Paused" : $"{speedMultiplier:0.#}x";
     }
 

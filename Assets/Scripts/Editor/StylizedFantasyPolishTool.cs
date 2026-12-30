@@ -9,7 +9,7 @@ using UnityEngine.Rendering.Universal;
 /// <summary>
 /// One-click, idempotent stylized medieval fantasy visual polish pass
 /// ([MenuItem("Tools/Graphics/Apply Stylized Fantasy Polish")]):
-/// 1. Material Cohesion: Clamps Smoothness (0.10–0.22) on opaque URP/Lit building/wall/prop
+/// 1. Material Cohesion: Clamps Smoothness (0.10â€“0.22) on opaque URP/Lit building/wall/prop
 ///    materials, gently warms overly grey/washed-out albedos, and enables GPU Instancing.
 ///    Skips UI, WaterWorks/Water, Sky, Particles, Terrain, and FogOfWar materials.
 /// 2. Medieval Fantasy Lighting & Atmosphere: Warm golden directional key + cool sky ambient
@@ -85,7 +85,7 @@ public static class StylizedFantasyPolishTool
                 dirty = true;
             }
 
-            // Clamp Smoothness to matte medieval range (0.10–0.22) on non-metallic stone/wood/thatch/plaster/dirt.
+            // Clamp Smoothness to matte medieval range (0.10â€“0.22) on non-metallic stone/wood/thatch/plaster/dirt.
             float metallic = mat.HasProperty("_Metallic") ? mat.GetFloat("_Metallic") : 0f;
             if (metallic < 0.55f && mat.HasProperty("_Smoothness"))
             {
@@ -150,7 +150,7 @@ public static class StylizedFantasyPolishTool
     {
         // 1. Directional Sun Key Light: warm golden daylight tint
         Light sun = null;
-        Light[] lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+        Light[] lights = Object.FindObjectsByType<Light>();
         for (int i = 0; i < lights.Length; i++)
         {
             if (lights[i] != null && lights[i].type == LightType.Directional)
@@ -232,7 +232,7 @@ public static class StylizedFantasyPolishTool
         if (AttachFactionHookToPrefab("Assets/Prefabs/Buildings/Watchtower.prefab")) updated++;
 
         // 4. Cozy Hearth Fire & FactionTintHook on scene Keep / Campfire
-        KeepBuilding[] keeps = Object.FindObjectsByType<KeepBuilding>(FindObjectsSortMode.None);
+        KeepBuilding[] keeps = Object.FindObjectsByType<KeepBuilding>();
         for (int i = 0; i < keeps.Length; i++)
         {
             KeepBuilding k = keeps[i];

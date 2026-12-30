@@ -92,7 +92,6 @@ public class BuildingAccentLight : MonoBehaviour
         if (accentLight == null) accentLight = lightGo.AddComponent<Light>();
         accentLight.type = LightType.Point;
         accentLight.shadows = LightShadows.None; // Keep shadow atlas free for directional sun!
-        accentLight.renderMode = LightRenderMode.Auto;
     }
 
     private void ApplyPresetColors()

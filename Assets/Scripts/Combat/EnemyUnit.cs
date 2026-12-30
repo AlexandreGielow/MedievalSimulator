@@ -759,7 +759,7 @@ public class EnemyUnit : MonoBehaviour
 
     private RTSVillager FindNearestVillager(float maxRadius)
     {
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>();
         RTSVillager best = null;
         float bestDistSq = maxRadius * maxRadius;
 
@@ -802,7 +802,7 @@ public class EnemyUnit : MonoBehaviour
 
     private RTSVillager FindOccupiedTowerDefender(float maxRadius)
     {
-        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>();
         RTSVillager best = null;
         float bestDistSq = maxRadius * maxRadius;
 
@@ -837,7 +837,7 @@ public class EnemyUnit : MonoBehaviour
 
     private DefensiveStructure FindBlockingDefense()
     {
-        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>();
         if (defenses == null || defenses.Length == 0)
         {
             return null;
@@ -871,7 +871,7 @@ public class EnemyUnit : MonoBehaviour
 
     private DefensiveStructure FindPrioritySiegeTarget()
     {
-        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>();
         if (defenses == null || defenses.Length == 0)
         {
             return null;

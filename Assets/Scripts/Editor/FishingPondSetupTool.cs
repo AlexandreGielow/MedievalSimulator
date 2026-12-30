@@ -385,7 +385,7 @@ public static class FishingPondSetupTool
     private static int NudgeTreesOutOfPond()
     {
         int moved = 0;
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         Vector3 center = TerrainUtility.PondCenter;
 
         for (int i = 0; i < nodes.Length; i++)

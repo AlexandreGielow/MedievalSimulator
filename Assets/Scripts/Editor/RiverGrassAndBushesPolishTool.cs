@@ -243,7 +243,7 @@ public static class RiverGrassAndBushesPolishTool
         List<Vector2> treePositions = new List<Vector2>(256);
         List<Vector2> blockedPositions = new List<Vector2>(96);
 
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] == null) continue;
@@ -252,7 +252,7 @@ public static class RiverGrassAndBushesPolishTool
             else blockedPositions.Add(xz);
         }
 
-        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include);
         for (int i = 0; i < landmarks.Length; i++)
         {
             if (landmarks[i] != null) blockedPositions.Add(new Vector2(landmarks[i].transform.position.x, landmarks[i].transform.position.z));

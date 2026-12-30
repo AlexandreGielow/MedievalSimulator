@@ -371,7 +371,7 @@ public static class GameCommandDispatcher
                     else
                     {
                         v.CommandMoveTo(cmd.localStoneCamp.transform.position + cmd.localStoneCamp.transform.forward * 2.5f);
-                        InventoryHUD.ShowStatusMessage($"{v.name} assigned to Stone Camp (no nearby Stone/Ore node).", 2.2f);
+                        InventoryHUD.ShowStatusMessage($"{v.name} assigned to Mining Camp (no nearby Stone/Iron/Gold node).", 2.2f);
                     }
                 }
                 else

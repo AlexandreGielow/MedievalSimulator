@@ -108,6 +108,117 @@ public static class TerrainUtility
     }
 
     /// <summary>
+    /// Definition of a shallow, crossable tributary stream feeding into the main river.
+    /// </summary>
+    public struct TributaryDef
+    {
+        public string Name;
+        public Vector2 SourceXZ;
+        public float ConfluenceZ;
+        public float MeanderAmp;
+        public float MeanderFreq;
+        public float Phase;
+        public float SourceHalfWidth;
+        public float MouthHalfWidth;
+    }
+
+    public static readonly TributaryDef[] Tributaries = new TributaryDef[]
+    {
+        // West Creek: flows from NW valley highlands into the main river north of center.
+        new TributaryDef
+        {
+            Name = "TributaryWater_WestCreek",
+            SourceXZ = new Vector2(-215f, 96f),
+            ConfluenceZ = 34f,
+            MeanderAmp = 10.5f,
+            MeanderFreq = 2.2f,
+            Phase = 0.4f,
+            SourceHalfWidth = 1.45f,
+            MouthHalfWidth = 2.75f
+        },
+        // East Creek: flows from SE valley highlands into the main river south of center.
+        new TributaryDef
+        {
+            Name = "TributaryWater_EastCreek",
+            SourceXZ = new Vector2(215f, -92f),
+            ConfluenceZ = -28f,
+            MeanderAmp = 11.0f,
+            MeanderFreq = 2.1f,
+            Phase = 1.3f,
+            SourceHalfWidth = 1.45f,
+            MouthHalfWidth = 2.75f
+        },
+        // Southwest Brook: gentle shallow creek crossing the western mid-valley into the main river.
+        new TributaryDef
+        {
+            Name = "TributaryWater_SouthwestBrook",
+            SourceXZ = new Vector2(-210f, -18f),
+            ConfluenceZ = -58f,
+            MeanderAmp = 7.5f,
+            MeanderFreq = 2.5f,
+            Phase = 2.1f,
+            SourceHalfWidth = 1.30f,
+            MouthHalfWidth = 2.35f
+        }
+    };
+
+    /// <summary>
+    /// Evaluates a point along tributary index at normalized t in [0..1] (0 = highland spring, 1 = main river confluence).
+    /// </summary>
+    public static Vector2 EvaluateTributaryXZ(in TributaryDef trib, float t)
+    {
+        t = Mathf.Clamp01(t);
+        Vector2 mouth = new Vector2(GetRiverCenterX(trib.ConfluenceZ), trib.ConfluenceZ);
+        Vector2 p = Vector2.Lerp(trib.SourceXZ, mouth, t);
+        Vector2 dir = (mouth - trib.SourceXZ).normalized;
+        Vector2 perp = new Vector2(-dir.y, dir.x);
+        // Taper meander smoothly to 0 at both endpoints so it joins the main river cleanly.
+        float envelope = Mathf.Sin(t * Mathf.PI);
+        float offset = Mathf.Sin(t * Mathf.PI * trib.MeanderFreq + trib.Phase) * trib.MeanderAmp * envelope;
+        return p + perp * offset;
+    }
+
+    /// <summary>
+    /// Returns the shortest distance from (worldX, worldZ) to any crossable tributary centerline,
+    /// along with the local stream half-width and normalized progress t (0 = spring, 1 = river mouth).
+    /// </summary>
+    public static float GetNearestTributaryDistance(float worldX, float worldZ, out float halfWidth, out float progressT)
+    {
+        float bestDist = float.MaxValue;
+        halfWidth = 2.0f;
+        progressT = 0f;
+
+        Vector2 query = new Vector2(worldX, worldZ);
+        const int steps = 28;
+
+        for (int i = 0; i < Tributaries.Length; i++)
+        {
+            TributaryDef trib = Tributaries[i];
+            Vector2 prev = EvaluateTributaryXZ(trib, 0f);
+            for (int s = 1; s <= steps; s++)
+            {
+                float t1 = (float)s / steps;
+                Vector2 curr = EvaluateTributaryXZ(trib, t1);
+                Vector2 ab = curr - prev;
+                float abLenSq = ab.sqrMagnitude;
+                float segT = abLenSq > 0.0001f ? Mathf.Clamp01(Vector2.Dot(query - prev, ab) / abLenSq) : 0f;
+                Vector2 closest = prev + ab * segT;
+                float d = Vector2.Distance(query, closest);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    float t0 = (float)(s - 1) / steps;
+                    progressT = Mathf.Lerp(t0, t1, segT);
+                    halfWidth = Mathf.Lerp(trib.SourceHalfWidth, trib.MouthHalfWidth, progressT);
+                }
+                prev = curr;
+            }
+        }
+
+        return bestDist;
+    }
+
+    /// <summary>
     /// Returns the world-space yaw (degrees) whose local +X axis spans perpendicular across the river at worldZ.
     /// </summary>
     public static float GetRiverCrossingYaw(float worldZ)

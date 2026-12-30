@@ -82,7 +82,7 @@ public class RTSUnitSelector : MonoBehaviour
     /// </summary>
     public static int CountIdleCivilians()
     {
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>();
         int count = 0;
         for (int i = 0; i < all.Length; i++)
         {
@@ -100,7 +100,7 @@ public class RTSUnitSelector : MonoBehaviour
     /// </summary>
     public bool FocusNextIdleVillager()
     {
-        RTSVillager[] all = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] all = FindObjectsByType<RTSVillager>();
         List<RTSVillager> idleList = new List<RTSVillager>();
         for (int i = 0; i < all.Length; i++)
         {
@@ -125,7 +125,7 @@ public class RTSUnitSelector : MonoBehaviour
 
         if (_cameraController == null)
         {
-            _cameraController = FindFirstObjectByType<RTSCameraController>();
+            _cameraController = FindAnyObjectByType<RTSCameraController>();
         }
         if (_cameraController != null)
         {
@@ -266,7 +266,7 @@ public class RTSUnitSelector : MonoBehaviour
                     _selectedSiegeUnits.Add(clickedSiege);
                     clickedSiege.SetSelected(true);
                 }
-                InventoryHUD.ShowStatusMessage($"Selected {clickedSiege.DisplayName} (HP: {clickedSiege.health.currentHealth}/{clickedSiege.health.maxHealth}) — Right-click to move or besiege!", 2.5f);
+                InventoryHUD.ShowStatusMessage($"Selected {clickedSiege.DisplayName} (HP: {clickedSiege.health.currentHealth}/{clickedSiege.health.maxHealth}) Ã¢â‚¬â€ Right-click to move or besiege!", 2.5f);
                 return;
             }
 

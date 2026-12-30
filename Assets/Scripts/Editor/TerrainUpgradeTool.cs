@@ -152,7 +152,7 @@ public static class TerrainUpgradeTool
         int snappedCount = SnapAllSceneObjectsToTerrain(terrainComp);
 
         // 9. Rebuild GrassSpawner so grass tufts hug the rolling hills.
-        GrassSpawner grass = Object.FindFirstObjectByType<GrassSpawner>();
+        GrassSpawner grass = Object.FindAnyObjectByType<GrassSpawner>();
         if (grass != null)
         {
             grass.areaHalfSize = 58f;
@@ -162,7 +162,7 @@ public static class TerrainUpgradeTool
         }
 
         // 10. Rebake all NavMeshSurfaces in the scene.
-        NavMeshSurface[] allSurfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+        NavMeshSurface[] allSurfaces = Object.FindObjectsByType<NavMeshSurface>();
         for (int i = 0; i < allSurfaces.Length; i++)
         {
             allSurfaces[i].BuildNavMesh();
@@ -178,7 +178,7 @@ public static class TerrainUpgradeTool
     [MenuItem("Tools/MedievalSimulator/Snap Scene Objects To Terrain")]
     public static void SnapSceneObjectsMenu()
     {
-        Terrain terrain = Terrain.activeTerrain ?? Object.FindFirstObjectByType<Terrain>();
+        Terrain terrain = Terrain.activeTerrain ?? Object.FindAnyObjectByType<Terrain>();
         if (terrain == null)
         {
             Debug.LogWarning("[MedievalSimulator] No Terrain found in the active scene.");
@@ -186,7 +186,7 @@ public static class TerrainUpgradeTool
         }
 
         int count = SnapAllSceneObjectsToTerrain(terrain);
-        GrassSpawner grass = Object.FindFirstObjectByType<GrassSpawner>();
+        GrassSpawner grass = Object.FindAnyObjectByType<GrassSpawner>();
         if (grass != null)
         {
             grass.RebuildGrass();
@@ -368,7 +368,7 @@ public static class TerrainUpgradeTool
         float baseY = terrain.transform.position.y;
 
         // 1. Harvestable resource nodes (Trees, StoneNodes, IronNodes).
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] == null) continue;
@@ -376,7 +376,7 @@ public static class TerrainUpgradeTool
         }
 
         // 2. Landmarks and player-placed buildings.
-        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include);
         for (int i = 0; i < landmarks.Length; i++)
         {
             if (landmarks[i] == null) continue;
@@ -384,7 +384,7 @@ public static class TerrainUpgradeTool
         }
 
         // 3. Villagers (capsule pivot is 1.0m above ground).
-        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < villagers.Length; i++)
         {
             if (villagers[i] == null) continue;
@@ -411,7 +411,7 @@ public static class TerrainUpgradeTool
     private static List<Vector3> CollectRockyNodePositions()
     {
         List<Vector3> list = new List<Vector3>();
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] != null && (nodes[i].resourceType == ResourceType.Stone || nodes[i].resourceType == ResourceType.Iron))

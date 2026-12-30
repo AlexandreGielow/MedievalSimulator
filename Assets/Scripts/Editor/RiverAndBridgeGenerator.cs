@@ -613,7 +613,7 @@ public static class RiverAndBridgeGenerator
     private static int NudgeTreesOutOfRiver()
     {
         int nudged = 0;
-        HarvestableTree[] trees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableTree[] trees = Object.FindObjectsByType<HarvestableTree>(FindObjectsInactive.Include);
         for (int i = 0; i < trees.Length; i++)
         {
             HarvestableTree tree = trees[i];
@@ -641,13 +641,13 @@ public static class RiverAndBridgeGenerator
         HashSet<Transform> snapped = new HashSet<Transform>();
         float baseY = terrain.transform.position.y;
 
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] != null) SnapTransform(nodes[i].transform, terrain, baseY, 0f, snapped);
         }
 
-        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>(FindObjectsInactive.Include);
         for (int i = 0; i < landmarks.Length; i++)
         {
             if (landmarks[i] != null && landmarks[i].GetComponent<BridgeStructure>() == null)
@@ -656,7 +656,7 @@ public static class RiverAndBridgeGenerator
             }
         }
 
-        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include);
         for (int i = 0; i < villagers.Length; i++)
         {
             if (villagers[i] != null) SnapTransform(villagers[i].transform, terrain, baseY, 1.0f, snapped);
@@ -677,7 +677,7 @@ public static class RiverAndBridgeGenerator
     private static List<Vector3> CollectRockyNodePositions()
     {
         List<Vector3> list = new List<Vector3>();
-        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        HarvestableNode[] nodes = Object.FindObjectsByType<HarvestableNode>(FindObjectsInactive.Include);
         for (int i = 0; i < nodes.Length; i++)
         {
             if (nodes[i] != null && (nodes[i].resourceType == ResourceType.Stone || nodes[i].resourceType == ResourceType.Iron))

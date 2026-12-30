@@ -145,14 +145,14 @@ public class VillageApprovalManager : MonoBehaviour
     public int CalculateProjectedMonthlyNetGold(out int grossTax, out int upkeep)
     {
         grossTax = 0;
-        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>();
         for (int i = 0; i < houses.Length; i++)
         {
             grossTax += GetHouseMonthlyTaxYield(houses[i]);
         }
 
         int trainedSoldiers = 0;
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager v = villagers[i];
@@ -402,7 +402,7 @@ public class VillageApprovalManager : MonoBehaviour
     private int ComputeSafetyBonus()
     {
         int safety = 0;
-        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defenses = FindObjectsByType<DefensiveStructure>();
         for (int i = 0; i < defenses.Length; i++)
         {
             DefensiveStructure d = defenses[i];
@@ -418,7 +418,7 @@ public class VillageApprovalManager : MonoBehaviour
         label = "Housing";
 
         int homelessCount = 0;
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager v = villagers[i];
@@ -435,7 +435,7 @@ public class VillageApprovalManager : MonoBehaviour
             return -Mathf.Min(16, homelessCount * 4);
         }
 
-        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>(FindObjectsSortMode.None);
+        HouseBuilding[] houses = FindObjectsByType<HouseBuilding>();
         if (houses.Length == 0)
         {
             label = "No Homes";
@@ -473,7 +473,7 @@ public class VillageApprovalManager : MonoBehaviour
 
     private void BindEvents()
     {
-        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindFirstObjectByType<TimeManager>();
+        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
         if (tm != null)
         {
             tm.OnNewMonth -= HandleNewMonth;

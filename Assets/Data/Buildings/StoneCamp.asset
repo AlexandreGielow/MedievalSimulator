@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
   m_Name: StoneCamp
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
-  buildingName: Stone Camp
+  buildingName: Mining Camp
   category: 0
   icon: {fileID: 2800000, guid: e9a369ee01363e44e813a2576230c541, type: 3}
-  description: Quarry camp near rocky outcrops acting as a local Stone drop-off buffer.
+  description: Broad mining camp that extracts Stone, Iron Ore, and Gold Ore from nearby rocks and veins.
   woodCost: 5
   stoneCost: 0
   ironCost: 0

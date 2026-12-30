@@ -18,8 +18,11 @@ public class FogOfWarManager : MonoBehaviour
     public const string PrefFogOfWarKey = "MedievalSim_FogOfWar";
 
     public const int GridRes = 128;
-    private const float MapSize = 360f;
-    private const float HalfMap = 180f;
+    private static float MapSize =>
+        Terrain.activeTerrain != null && Terrain.activeTerrain.terrainData != null
+            ? Terrain.activeTerrain.terrainData.size.x
+            : 480f;
+    private static float HalfMap => MapSize * 0.5f;
     private const float UpdateInterval = 0.15f;
 
     [Header("Settings")]
@@ -283,7 +286,7 @@ public class FogOfWarManager : MonoBehaviour
         int localFaction = GameCommandDispatcher.LocalPlayerFactionId;
 
         // 1. Friendly Villagers (civilian 14m, militia 18m, mounted 20m)
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager v = villagers[i];
@@ -295,7 +298,7 @@ public class FogOfWarManager : MonoBehaviour
         }
 
         // 2. Friendly Keep (~26m)
-        KeepBuilding[] keeps = FindObjectsByType<KeepBuilding>(FindObjectsSortMode.None);
+        KeepBuilding[] keeps = FindObjectsByType<KeepBuilding>();
         for (int i = 0; i < keeps.Length; i++)
         {
             if (keeps[i] != null && FactionUtility.IsFriendly(keeps[i].factionId, localFaction))
@@ -305,7 +308,7 @@ public class FogOfWarManager : MonoBehaviour
         }
 
         // 3. Friendly Defenses (Watchtower ~28m+, Walls/Gates ~10m)
-        DefensiveStructure[] defs = FindObjectsByType<DefensiveStructure>(FindObjectsSortMode.None);
+        DefensiveStructure[] defs = FindObjectsByType<DefensiveStructure>();
         for (int i = 0; i < defs.Length; i++)
         {
             if (defs[i] != null && FactionUtility.IsFriendly(defs[i].factionId, localFaction))
@@ -316,7 +319,7 @@ public class FogOfWarManager : MonoBehaviour
         }
 
         // 4. Friendly Houses, Workshops, StorageNodes (~15-16m)
-        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>(FindObjectsSortMode.None);
+        LandmarkInfo[] landmarks = FindObjectsByType<LandmarkInfo>();
         for (int i = 0; i < landmarks.Length; i++)
         {
             LandmarkInfo lm = landmarks[i];
@@ -328,7 +331,7 @@ public class FogOfWarManager : MonoBehaviour
         }
 
         // 5. Friendly Siege Engines (~16m)
-        PlayerSiegeUnit[] siege = FindObjectsByType<PlayerSiegeUnit>(FindObjectsSortMode.None);
+        PlayerSiegeUnit[] siege = FindObjectsByType<PlayerSiegeUnit>();
         for (int i = 0; i < siege.Length; i++)
         {
             if (siege[i] != null && siege[i].IsAlive && FactionUtility.IsFriendly(siege[i].factionId, localFaction))
@@ -424,7 +427,7 @@ public class FogOfWarManager : MonoBehaviour
     {
         int localFaction = GameCommandDispatcher.LocalPlayerFactionId;
 
-        EnemyUnit[] enemies = FindObjectsByType<EnemyUnit>(FindObjectsSortMode.None);
+        EnemyUnit[] enemies = FindObjectsByType<EnemyUnit>();
         for (int i = 0; i < enemies.Length; i++)
         {
             EnemyUnit e = enemies[i];
@@ -432,7 +435,7 @@ public class FogOfWarManager : MonoBehaviour
             SetRenderersVisible(e.gameObject, IsWorldPositionVisible(e.transform.position));
         }
 
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < villagers.Length; i++)
         {
             RTSVillager v = villagers[i];
@@ -443,7 +446,7 @@ public class FogOfWarManager : MonoBehaviour
             }
         }
 
-        PlayerSiegeUnit[] siege = FindObjectsByType<PlayerSiegeUnit>(FindObjectsSortMode.None);
+        PlayerSiegeUnit[] siege = FindObjectsByType<PlayerSiegeUnit>();
         for (int i = 0; i < siege.Length; i++)
         {
             PlayerSiegeUnit su = siege[i];
@@ -457,15 +460,15 @@ public class FogOfWarManager : MonoBehaviour
 
     private void RevealAllHostileRenderers()
     {
-        EnemyUnit[] enemies = FindObjectsByType<EnemyUnit>(FindObjectsSortMode.None);
+        EnemyUnit[] enemies = FindObjectsByType<EnemyUnit>();
         for (int i = 0; i < enemies.Length; i++)
             if (enemies[i] != null) SetRenderersVisible(enemies[i].gameObject, true);
 
-        RTSVillager[] villagers = FindObjectsByType<RTSVillager>(FindObjectsSortMode.None);
+        RTSVillager[] villagers = FindObjectsByType<RTSVillager>();
         for (int i = 0; i < villagers.Length; i++)
             if (villagers[i] != null) SetRenderersVisible(villagers[i].gameObject, true);
 
-        PlayerSiegeUnit[] siege = FindObjectsByType<PlayerSiegeUnit>(FindObjectsSortMode.None);
+        PlayerSiegeUnit[] siege = FindObjectsByType<PlayerSiegeUnit>();
         for (int i = 0; i < siege.Length; i++)
             if (siege[i] != null) SetRenderersVisible(siege[i].gameObject, true);
     }
