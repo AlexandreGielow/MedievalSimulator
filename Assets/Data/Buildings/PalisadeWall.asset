@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Palisade
   category: 4
-  icon: {fileID: 2800000, guid: b1920f573fcb02e40a07972f585c37d5, type: 3}
+  icon: {fileID: 2800000, guid: 57bb1cb7dbfa6bd48aa7eb65fb4f3bec, type: 3}
   description: Modular wooden wall (2W 1P). Upgrades with Logs & Planks into Plank & Solid Timber tiers.
   woodCost: 2
   stoneCost: 0

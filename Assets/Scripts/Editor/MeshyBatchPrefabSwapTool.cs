@@ -44,20 +44,41 @@ public static class MeshyBatchPrefabSwapTool
                 }))
             applied++;
 
-        // 3. Storage House Lv. 1 / Lv. 2 (keep Lv. 3 if present)
+        // 3. Storage House Lv. 1 / Lv. 2 / Lv. 3
         if (ApplyTieredPrefab("Assets/Prefabs/Buildings/StorageHouse.prefab",
-                new[] { "storage_house_lv1", "storage_house_lv2" },
+                new[] { "storage_house_lv1", "storage_house_lv2", "storage_house_lv3" },
                 new[]
                 {
                     new Vector3(5.8f, 4.0f, 5.2f),
-                    new Vector3(6.8f, 4.8f, 6.2f)
+                    new Vector3(6.8f, 4.8f, 6.2f),
+                    new Vector3(7.6f, 5.6f, 6.8f)
                 }))
             applied++;
 
-        // 4. Keep Lv. 2 / Lv. 3 in active scene (preserving KeepVisual_Lv1!)
+        // 4. Military & Defense Buildings
+        if (ApplySinglePrefab("archery_range",  "Assets/Prefabs/Buildings/ArcheryRange.prefab",  new Vector3(6.4f, 4.2f, 5.6f))) applied++;
+        if (ApplySinglePrefab("barracks",       "Assets/Prefabs/Buildings/Barracks.prefab",      new Vector3(7.0f, 5.0f, 6.2f))) applied++;
+        if (ApplySinglePrefab("siege_workshop", "Assets/Prefabs/Buildings/SiegeWorkshop.prefab", new Vector3(7.4f, 4.8f, 6.4f))) applied++;
+        if (ApplySinglePrefab("stable",         "Assets/Prefabs/Buildings/Stable.prefab",        new Vector3(7.2f, 4.6f, 5.8f))) applied++;
+        if (ApplySinglePrefab("palisade_wall",  "Assets/Prefabs/Buildings/PalisadeWall.prefab",  new Vector3(4.2f, 3.2f, 1.4f))) applied++;
+        if (ApplySinglePrefab("stone_wall",     "Assets/Prefabs/Buildings/StoneWall.prefab",     new Vector3(4.2f, 3.8f, 1.6f))) applied++;
+        if (ApplySinglePrefab("wooden_gate",    "Assets/Prefabs/Buildings/WoodenGate.prefab",    new Vector3(4.8f, 4.4f, 2.2f))) applied++;
+        if (ApplySinglePrefab("wooden_bridge",  "Assets/Prefabs/Buildings/WoodenBridge.prefab",  new Vector3(11.0f, 2.6f, 4.8f))) applied++;
+
+        // 5. Watchtower Lv. 1 / Lv. 2
+        if (ApplyTieredPrefab("Assets/Prefabs/Buildings/Watchtower.prefab",
+                new[] { "watchtower_lv1", "watchtower_lv2" },
+                new[]
+                {
+                    new Vector3(3.8f, 7.6f, 3.8f),
+                    new Vector3(4.4f, 9.2f, 4.4f)
+                }))
+            applied++;
+
+        // 6. Keep Lv. 2 / Lv. 3 in active scene (preserving KeepVisual_Lv1!)
         applied += ApplyKeepTiersInScene();
 
-        // 5. Well in active scene
+        // 7. Well in active scene
         if (ApplyWellInScene())
             applied++;
 

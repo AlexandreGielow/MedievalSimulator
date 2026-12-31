@@ -24,9 +24,97 @@ public class DefensiveStructure : MonoBehaviour
 
     [Header("Defense Configuration")]
     public DefenseType defenseType = DefenseType.Wall;
+    [Tooltip("0 = straight wall, 45 = 45-degree corner bend, 90 = 90-degree corner bend.")]
+    public int wallCornerAngle = 0;
+    [Tooltip("Distance from pivot (0,0,0) to each wall snap port for corner pieces (default 2.0m = half of 4m wall).")]
+    public float cornerArmLength = 2.0f;
     public int[] healthPerLevel = new int[] { 100, 200, 350 };
     public int maxHealth = 100;
     public int currentHealth = 100;
+
+    public bool IsWallCorner => defenseType == DefenseType.Wall && (wallCornerAngle == 45 || wallCornerAngle == 90);
+
+    /// <summary>
+    /// Returns local-space snap port positions and outward unit directions for modular wall/corner/tower assembly.
+    /// Straight walls: -X and +X.
+    /// 90-degree corners: -X and +Z.
+    /// 45-degree corners: -X and (+cos45, 0, +sin45).
+    /// </summary>
+    public void GetSnapPortsLocal(Vector3 fallbackFootprint, out Vector3[] portPositions, out Vector3[] portOutwardDirs)
+    {
+        if (defenseType == DefenseType.Wall && wallCornerAngle == 90)
+        {
+            float arm = Mathf.Max(0.5f, cornerArmLength);
+            portPositions = new[]
+            {
+                new Vector3(-arm, 0f, 0f),
+                new Vector3(0f, 0f, arm)
+            };
+            portOutwardDirs = new[]
+            {
+                Vector3.left,
+                Vector3.forward
+            };
+            return;
+        }
+
+        if (defenseType == DefenseType.Wall && wallCornerAngle == 45)
+        {
+            float arm = Mathf.Max(0.5f, cornerArmLength);
+            const float invSqrt2 = 0.70710678f;
+            Vector3 diagDir = new Vector3(invSqrt2, 0f, invSqrt2);
+            portPositions = new[]
+            {
+                new Vector3(-arm, 0f, 0f),
+                diagDir * arm
+            };
+            portOutwardDirs = new[]
+            {
+                Vector3.left,
+                diagDir
+            };
+            return;
+        }
+
+        float halfW = Mathf.Max(0.25f, fallbackFootprint.x * 0.5f);
+        float halfD = Mathf.Max(0.25f, fallbackFootprint.z * 0.5f);
+        BoxCollider box = GetComponent<BoxCollider>();
+        if (box != null)
+        {
+            halfW = Mathf.Max(0.25f, box.size.x * Mathf.Abs(transform.lossyScale.x) * 0.5f);
+            halfD = Mathf.Max(0.25f, box.size.z * Mathf.Abs(transform.lossyScale.z) * 0.5f);
+        }
+
+        if (defenseType == DefenseType.Tower)
+        {
+            portPositions = new[]
+            {
+                new Vector3( halfW, 0f, 0f),
+                new Vector3(-halfW, 0f, 0f),
+                new Vector3(0f, 0f,  halfD),
+                new Vector3(0f, 0f, -halfD)
+            };
+            portOutwardDirs = new[]
+            {
+                Vector3.right,
+                Vector3.left,
+                Vector3.forward,
+                Vector3.back
+            };
+            return;
+        }
+
+        portPositions = new[]
+        {
+            new Vector3( halfW, 0f, 0f),
+            new Vector3(-halfW, 0f, 0f)
+        };
+        portOutwardDirs = new[]
+        {
+            Vector3.right,
+            Vector3.left
+        };
+    }
 
     [Header("Upgrade Visual Tiers (Lv. 1 / Lv. 2 / Lv. 3)")]
     public GameObject[] levelVisualTiers;

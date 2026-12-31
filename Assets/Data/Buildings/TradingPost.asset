@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Trading Post
   category: 0
-  icon: {fileID: 2800000, guid: 2478ea0e99c34d14d8db3e2550037a83, type: 3}
+  icon: {fileID: 2800000, guid: 772d4ec7d7e4a0f4d97bbc6ca1e8183d, type: 3}
   description: Attracts a periodic Traveling Merchant to sell surplus Wood, Stone, or Weapons for Gold and import Iron or Food.
   woodCost: 10
   stoneCost: 6

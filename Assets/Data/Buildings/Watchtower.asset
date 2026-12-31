@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Watchtower
   category: 4
-  icon: {fileID: 2800000, guid: ce87f7967daec0549b79d5fda45129ad, type: 3}
+  icon: {fileID: 2800000, guid: 6eb090f8bcf20dd4aadb4045b0a745f7, type: 3}
   description: Elevated defensive tower overlooking walls, gates, and river crossings.
   woodCost: 6
   stoneCost: 2

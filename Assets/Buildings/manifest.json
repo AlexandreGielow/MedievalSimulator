@@ -1,6 +1,6 @@
 {
   "created_at": "2026-12-31T01:06:35+00:00",
-  "updated_at": "2026-12-31T01:22:01.571393+00:00",
+  "updated_at": "2026-12-31T13:56:48.852698+00:00",
   "buildings": {
     "house_lv1": {
       "source_image": "BuildingReferences/house_lv1.jpg",
@@ -158,6 +158,193 @@
         "Assets/Buildings/storage_house_lv2/storage_house_lv2_normal.png"
       ],
       "completed_at": "2026-12-31T01:22:01.571376+00:00"
+    },
+    "archery_range": {
+      "source_image": "BuildingReferences/archery_range.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:40:15.633910+00:00",
+      "image_to_3d_task_id": "01a2cc54-6c00-7329-9516-c9e09ee187c8",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc55-611a-70e7-83bc-e2df688c223e",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/archery_range/archery_range.fbx",
+        "Assets/Buildings/archery_range/archery_range_base_color.png",
+        "Assets/Buildings/archery_range/archery_range_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:41:40.304293+00:00"
+    },
+    "barracks": {
+      "source_image": "BuildingReferences/barracks.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:41:40.305827+00:00",
+      "image_to_3d_task_id": "01a2cc55-b631-72bc-91da-fb0011bd3884",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc56-d357-755d-a773-50eebe175071",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/barracks/barracks.fbx",
+        "Assets/Buildings/barracks/barracks_base_color.png",
+        "Assets/Buildings/barracks/barracks_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:43:15.024865+00:00"
+    },
+    "palisade_wall": {
+      "source_image": "BuildingReferences/palisade_wall.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:43:15.026286+00:00",
+      "image_to_3d_task_id": "01a2cc57-2816-7392-887c-94deb6ea443f",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc57-ce15-74e4-979c-28887eed7716",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/palisade_wall/palisade_wall.fbx",
+        "Assets/Buildings/palisade_wall/palisade_wall_base_color.png",
+        "Assets/Buildings/palisade_wall/palisade_wall_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:44:19.920595+00:00"
+    },
+    "siege_workshop": {
+      "source_image": "BuildingReferences/siege_workshop.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:44:19.922037+00:00",
+      "image_to_3d_task_id": "01a2cc58-25b0-7380-a372-8182128ed5bd",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc59-4116-70d7-9798-1d6dc9029e88",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/siege_workshop/siege_workshop.fbx",
+        "Assets/Buildings/siege_workshop/siege_workshop_base_color.png",
+        "Assets/Buildings/siege_workshop/siege_workshop_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:45:54.117125+00:00"
+    },
+    "stable": {
+      "source_image": "BuildingReferences/stable.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:45:54.118564+00:00",
+      "image_to_3d_task_id": "01a2cc59-9597-71cb-98e5-c18b9ba9adbf",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc5a-d9e9-7679-934e-f1d2cb88f689",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/stable/stable.fbx",
+        "Assets/Buildings/stable/stable_base_color.png",
+        "Assets/Buildings/stable/stable_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:48:09.335744+00:00"
+    },
+    "stone_wall": {
+      "source_image": "BuildingReferences/stone_wall.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:48:09.337147+00:00",
+      "image_to_3d_task_id": "01a2cc5b-a5ab-76ed-b899-9c9eda83a4bb",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc5c-c057-714c-ba39-69fdef015b0f",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/stone_wall/stone_wall.fbx",
+        "Assets/Buildings/stone_wall/stone_wall_base_color.png",
+        "Assets/Buildings/stone_wall/stone_wall_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:49:43.301703+00:00"
+    },
+    "storage_house_lv3": {
+      "source_image": "BuildingReferences/storage_house_lv3.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:49:43.303076+00:00",
+      "image_to_3d_task_id": "01a2cc5d-1530-768e-9e72-ae8147e83bbb",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc5e-31b9-703b-8335-a54272e890bb",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/storage_house_lv3/storage_house_lv3.fbx",
+        "Assets/Buildings/storage_house_lv3/storage_house_lv3_base_color.png",
+        "Assets/Buildings/storage_house_lv3/storage_house_lv3_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:51:31.154524+00:00"
+    },
+    "watchtower_lv1": {
+      "source_image": "BuildingReferences/watchtower_lv1.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:51:31.156042+00:00",
+      "image_to_3d_task_id": "01a2cc5e-ba30-7641-b348-64ad612460dc",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc5f-87b4-741b-9abb-3ed460abab74",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/watchtower_lv1/watchtower_lv1.fbx",
+        "Assets/Buildings/watchtower_lv1/watchtower_lv1_base_color.png",
+        "Assets/Buildings/watchtower_lv1/watchtower_lv1_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:53:05.859538+00:00"
+    },
+    "watchtower_lv2": {
+      "source_image": "BuildingReferences/watchtower_lv2.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:53:05.860970+00:00",
+      "image_to_3d_task_id": "01a2cc60-2c0a-757c-a3f8-cb7bc8d2e182",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc61-20db-7499-80cc-ef70ca8a5784",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/watchtower_lv2/watchtower_lv2.fbx",
+        "Assets/Buildings/watchtower_lv2/watchtower_lv2_base_color.png",
+        "Assets/Buildings/watchtower_lv2/watchtower_lv2_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:54:30.235201+00:00"
+    },
+    "wooden_bridge": {
+      "source_image": "BuildingReferences/wooden_bridge.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:54:30.236672+00:00",
+      "image_to_3d_task_id": "01a2cc61-75a7-764a-9bb8-35dc25b46351",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc62-1b82-7132-b39e-ea651a9c679b",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/wooden_bridge/wooden_bridge.fbx",
+        "Assets/Buildings/wooden_bridge/wooden_bridge_base_color.png",
+        "Assets/Buildings/wooden_bridge/wooden_bridge_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:55:34.513804+00:00"
+    },
+    "wooden_gate": {
+      "source_image": "BuildingReferences/wooden_gate.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T13:55:34.515102+00:00",
+      "image_to_3d_task_id": "01a2cc62-70a6-7730-9934-3a98db99d11d",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cc63-3df1-773b-b828-4c32a96e9934",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/wooden_gate/wooden_gate.fbx",
+        "Assets/Buildings/wooden_gate/wooden_gate_base_color.png",
+        "Assets/Buildings/wooden_gate/wooden_gate_normal.png"
+      ],
+      "completed_at": "2026-12-31T13:56:48.852681+00:00"
     }
   }
 }

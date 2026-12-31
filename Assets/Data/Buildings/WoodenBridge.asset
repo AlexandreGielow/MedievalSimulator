@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Wooden Bridge
   category: 5
-  icon: {fileID: 2800000, guid: 4506eda423064ae43ad66f81404087d2, type: 3}
+  icon: {fileID: 2800000, guid: 24c8174f53fce264d9c2543dcbb5395e, type: 3}
   description: Timber-and-stone bridge spanning the river to create a defensible choke point.
   woodCost: 6
   stoneCost: 2

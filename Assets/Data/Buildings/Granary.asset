@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Granary
   category: 1
-  icon: {fileID: 2800000, guid: f06d919b1b3d5074bbe5809dcca0ed50, type: 3}
+  icon: {fileID: 2800000, guid: df03aeec5efd3ff4086fdf8207691a5b, type: 3}
   description: 'Food-only granary protecting village rations (+250 capacity per level: 250 / 500 / 750).'
   woodCost: 6
   stoneCost: 0

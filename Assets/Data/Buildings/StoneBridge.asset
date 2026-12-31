@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: StoneBridge
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Stone Bridge
+  category: 5
+  icon: {fileID: 2800000, guid: 24c8174f53fce264d9c2543dcbb5395e, type: 3}
+  description: Durable stone arch bridge spanning the river. Requires Stone Masonry research.
+  woodCost: 0
+  stoneCost: 4
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 6
+  goldCost: 0
+  footprintSize: {x: 13, y: 3.4, z: 5.2}
+  prefab: {fileID: 1813599999822040961, guid: feec563a0b055424ba5a2b89355adc0a, type: 3}
+  requiresWaterCrossing: 1
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 0
+  baseStorageCapacity: 20
+  maxLevel: 1
+  requiredKeepLevel: 2
+  requiredTechId: stone_masonry

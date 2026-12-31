@@ -15,6 +15,8 @@ public static class ConceptIconAssignerTool
 
     private static readonly Dictionary<string, string> ConceptToDefinition = new Dictionary<string, string>
     {
+        { "keep_lv1",          "VillageCamp" },
+        { "well",              "Well" },
         { "blacksmith",        "Blacksmith" },
         { "house_lv1",         "House" },
         { "storage_house_lv1", "StorageHouse" },
@@ -45,6 +47,7 @@ public static class ConceptIconAssignerTool
         { "stone_wall",        "StoneWall" },
         { "wooden_gate",       "WoodenGate" },
         { "watchtower",        "Watchtower" },
+        { "watchtower_lv1",    "Watchtower" },
         { "wooden_bridge",     "WoodenBridge" }
     };
 
@@ -100,11 +103,9 @@ public static class ConceptIconAssignerTool
             TextureImporter imp = AssetImporter.GetAtPath(iconPath) as TextureImporter;
             if (imp == null) continue;
 
-            imp.textureType = TextureImporterType.Sprite;
-            imp.spriteImportMode = SpriteImportMode.Single;
+            imp.textureType = TextureImporterType.Default;
             imp.maxTextureSize = 256;
             imp.mipmapEnabled = false;
-            imp.alphaIsTransparency = true;
             imp.SaveAndReimport();
 
             Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);

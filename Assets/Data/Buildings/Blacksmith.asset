@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Blacksmith
   category: 7
-  icon: {fileID: 2800000, guid: 9aa5278b5f3e2044bb381b537ec6b97b, type: 3}
+  icon: {fileID: 2800000, guid: e5425fc8d8721ca42a45413a1b126b80, type: 3}
   description: Forges Swords, Spears & Crossbows from Iron Ingots & Planks (Bows use Wood & Iron).
   woodCost: 10
   stoneCost: 6

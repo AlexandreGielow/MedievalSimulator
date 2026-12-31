@@ -1211,9 +1211,18 @@ public class InventoryHUD : MonoBehaviour
             }
             GUI.backgroundColor = prevBg;
 
-            string modeTip = isStone
-                ? "Drag to pave/upgrade Stone Path (+30% speed, 1 Stone/3m)  |  RMB / Esc: Done"
-                : "Drag to paint Dirt Path (+15% speed, Free)  |  RMB / Esc: Done";
+            string modeTip;
+            if (roadSys != null && roadSys.HasPendingStartPoint)
+            {
+                string costPart = isStone ? $" ({roadSys.PreviewStoneCost}S)" : " (Free)";
+                modeTip = $"Click End to build {roadSys.PreviewLengthMeters:0}m{costPart}  |  Shift+Click: Chain  |  RMB: Cancel";
+            }
+            else
+            {
+                modeTip = isStone
+                    ? "Click Start -> Click End for Stone Path (+30% SPD, 1S/3m)  |  RMB/Esc: Exit"
+                    : "Click Start -> Click End for Dirt Path (+15% SPD, Free)  |  RMB/Esc: Exit";
+            }
             GUI.Label(new Rect(hintRect.x + 354f, hintRect.y + 6f, hintW - 362f, 24f), modeTip, _statusLabelStyle);
         }
 

@@ -33,10 +33,13 @@ public class DirtRoadSystem : MonoBehaviour
 
     private bool _isPaintingMode;
     private RoadTier _activeBrushTier = RoadTier.Dirt;
-    private bool _isDraggingStroke;
-    private Vector3 _lastPaintPoint;
-    private bool _hasLastPaintPoint;
-    private bool _grassRefreshPending;
+    private bool _hasStartPoint;
+    private Vector3 _roadStartPoint;
+    private Vector3 _roadHoverPoint;
+    private float _previewLengthMeters;
+    private int _previewStoneCost;
+    private bool _previewValid;
+    private string _previewInvalidReason;
     private float _stoneCreditMeters;
 
     private Terrain _terrain;
@@ -52,20 +55,37 @@ public class DirtRoadSystem : MonoBehaviour
 
     private readonly List<RoadStrokeSaveData> _recordedStrokes = new List<RoadStrokeSaveData>(64);
     private readonly List<Vector3> _cachedRoadAnchors = new List<Vector3>(32);
+    private readonly List<Vector3> _roadEndpoints = new List<Vector3>(64);
+    private readonly List<Vector2> _placedStoneSegmentPositions = new List<Vector2>(256);
     private readonly List<GameObject> _anchorVisuals = new List<GameObject>(32);
     private GameObject _brushCursor;
+    private GameObject _startPinMarker;
+    private LineRenderer _previewLine;
+    private Material _previewLineMat;
     private Transform _stoneVisualsRoot;
     private Transform _anchorVisualsRoot;
     private Inventory _stockpileInventory;
     private bool _isSnappedToAnchor;
+
+    [Header("Custom Stone Road Visuals")]
+    public Material customStoneRoadMaterial;
+    public GameObject customStoneRoadSegmentPrefab;
 
     private static Material _cobbleStoneMat;
     private static Material _cobbleCurbMat;
     private static Material _anchorRingMat;
 
     private const float AnchorSnapRadius = 3.2f;
+    private const float MinRoadSegmentLength = 1.0f;
+    private const float MaxRoadSegmentLength = 85f;
+    private const float StoneSegmentNominalLength = 1.85f;
+    private const float StoneSegmentMinSpacing = 1.22f;
 
     public RoadTier ActiveBrushTier => _activeBrushTier;
+    public bool HasPendingStartPoint => _hasStartPoint;
+    public float PreviewLengthMeters => _previewLengthMeters;
+    public int PreviewStoneCost => _previewStoneCost;
+    public bool IsPreviewValid => _previewValid;
 
     public void SetBrushTier(RoadTier tier)
     {
@@ -153,6 +173,21 @@ public class DirtRoadSystem : MonoBehaviour
             Destroy(_brushCursor);
             _brushCursor = null;
         }
+        if (_startPinMarker != null)
+        {
+            Destroy(_startPinMarker);
+            _startPinMarker = null;
+        }
+        if (_previewLine != null)
+        {
+            Destroy(_previewLine.gameObject);
+            _previewLine = null;
+        }
+        if (_previewLineMat != null)
+        {
+            Destroy(_previewLineMat);
+            _previewLineMat = null;
+        }
 
         if (Instance == this)
         {
@@ -173,17 +208,21 @@ public class DirtRoadSystem : MonoBehaviour
 
         if (!_isPaintingMode)
         {
-            if (_brushCursor != null && _brushCursor.activeSelf)
-            {
-                _brushCursor.SetActive(false);
-            }
+            HidePlacementVisuals();
             SetAnchorVisualsVisible(false);
             return;
         }
 
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
         {
-            SetRoadPaintMode(false);
+            if (_hasStartPoint)
+            {
+                CancelPendingStartPoint();
+            }
+            else
+            {
+                SetRoadPaintMode(false);
+            }
             return;
         }
 
@@ -198,7 +237,14 @@ public class DirtRoadSystem : MonoBehaviour
 
         if (mouse.rightButton.wasPressedThisFrame)
         {
-            SetRoadPaintMode(false);
+            if (_hasStartPoint)
+            {
+                CancelPendingStartPoint();
+            }
+            else
+            {
+                SetRoadPaintMode(false);
+            }
             return;
         }
 
@@ -209,58 +255,83 @@ public class DirtRoadSystem : MonoBehaviour
                        SettingsMenuHUD.IsPointerOverHUD(mousePos) ||
                        VillageToastHUD.IsPointerOverHUD(mousePos);
 
-        if (TryRaycastTerrain(mousePos, out Vector3 hitPoint))
+        if (!TryRaycastTerrain(mousePos, out Vector3 hitPoint))
         {
-            _isSnappedToAnchor = TrySnapToBuildingRoadAnchor(ref hitPoint);
-            bool isStone = _activeBrushTier == RoadTier.Stone;
-            bool canAfford = !isStone || _stoneCreditMeters > 0.1f || HasStoneForRoad();
-            UpdateBrushCursor(hitPoint, !overHud && canAfford && !TerrainUtility.IsUnderwater(hitPoint, 0.1f));
+            if (_brushCursor != null) _brushCursor.SetActive(false);
+            return;
+        }
+
+        _isSnappedToAnchor = TrySnapToRoadAnchorOrEndpoint(ref hitPoint);
+        _roadHoverPoint = hitPoint;
+        bool isStone = _activeBrushTier == RoadTier.Stone;
+
+        if (!_hasStartPoint)
+        {
+            bool pointValid = !overHud && !TerrainUtility.IsUnderwater(hitPoint, 0.1f);
+            bool canAffordAny = !isStone || _stoneCreditMeters > 0.1f || HasStoneForRoad();
+            UpdateBrushCursor(hitPoint, pointValid && canAffordAny);
+            if (_startPinMarker != null) _startPinMarker.SetActive(false);
+            if (_previewLine != null) _previewLine.gameObject.SetActive(false);
+            _previewLengthMeters = 0f;
+            _previewStoneCost = 0;
+            _previewValid = pointValid && canAffordAny;
 
             if (!overHud && mouse.leftButton.wasPressedThisFrame)
             {
-                if (!isStone || TryConsumeStoneRoadBudget(1.0f))
+                if (TerrainUtility.IsUnderwater(hitPoint, 0.1f))
                 {
-                    _isDraggingStroke = true;
-                    _lastPaintPoint = hitPoint;
-                    _hasLastPaintPoint = true;
-                    StampRoadSegment(hitPoint, hitPoint, brushHalfWidth, recordStroke: true, refreshGrassNow: false, isStoneRoad: isStone);
-                    _grassRefreshPending = true;
+                    InventoryHUD.ShowStatusMessage("Cannot start a road underwater!", 2.0f);
                 }
-                else
+                else if (isStone && !canAffordAny)
                 {
                     InventoryHUD.ShowStatusMessage("Need Stone (or Cut Stone) to pave Stone Path!", 2.2f);
                 }
-            }
-            else if (_isDraggingStroke && mouse.leftButton.isPressed)
-            {
-                float stepDist = _hasLastPaintPoint ? Vector3.Distance(hitPoint, _lastPaintPoint) : 0f;
-                if (!_hasLastPaintPoint || stepDist >= minDragStepDistance)
+                else
                 {
-                    if (!isStone || TryConsumeStoneRoadBudget(Mathf.Max(0.5f, stepDist)))
-                    {
-                        Vector3 from = _hasLastPaintPoint ? _lastPaintPoint : hitPoint;
-                        StampRoadSegment(from, hitPoint, brushHalfWidth, recordStroke: true, refreshGrassNow: false, isStoneRoad: isStone);
-                        _lastPaintPoint = hitPoint;
-                        _hasLastPaintPoint = true;
-                        _grassRefreshPending = true;
-                    }
-                    else
-                    {
-                        _isDraggingStroke = false;
-                        InventoryHUD.ShowStatusMessage("Out of Stone for Stone Path!", 2.2f);
-                    }
+                    _roadStartPoint = hitPoint;
+                    _hasStartPoint = true;
+                    UpdateStartPinMarker(_roadStartPoint);
                 }
             }
         }
-
-        if (_isDraggingStroke && !mouse.leftButton.isPressed)
+        else
         {
-            _isDraggingStroke = false;
-            _hasLastPaintPoint = false;
-            if (_grassRefreshPending)
+            EvaluatePreviewPath(_roadStartPoint, hitPoint, isStone);
+            UpdateBrushCursor(hitPoint, !overHud && _previewValid);
+            UpdateStartPinMarker(_roadStartPoint);
+            UpdatePreviewRibbon(_roadStartPoint, hitPoint, _previewValid, isStone);
+
+            if (!overHud && mouse.leftButton.wasPressedThisFrame)
             {
-                _grassRefreshPending = false;
-                RefreshSceneGrass();
+                if (!_previewValid)
+                {
+                    if (!string.IsNullOrEmpty(_previewInvalidReason))
+                    {
+                        InventoryHUD.ShowStatusMessage(_previewInvalidReason, 2.2f);
+                    }
+                    return;
+                }
+
+                if (isStone && !TryConsumeStoneRoadCost(_previewLengthMeters, _previewStoneCost))
+                {
+                    InventoryHUD.ShowStatusMessage("Not enough Stone (or Cut Stone) for this Stone Path!", 2.2f);
+                    return;
+                }
+
+                StampRoadSegment(_roadStartPoint, hitPoint, brushHalfWidth, recordStroke: true, refreshGrassNow: true, isStoneRoad: isStone);
+                RegisterRoadEndpoint(_roadStartPoint);
+                RegisterRoadEndpoint(hitPoint);
+
+                bool chainNext = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+                if (chainNext)
+                {
+                    _roadStartPoint = hitPoint;
+                    UpdateStartPinMarker(_roadStartPoint);
+                }
+                else
+                {
+                    CancelPendingStartPoint();
+                }
             }
         }
     }
@@ -287,19 +358,30 @@ public class DirtRoadSystem : MonoBehaviour
         }
 
         _isPaintingMode = active;
-        _isDraggingStroke = false;
-        _hasLastPaintPoint = false;
+        CancelPendingStartPoint();
 
-        if (!active && _grassRefreshPending)
+        if (!active)
         {
-            _grassRefreshPending = false;
-            RefreshSceneGrass();
+            HidePlacementVisuals();
         }
+    }
 
-        if (_brushCursor != null)
-        {
-            _brushCursor.SetActive(active);
-        }
+    private void CancelPendingStartPoint()
+    {
+        _hasStartPoint = false;
+        _previewLengthMeters = 0f;
+        _previewStoneCost = 0;
+        _previewValid = false;
+        _previewInvalidReason = null;
+        if (_startPinMarker != null) _startPinMarker.SetActive(false);
+        if (_previewLine != null) _previewLine.gameObject.SetActive(false);
+    }
+
+    private void HidePlacementVisuals()
+    {
+        if (_brushCursor != null && _brushCursor.activeSelf) _brushCursor.SetActive(false);
+        if (_startPinMarker != null && _startPinMarker.activeSelf) _startPinMarker.SetActive(false);
+        if (_previewLine != null && _previewLine.gameObject.activeSelf) _previewLine.gameObject.SetActive(false);
     }
 
     /// <summary>
@@ -356,6 +438,7 @@ public class DirtRoadSystem : MonoBehaviour
         RestoreOriginalAlphamaps();
         ClearStoneRoadVisuals();
         _recordedStrokes.Clear();
+        _roadEndpoints.Clear();
         _stoneCreditMeters = 0f;
         _cacheReady = false;
 
@@ -368,6 +451,8 @@ public class DirtRoadSystem : MonoBehaviour
                 RoadStrokeSaveData s = savedStrokes[i];
                 if (s == null) continue;
                 StampRoadSegment(s.start, s.end, Mathf.Clamp(s.width, 0.8f, 3.5f), recordStroke: true, refreshGrassNow: false, isStoneRoad: s.isStoneRoad);
+                RegisterRoadEndpoint(s.start);
+                RegisterRoadEndpoint(s.end);
             }
         }
 
@@ -587,31 +672,100 @@ public class DirtRoadSystem : MonoBehaviour
         return _stoneRoadGrid[az, ax] > 0;
     }
 
-    private bool HasStoneForRoad()
+    private int GetAvailableStoneForRoad()
     {
         ResolveStockpile();
-        return VillageStockpile.Has(ResourceType.Stone, 1, _stockpileInventory) ||
-               VillageStockpile.Has(ResourceType.CutStone, 1, _stockpileInventory);
+        return VillageStockpile.GetTotal(ResourceType.Stone, _stockpileInventory) +
+               VillageStockpile.GetTotal(ResourceType.CutStone, _stockpileInventory);
     }
 
-    private bool TryConsumeStoneRoadBudget(float meters)
+    private bool HasStoneForRoad()
     {
-        if (_stoneCreditMeters >= meters)
-        {
-            _stoneCreditMeters -= meters;
-            return true;
-        }
+        return GetAvailableStoneForRoad() > 0;
+    }
 
-        ResolveStockpile();
-        if (VillageStockpile.Remove(ResourceType.Stone, 1, _stockpileInventory) > 0 ||
-            VillageStockpile.Remove(ResourceType.CutStone, 1, _stockpileInventory) > 0)
+    private int CalculateStoneCostForLength(float meters)
+    {
+        float uncovered = Mathf.Max(0f, meters - _stoneCreditMeters);
+        if (uncovered <= 0.05f) return 0;
+        return Mathf.CeilToInt(uncovered / Mathf.Max(1.0f, stoneRoadMetersPerStone));
+    }
+
+    private bool TryConsumeStoneRoadCost(float meters, int requiredStone)
+    {
+        if (requiredStone <= 0)
         {
-            _stoneCreditMeters += Mathf.Max(1.0f, stoneRoadMetersPerStone);
             _stoneCreditMeters = Mathf.Max(0f, _stoneCreditMeters - meters);
             return true;
         }
 
-        return false;
+        if (GetAvailableStoneForRoad() < requiredStone)
+        {
+            return false;
+        }
+
+        ResolveStockpile();
+        int remaining = requiredStone;
+        if (remaining > 0)
+        {
+            remaining -= VillageStockpile.Remove(ResourceType.Stone, remaining, _stockpileInventory);
+        }
+        if (remaining > 0)
+        {
+            remaining -= VillageStockpile.Remove(ResourceType.CutStone, remaining, _stockpileInventory);
+        }
+
+        int paid = requiredStone - remaining;
+        if (paid <= 0) return false;
+
+        _stoneCreditMeters += paid * Mathf.Max(1.0f, stoneRoadMetersPerStone);
+        _stoneCreditMeters = Mathf.Max(0f, _stoneCreditMeters - meters);
+        return remaining <= 0;
+    }
+
+    private void EvaluatePreviewPath(Vector3 start, Vector3 end, bool isStone)
+    {
+        Vector3 flatDelta = end - start;
+        flatDelta.y = 0f;
+        float dist = flatDelta.magnitude;
+        _previewLengthMeters = dist;
+        _previewStoneCost = isStone ? CalculateStoneCostForLength(dist) : 0;
+        _previewInvalidReason = null;
+
+        if (dist < MinRoadSegmentLength)
+        {
+            _previewValid = false;
+            _previewInvalidReason = "Click farther from start point to lay a road.";
+            return;
+        }
+
+        if (dist > MaxRoadSegmentLength)
+        {
+            _previewValid = false;
+            _previewInvalidReason = $"Road segment too long (max {MaxRoadSegmentLength:0}m).";
+            return;
+        }
+
+        int samples = Mathf.Max(2, Mathf.CeilToInt(dist / 1.5f));
+        for (int i = 0; i <= samples; i++)
+        {
+            Vector3 p = Vector3.Lerp(start, end, (float)i / samples);
+            if (TerrainUtility.IsUnderwater(p, 0.12f))
+            {
+                _previewValid = false;
+                _previewInvalidReason = "Cannot build road across water! Use a Bridge instead.";
+                return;
+            }
+        }
+
+        if (isStone && _previewStoneCost > GetAvailableStoneForRoad())
+        {
+            _previewValid = false;
+            _previewInvalidReason = $"Need {_previewStoneCost} Stone (or Cut Stone) for this Stone Path!";
+            return;
+        }
+
+        _previewValid = true;
     }
 
     private void ResolveStockpile()
@@ -637,23 +791,63 @@ public class DirtRoadSystem : MonoBehaviour
         float dist = delta.magnitude;
         Vector3 fwd = dist > 0.05f ? delta / dist : Vector3.forward;
         Vector3 right = new Vector3(-fwd.z, 0f, fwd.x);
-        float step = 1.05f;
-        int steps = Mathf.Max(1, Mathf.CeilToInt(dist / step));
+        if (customStoneRoadSegmentPrefab == null)
+        {
+            customStoneRoadSegmentPrefab = Resources.Load<GameObject>("AncientStonePathSegment");
+        }
+        bool use3DSegment = customStoneRoadSegmentPrefab != null;
+        float targetStep = use3DSegment ? 1.78f : 1.05f;
+        int steps = Mathf.Max(1, Mathf.RoundToInt(dist / targetStep));
+        float actualStep = dist / steps;
+        float minSpacingSq = StoneSegmentMinSpacing * StoneSegmentMinSpacing;
 
         for (int i = 0; i < steps; i++)
         {
-            float t = steps == 1 ? 0.5f : (i + 0.5f) / steps;
+            float t = (i + 0.5f) / steps;
             Vector3 p = Vector3.Lerp(start, end, t);
             if (TerrainUtility.IsUnderwater(p, 0.14f)) continue;
+
+            // Prevent overlapping/stacked 3D stone meshes at junctions or retraced roads.
+            Vector2 p2 = new Vector2(p.x, p.z);
+            if (IsTooCloseToExistingStoneSegment(p2, minSpacingSq)) continue;
+
             p.y = TerrainUtility.SampleHeight(p);
             Vector3 n = TerrainUtility.SampleNormal(p);
             Quaternion align = Quaternion.FromToRotation(Vector3.up, n) * Quaternion.LookRotation(fwd, Vector3.up);
 
-            // Central dressed flagstone slab + subtle side curb stones (zero colliders, GPU instanced).
-            CreatePaverSlab(p + n * 0.03f, align, new Vector3(halfWidth * 1.55f, 0.07f, 0.88f), _cobbleStoneMat);
-            CreatePaverSlab(p + right * (halfWidth * 0.86f) + n * 0.045f, align, new Vector3(0.24f, 0.09f, 0.92f), _cobbleCurbMat);
-            CreatePaverSlab(p - right * (halfWidth * 0.86f) + n * 0.045f, align, new Vector3(0.24f, 0.09f, 0.92f), _cobbleCurbMat);
+            if (use3DSegment)
+            {
+                GameObject seg = Instantiate(customStoneRoadSegmentPrefab, p + n * 0.02f, align, _stoneVisualsRoot);
+                seg.name = "AncientStonePathSeg";
+                float widthMult = Mathf.Clamp(halfWidth / 1.45f, 0.75f, 1.6f);
+                float lengthMult = Mathf.Clamp(actualStep / StoneSegmentNominalLength, 0.72f, 1.12f);
+                seg.transform.localScale = new Vector3(
+                    seg.transform.localScale.x * widthMult,
+                    seg.transform.localScale.y,
+                    seg.transform.localScale.z * lengthMult);
+                _placedStoneSegmentPositions.Add(p2);
+            }
+            else
+            {
+                // Fallback dressed flagstone slab + subtle side curb stones (zero colliders, GPU instanced).
+                CreatePaverSlab(p + n * 0.03f, align, new Vector3(halfWidth * 1.55f, 0.07f, 0.88f), _cobbleStoneMat);
+                CreatePaverSlab(p + right * (halfWidth * 0.86f) + n * 0.045f, align, new Vector3(0.24f, 0.09f, 0.92f), _cobbleCurbMat);
+                CreatePaverSlab(p - right * (halfWidth * 0.86f) + n * 0.045f, align, new Vector3(0.24f, 0.09f, 0.92f), _cobbleCurbMat);
+                _placedStoneSegmentPositions.Add(p2);
+            }
         }
+    }
+
+    private bool IsTooCloseToExistingStoneSegment(Vector2 pos, float minSpacingSq)
+    {
+        for (int i = 0; i < _placedStoneSegmentPositions.Count; i++)
+        {
+            if ((_placedStoneSegmentPositions[i] - pos).sqrMagnitude < minSpacingSq)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void CreatePaverSlab(Vector3 pos, Quaternion rot, Vector3 scale, Material mat)
@@ -677,6 +871,7 @@ public class DirtRoadSystem : MonoBehaviour
 
     private void ClearStoneRoadVisuals()
     {
+        _placedStoneSegmentPositions.Clear();
         if (_stoneVisualsRoot != null)
         {
             Destroy(_stoneVisualsRoot.gameObject);
@@ -686,6 +881,17 @@ public class DirtRoadSystem : MonoBehaviour
 
     private static void EnsureStonePaverMaterials()
     {
+        if (Instance != null && Instance.customStoneRoadMaterial != null)
+        {
+            _cobbleStoneMat = Instance.customStoneRoadMaterial;
+        }
+#if UNITY_EDITOR
+        if (_cobbleStoneMat == null || _cobbleStoneMat.mainTexture == null)
+        {
+            Material loaded = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_StoneRoad_AncientPath.mat");
+            if (loaded != null) _cobbleStoneMat = loaded;
+        }
+#endif
         if (_cobbleStoneMat == null)
         {
             Shader s = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
@@ -775,6 +981,138 @@ public class DirtRoadSystem : MonoBehaviour
             rend.sharedMaterial.SetColor("_BaseColor", col);
             rend.sharedMaterial.SetColor("_Color", col);
         }
+    }
+
+    private void UpdateStartPinMarker(Vector3 pos)
+    {
+        if (_startPinMarker == null)
+        {
+            _startPinMarker = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            _startPinMarker.name = "__RoadStartPin";
+            Collider c = _startPinMarker.GetComponent<Collider>();
+            if (c != null) Destroy(c);
+
+            Renderer r = _startPinMarker.GetComponent<Renderer>();
+            if (r != null)
+            {
+                Shader s = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+                Material mat = new Material(s);
+                mat.SetColor("_BaseColor", new Color(0.98f, 0.86f, 0.25f, 0.90f));
+                mat.SetColor("_Color", new Color(0.98f, 0.86f, 0.25f, 0.90f));
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        _startPinMarker.SetActive(true);
+        _startPinMarker.transform.position = new Vector3(pos.x, pos.y + 0.14f, pos.z);
+        float d = brushHalfWidth * 1.45f;
+        _startPinMarker.transform.localScale = new Vector3(d, 0.08f, d);
+    }
+
+    private void UpdatePreviewRibbon(Vector3 start, Vector3 end, bool valid, bool isStone)
+    {
+        if (_previewLine == null)
+        {
+            GameObject go = new GameObject("__RoadPreviewRibbon");
+            _previewLine = go.AddComponent<LineRenderer>();
+            _previewLine.useWorldSpace = true;
+            _previewLine.alignment = LineAlignment.TransformZ;
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            _previewLine.numCapVertices = 4;
+            _previewLine.numCornerVertices = 4;
+            _previewLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _previewLine.receiveShadows = false;
+
+            Shader s = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            _previewLineMat = new Material(s);
+            if (_previewLineMat.HasProperty("_Surface"))
+            {
+                _previewLineMat.SetFloat("_Surface", 1f);
+                _previewLineMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                _previewLineMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                _previewLineMat.SetInt("_ZWrite", 0);
+                _previewLineMat.renderQueue = 3000;
+            }
+            _previewLine.sharedMaterial = _previewLineMat;
+        }
+
+        _previewLine.gameObject.SetActive(true);
+        float width = brushHalfWidth * 1.85f;
+        _previewLine.startWidth = width;
+        _previewLine.endWidth = width;
+
+        Color col = !valid
+            ? new Color(0.90f, 0.24f, 0.20f, 0.72f)
+            : (isStone
+                ? new Color(0.45f, 0.72f, 0.96f, 0.68f)
+                : new Color(0.94f, 0.78f, 0.36f, 0.62f));
+
+        _previewLine.startColor = col;
+        _previewLine.endColor = col;
+        if (_previewLineMat != null)
+        {
+            _previewLineMat.SetColor("_BaseColor", col);
+            _previewLineMat.SetColor("_Color", col);
+        }
+
+        float dist = Vector2.Distance(new Vector2(start.x, start.z), new Vector2(end.x, end.z));
+        int segments = Mathf.Clamp(Mathf.CeilToInt(dist / 1.5f), 2, 64);
+        _previewLine.positionCount = segments + 1;
+
+        for (int i = 0; i <= segments; i++)
+        {
+            float t = (float)i / segments;
+            Vector3 p = Vector3.Lerp(start, end, t);
+            p.y = TerrainUtility.SampleHeight(p) + 0.16f;
+            _previewLine.SetPosition(i, p);
+        }
+    }
+
+    private void RegisterRoadEndpoint(Vector3 point)
+    {
+        for (int i = 0; i < _roadEndpoints.Count; i++)
+        {
+            if (HorizontalDistSq(_roadEndpoints[i], point) < 2.25f) return;
+        }
+        point.y = TerrainUtility.SampleHeight(point);
+        _roadEndpoints.Add(point);
+    }
+
+    private bool TrySnapToRoadAnchorOrEndpoint(ref Vector3 hitPoint)
+    {
+        float bestSq = AnchorSnapRadius * AnchorSnapRadius;
+        Vector3 bestPos = hitPoint;
+        bool found = false;
+
+        for (int i = 0; i < _cachedRoadAnchors.Count; i++)
+        {
+            float dSq = HorizontalDistSq(hitPoint, _cachedRoadAnchors[i]);
+            if (dSq < bestSq)
+            {
+                bestSq = dSq;
+                bestPos = _cachedRoadAnchors[i];
+                found = true;
+            }
+        }
+
+        for (int i = 0; i < _roadEndpoints.Count; i++)
+        {
+            float dSq = HorizontalDistSq(hitPoint, _roadEndpoints[i]);
+            if (dSq < bestSq)
+            {
+                bestSq = dSq;
+                bestPos = _roadEndpoints[i];
+                found = true;
+            }
+        }
+
+        if (found)
+        {
+            hitPoint = bestPos;
+            return true;
+        }
+        return false;
     }
 
     private static bool TryRaycastTerrain(Vector2 screenPos, out Vector3 hitPoint)

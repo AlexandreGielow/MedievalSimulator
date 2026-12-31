@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Siege Workshop
   category: 2
-  icon: {fileID: 2800000, guid: 464b213716185e6489fd8a7430c2832c, type: 3}
+  icon: {fileID: 2800000, guid: ad7340843da6a5e40a34911e338c823d, type: 3}
   description: Constructs heavy Battering Rams (450 HP, anti-wall) and Mangonel Catapults (24m AoE boulder siege).
   woodCost: 14
   stoneCost: 10

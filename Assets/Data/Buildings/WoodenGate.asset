@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Gate
   category: 4
-  icon: {fileID: 2800000, guid: 52977b0c59045ec40a0909a6e865ce76, type: 3}
+  icon: {fileID: 2800000, guid: b302eb8337977c741a9ed5a2dbf9c33f, type: 3}
   description: Modular gate (3W 2P). Upgrades to Plank Gatehouse & Stone Arch Gatehouse (Cut Stone).
   woodCost: 3
   stoneCost: 0

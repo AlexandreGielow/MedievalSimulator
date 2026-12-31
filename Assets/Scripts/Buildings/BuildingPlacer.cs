@@ -134,7 +134,11 @@ public class BuildingPlacer : MonoBehaviour
         ClearGhost();
 
         ActiveBuilding = definition;
-        // Preserve _currentYaw across consecutive placements so walls/buildings keep their chosen facing.
+        // Enforce mandatory 45-degree angle alignment for walls, wall corners, gates, and towers.
+        if (IsMandatoryDefenseAngle(definition))
+        {
+            _currentYaw = SnapTo45(_currentYaw);
+        }
         _hasValidGroundPoint = false;
         _isCurrentPlacementValid = false;
         _isBlockedByOverlap = false;
@@ -193,8 +197,10 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         bool shiftHeld = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+        bool mandatoryDefenseAngle = IsMandatoryDefenseAngle(ActiveBuilding);
+        float stepDeg = mandatoryDefenseAngle ? 45f : scrollRotationStepDegrees;
 
-        // Scroll-wheel rotation (15Â° steps per notch; Shift + scroll for smooth free rotation).
+        // Scroll-wheel rotation (mandatory 45-degree steps for defenses; 15-degree steps or Shift free-rotate for other buildings).
         if (mouse != null)
         {
             float scrollY = mouse.scroll.ReadValue().y;
@@ -202,19 +208,19 @@ public class BuildingPlacer : MonoBehaviour
             {
                 _hasManualBridgeRotation = true;
                 float notches = Mathf.Abs(scrollY) > 10f ? scrollY / 120f : scrollY;
-                if (shiftHeld)
+                if (shiftHeld && !mandatoryDefenseAngle)
                 {
                     _currentYaw = Mathf.Repeat(_currentYaw + notches * shiftFreeRotationStepDegrees, 360f);
                 }
                 else
                 {
                     float dir = Mathf.Sign(notches);
-                    _currentYaw = Mathf.Repeat(Mathf.Round(_currentYaw / scrollRotationStepDegrees) * scrollRotationStepDegrees + dir * scrollRotationStepDegrees, 360f);
+                    _currentYaw = Mathf.Repeat(Mathf.Round(_currentYaw / stepDeg) * stepDeg + dir * stepDeg, 360f);
                 }
             }
         }
 
-        // Keyboard rotation: R = quick 90Â° snap, Q/E = 15Â° steps.
+        // Keyboard rotation: R = quick 90-degree snap, Q/E = 45-degree steps for defenses (15-degree for other buildings).
         if (keyboard != null)
         {
             if (keyboard.rKey.wasPressedThisFrame)
@@ -225,12 +231,12 @@ public class BuildingPlacer : MonoBehaviour
             else if (keyboard.eKey.wasPressedThisFrame)
             {
                 _hasManualBridgeRotation = true;
-                _currentYaw = Mathf.Repeat(_currentYaw + scrollRotationStepDegrees, 360f);
+                _currentYaw = Mathf.Repeat(Mathf.Round(_currentYaw / stepDeg) * stepDeg + stepDeg, 360f);
             }
             else if (keyboard.qKey.wasPressedThisFrame)
             {
                 _hasManualBridgeRotation = true;
-                _currentYaw = Mathf.Repeat(_currentYaw - scrollRotationStepDegrees + 360f, 360f);
+                _currentYaw = Mathf.Repeat(Mathf.Round(_currentYaw / stepDeg) * stepDeg - stepDeg + 360f, 360f);
             }
         }
 
@@ -314,6 +320,16 @@ public class BuildingPlacer : MonoBehaviour
         }
     }
 
+    private static bool IsMandatoryDefenseAngle(BuildingDefinition def)
+    {
+        return def != null && def.category == BuildingCategory.Defense;
+    }
+
+    private static float SnapTo45(float yaw)
+    {
+        return Mathf.Repeat(Mathf.Round(yaw / 45f) * 45f, 360f);
+    }
+
     private static bool IsDraggableWall(BuildingDefinition def)
     {
         if (def == null || def.prefab == null || def.category != BuildingCategory.Defense)
@@ -322,7 +338,7 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         DefensiveStructure ds = def.prefab.GetComponent<DefensiveStructure>();
-        return ds != null && ds.defenseType == DefenseType.Wall;
+        return ds != null && ds.defenseType == DefenseType.Wall && !ds.IsWallCorner;
     }
 
     private void BeginWallDrag()
@@ -362,15 +378,17 @@ public class BuildingPlacer : MonoBehaviour
 
         if (dist < segmentLen * 0.45f)
         {
-            yaw = _dragStartYaw;
+            yaw = SnapTo45(_dragStartYaw);
             dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
             count = 1;
         }
         else
         {
-            dir = delta.normalized;
-            yaw = Mathf.Repeat(Mathf.Atan2(-dir.z, dir.x) * Mathf.Rad2Deg, 360f);
-            count = Mathf.Clamp(Mathf.FloorToInt(dist / segmentLen) + 1, 1, Mathf.Max(1, maxDragWallSegments));
+            float rawYaw = Mathf.Repeat(Mathf.Atan2(-delta.z, delta.x) * Mathf.Rad2Deg, 360f);
+            yaw = SnapTo45(rawYaw);
+            dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            float projectedDist = Mathf.Max(0f, Vector3.Dot(delta, dir));
+            count = Mathf.Clamp(Mathf.FloorToInt(projectedDist / segmentLen) + 1, 1, Mathf.Max(1, maxDragWallSegments));
         }
 
         Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
@@ -610,7 +628,8 @@ public class BuildingPlacer : MonoBehaviour
         {
             if (ActiveBuilding.category == BuildingCategory.Defense)
             {
-                if (TrySnapDefensivePiece(groundPoint, _currentYaw, shiftHeld, out Vector3 snappedPos, out float snappedYaw))
+                targetYaw = SnapTo45(_currentYaw);
+                if (TrySnapDefensivePiece(groundPoint, targetYaw, shiftHeld, out Vector3 snappedPos, out float snappedYaw))
                 {
                     targetPos = snappedPos;
                     targetYaw = snappedYaw;
@@ -683,10 +702,27 @@ public class BuildingPlacer : MonoBehaviour
             return false;
         }
 
-        float ghostHalfW = Mathf.Max(0.25f, ActiveBuilding.footprintSize.x * 0.5f);
-        float ghostHalfD = Mathf.Max(0.25f, ActiveBuilding.footprintSize.z * 0.5f);
-        float bestDistSq = defenseSnapRadius * defenseSnapRadius;
+        DefensiveStructure ghostDef = ActiveBuilding.prefab != null
+            ? ActiveBuilding.prefab.GetComponent<DefensiveStructure>()
+            : null;
+
+        Vector3[] ghostPortsPos;
+        Vector3[] ghostPortsDir;
+        if (ghostDef != null)
+        {
+            ghostDef.GetSnapPortsLocal(ActiveBuilding.footprintSize, out ghostPortsPos, out ghostPortsDir);
+        }
+        else
+        {
+            float ghostHalfW = Mathf.Max(0.25f, ActiveBuilding.footprintSize.x * 0.5f);
+            ghostPortsPos = new[] { new Vector3(ghostHalfW, 0f, 0f), new Vector3(-ghostHalfW, 0f, 0f) };
+            ghostPortsDir = new[] { Vector3.right, Vector3.left };
+        }
+
+        float bestScore = float.MaxValue;
+        float maxSnapDistSq = (defenseSnapRadius * 1.25f) * (defenseSnapRadius * 1.25f);
         bool foundSnap = false;
+        float snappedUserYaw = SnapTo45(userYaw);
 
         for (int i = 0; i < neighbors.Length; i++)
         {
@@ -697,92 +733,48 @@ public class BuildingPlacer : MonoBehaviour
             }
 
             Transform nt = neighbor.transform;
-            Vector3 nPos = nt.position;
-            nPos.y = 0f;
+            neighbor.GetSnapPortsLocal(new Vector3(4f, 2.5f, 0.8f), out Vector3[] nPortsLocal, out Vector3[] nDirsLocal);
 
-            Vector3 nRight = nt.right;
-            nRight.y = 0f;
-            if (nRight.sqrMagnitude < 0.001f) continue;
-            nRight.Normalize();
-
-            Vector3 nForward = nt.forward;
-            nForward.y = 0f;
-            if (nForward.sqrMagnitude < 0.001f) continue;
-            nForward.Normalize();
-
-            float nHalfW = 2.0f;
-            float nHalfD = 0.45f;
-            BoxCollider nBox = neighbor.GetComponent<BoxCollider>();
-            if (nBox != null)
+            for (int np = 0; np < nPortsLocal.Length; np++)
             {
-                nHalfW = Mathf.Max(0.25f, nBox.size.x * Mathf.Abs(nt.lossyScale.x) * 0.5f);
-                nHalfD = Mathf.Max(0.25f, nBox.size.z * Mathf.Abs(nt.lossyScale.z) * 0.5f);
-            }
+                Vector3 nPortPosWS = nt.TransformPoint(nPortsLocal[np]);
+                nPortPosWS.y = 0f;
 
-            // Always allow snapping to left/right edges; Watchtowers also allow front/back edges.
-            int edgeCount = neighbor.defenseType == DefenseType.Tower ? 4 : 2;
-            for (int e = 0; e < edgeCount; e++)
-            {
-                Vector3 edgeDir;
-                float nEdgeDist;
-                switch (e)
+                Vector3 nPortDirWS = nt.TransformDirection(nDirsLocal[np]);
+                nPortDirWS.y = 0f;
+                if (nPortDirWS.sqrMagnitude < 0.001f) continue;
+                nPortDirWS.Normalize();
+
+                Vector3 targetGhostPortDirWS = -nPortDirWS;
+                float targetDirAngle = Mathf.Atan2(-targetGhostPortDirWS.z, targetGhostPortDirWS.x) * Mathf.Rad2Deg;
+
+                for (int gp = 0; gp < ghostPortsPos.Length; gp++)
                 {
-                    case 0:
-                        edgeDir = nRight;
-                        nEdgeDist = nHalfW;
-                        break;
-                    case 1:
-                        edgeDir = -nRight;
-                        nEdgeDist = nHalfW;
-                        break;
-                    case 2:
-                        edgeDir = nForward;
-                        nEdgeDist = nHalfD;
-                        break;
-                    default:
-                        edgeDir = -nForward;
-                        nEdgeDist = nHalfD;
-                        break;
-                }
+                    Vector3 gDirLocal = ghostPortsDir[gp];
+                    float localDirAngle = Mathf.Atan2(-gDirLocal.z, gDirLocal.x) * Mathf.Rad2Deg;
+                    float candidateYaw = SnapTo45(targetDirAngle - localDirAngle);
 
-                // Compute yaw whose local +right points along edgeDir (so walls align flush end-to-end).
-                float alignedYaw = Mathf.Repeat(Mathf.Atan2(-edgeDir.z, edgeDir.x) * Mathf.Rad2Deg, 360f);
+                    Quaternion candidateRot = Quaternion.Euler(0f, candidateYaw, 0f);
+                    Vector3 candidatePos = nPortPosWS - (candidateRot * ghostPortsPos[gp]);
+                    candidatePos.y = 0f;
 
-                // Support 90Â° corner snaps if the player intentionally rotated perpendicular to this wall.
-                float deltaPerpA = Mathf.Abs(Mathf.DeltaAngle(userYaw, alignedYaw + 90f));
-                float deltaPerpB = Mathf.Abs(Mathf.DeltaAngle(userYaw, alignedYaw - 90f));
-                bool wantsCorner = Mathf.Min(deltaPerpA, deltaPerpB) <= 22.5f;
+                    Vector3 delta = cursorPoint - candidatePos;
+                    delta.y = 0f;
+                    float distSq = delta.sqrMagnitude;
+                    if (distSq > maxSnapDistSq) continue;
 
-                Vector3 candidatePos;
-                float candidateYaw;
-                if (wantsCorner)
-                {
-                    candidateYaw = deltaPerpA <= deltaPerpB
-                        ? Mathf.Repeat(alignedYaw + 90f, 360f)
-                        : Mathf.Repeat(alignedYaw - 90f, 360f);
-                    Vector3 ghostRight = Quaternion.Euler(0f, candidateYaw, 0f) * Vector3.right;
-                    Vector3 edgePoint = nPos + edgeDir * (nEdgeDist + ghostHalfD);
-                    // Snap either corner extension (forward or backward along the perpendicular wall).
-                    float sign = Vector3.Dot(cursorPoint - edgePoint, ghostRight) >= 0f ? 1f : -1f;
-                    candidatePos = edgePoint + ghostRight * (sign * (ghostHalfW - ghostHalfD));
-                }
-                else
-                {
-                    candidateYaw = alignedYaw;
-                    candidatePos = nPos + edgeDir * (nEdgeDist + ghostHalfW);
-                }
+                    // Prefer closest position, with tie-breaking toward the player's chosen Q/E/R rotation
+                    // so the player can easily flip 90° and 45° corners left or right.
+                    float angleDiff = Mathf.Abs(Mathf.DeltaAngle(snappedUserYaw, candidateYaw));
+                    float score = distSq + (angleDiff / 180f) * 0.35f;
 
-                candidatePos.y = 0f;
-                Vector3 delta = cursorPoint - candidatePos;
-                delta.y = 0f;
-                float distSq = delta.sqrMagnitude;
-
-                if (distSq <= bestDistSq)
-                {
-                    bestDistSq = distSq;
-                    snappedPos = candidatePos;
-                    snappedYaw = candidateYaw;
-                    foundSnap = true;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        snappedPos = candidatePos;
+                        snappedYaw = candidateYaw;
+                        foundSnap = true;
+                    }
                 }
             }
         }

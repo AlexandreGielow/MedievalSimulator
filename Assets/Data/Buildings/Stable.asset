@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Stable
   category: 2
-  icon: {fileID: 2800000, guid: 3f4bac01e9a7b2844bf8b6990156ccfb, type: 3}
+  icon: {fileID: 2800000, guid: d9498dff0579ebd4f99310d00e01eb99, type: 3}
   description: Mounts any trained soldier (keeping their Sword, Bow, Spear, or Crossbow) for faster speed & charge/skirmish bonuses, or arms & mounts Recruits with a Spear/Sword.
   woodCost: 8
   stoneCost: 0

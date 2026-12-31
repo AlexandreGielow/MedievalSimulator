@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: House
   category: 3
-  icon: {fileID: 2800000, guid: b75d6b048e123bc4d8c706aaefac0b89, type: 3}
+  icon: {fileID: 2800000, guid: d25bc36d4dde2f148883a548d1ef777e, type: 3}
   description: Cozy peasant cottage that houses villagers and enables monthly immigration.
   woodCost: 4
   stoneCost: 0

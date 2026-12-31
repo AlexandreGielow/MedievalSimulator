@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Well
   category: 8
-  icon: {fileID: 2800000, guid: 7c8272434307d6848af9f46e1d138783, type: 3}
+  icon: {fileID: 2800000, guid: 3ee82ef8e9475fa4bad49e8705004461, type: 3}
   description: Stone village well providing fresh water for your settlement.
   woodCost: 4
   stoneCost: 4

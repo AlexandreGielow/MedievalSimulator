@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Archery Range
   category: 2
-  icon: {fileID: 2800000, guid: 5bcb467e32f409543823a322a141027e, type: 3}
+  icon: {fileID: 2800000, guid: 64a653e324558684993441a52859f992, type: 3}
   description: Trains Archers (1 Bow) or armor-piercing Crossbowmen (1 Crossbow, requires Crossbows tech).
   woodCost: 7
   stoneCost: 0

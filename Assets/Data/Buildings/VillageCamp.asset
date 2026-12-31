@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Town Center
   category: 8
-  icon: {fileID: 2800000, guid: 25ac8e13b92f0da4baf36c4abfd7115f, type: 3}
+  icon: {fileID: 2800000, guid: 4eca147164955e444b25171a4bcb6147, type: 3}
   description: Your village headquarters, starting stockpile, and central Keep (Lv.1 Town Center -> Lv.2 Wooden Hall -> Lv.3 Stone Keep). Must be built first (Max 1).
   woodCost: 0
   stoneCost: 0
