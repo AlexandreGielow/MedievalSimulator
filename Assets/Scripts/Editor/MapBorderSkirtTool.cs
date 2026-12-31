@@ -85,14 +85,8 @@ public static class MapBorderSkirtTool
         // Subtle dark base beneath the entire map so zero skybox ever leaks through riverbeds or seams.
         CreateVoidPlane(root.transform, "Void_UnderBase", new Vector3((minX + maxX) * 0.5f, SkirtBottomY - 0.1f, (minZ + maxZ) * 0.5f), new Vector3(size.x + 2f, 1f, size.z + 2f), voidMat);
 
-        // Set Main Camera background to solid near-black (#060608) for a clean AoE diorama look.
-        Camera mainCam = Camera.main ?? Object.FindAnyObjectByType<Camera>();
-        if (mainCam != null)
-        {
-            mainCam.clearFlags = CameraClearFlags.SolidColor;
-            mainCam.backgroundColor = new Color(0.024f, 0.024f, 0.032f, 1f);
-            EditorUtility.SetDirty(mainCam);
-        }
+        // Keep Main Camera rendering the Procedural Medieval Skybox so close-up Manor Lords tilt shows the sky!
+        RestoreCameraSkybox();
 
         AssetDatabase.SaveAssets();
         if (!Application.isPlaying)
@@ -100,7 +94,31 @@ public static class MapBorderSkirtTool
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         }
 
-        Debug.Log($"[MapBorderSkirtTool] Built AoE-style Earth Skirt ({SamplesPerEdge} samples/edge, drop to Y={SkirtBottomY}) + 420m Black Void Surround around {size.x}x{size.z}m map.");
+        Debug.Log($"[MapBorderSkirtTool] Built AoE-style Earth Skirt ({SamplesPerEdge} samples/edge, drop to Y={SkirtBottomY}) + Skybox Camera around {size.x}x{size.z}m map.");
+    }
+
+    [MenuItem("Tools/Lighting/Restore Skybox On Camera")]
+    public static void RestoreCameraSkybox()
+    {
+        Material skyMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_MedievalValleySky.mat");
+        if (skyMat != null)
+        {
+            RenderSettings.skybox = skyMat;
+        }
+
+        Camera mainCam = Camera.main ?? Object.FindAnyObjectByType<Camera>();
+        if (mainCam != null)
+        {
+            mainCam.clearFlags = CameraClearFlags.Skybox;
+            mainCam.backgroundColor = new Color(0.54f, 0.70f, 0.86f, 1f);
+            EditorUtility.SetDirty(mainCam);
+        }
+
+        if (!Application.isPlaying)
+        {
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        }
+        Debug.Log($"[MapBorderSkirtTool] Restored CameraClearFlags.Skybox on {(mainCam != null ? mainCam.name : "none")} with skybox={(RenderSettings.skybox != null ? RenderSettings.skybox.name : "null")}.");
     }
 
     private static Mesh BuildFourEdgeSkirtMesh(Terrain terrain, float minX, float maxX, float minZ, float maxZ)

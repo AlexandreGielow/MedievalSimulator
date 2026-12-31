@@ -15,7 +15,7 @@ MonoBehaviour:
   profileName: Single-Player
   gatherSpeedMultiplier: 1
   refiningSpeedMultiplier: 1
-  metalForgeSpeedMultiplier: 0.62
+  metalForgeSpeedMultiplier: 1
   constructionSpeedMultiplier: 1
   researchTimeMultiplier: 1
   researchCostMultiplier: 1

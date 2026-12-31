@@ -26,7 +26,7 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
     [Min(1)] public int inputAmount = 1;
     public ResourceType outputResource = ResourceType.Planks;
     [Min(1)] public int outputAmount = 5;
-    [Min(1f)] public float refineDurationSeconds = 7f;
+    [Min(1f)] public float refineDurationSeconds = 16f;
     [Min(1)] public int xpPerBatch = 10;
 
     [Header("Worker Presentation")]
@@ -48,7 +48,7 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
 
     public bool IsAtProductionLimit => productionLimit > 0 && VillageStockpile.GetTotal(outputResource) >= productionLimit;
     public bool IsBelowMinSourceReserve => minSourceStock > 0 && VillageStockpile.GetTotal(inputResource) <= minSourceStock;
-    public bool IsTailorWorkshop => outputResource == ResourceType.LeatherArmor || outputResource == ResourceType.Clothing || (workshopDisplayName != null && workshopDisplayName.ToLowerInvariant().Contains("tailor"));
+    public bool IsTailorWorkshop => outputResource == ResourceType.LeatherArmor || (workshopDisplayName != null && workshopDisplayName.ToLowerInvariant().Contains("tailor"));
 
     public void SetTailorClothingMode(bool produceClothing)
     {
@@ -64,7 +64,7 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
             inputAmount = 2;
             outputResource = ResourceType.Clothing;
             outputAmount = 1;
-            refineDurationSeconds = 8.5f;
+            refineDurationSeconds = 22f;
         }
         else
         {
@@ -72,7 +72,7 @@ public class RefineryProduction : MonoBehaviour, IProductionWorkshop
             inputAmount = 2;
             outputResource = ResourceType.LeatherArmor;
             outputAmount = 1;
-            refineDurationSeconds = 9.5f;
+            refineDurationSeconds = 24f;
         }
         isRefiningActive = false;
         refiningProgress = 0f;

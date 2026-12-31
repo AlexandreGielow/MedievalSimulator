@@ -119,7 +119,7 @@ public class RTSVillager : MonoBehaviour
     public StorageNode AssignedStorage => _assignedStorage;
 
     [Header("Work & Progression Settings")]
-    public float baseChopDuration = 2.5f;
+    public float baseChopDuration = 5.0f;
     public float pickupDuration = 0.35f;
     public float depositDuration = 0.35f;
     public int xpPerUnitDeposited = 10;
@@ -246,7 +246,7 @@ public class RTSVillager : MonoBehaviour
 
         if (selectionRing != null)
         {
-            selectionRing.SetActive(!indoors && IsSelected);
+            selectionRing.SetActive(false);
         }
 
         UpdateOutdoorToolProp(indoors);
@@ -1223,7 +1223,7 @@ public class RTSVillager : MonoBehaviour
         IsSelected = selected;
         if (selectionRing != null)
         {
-            selectionRing.SetActive(selected);
+            selectionRing.SetActive(false);
         }
     }
 
@@ -2545,6 +2545,7 @@ public class RTSVillager : MonoBehaviour
                 out float armorIgnoreFrac,
                 out bool hitShielded);
             _combatAttackTimer = cd;
+            GetComponent<UnitRoleVisualSwitcher>()?.TriggerAttackAnimation(isRanged);
 
             if (isRanged)
             {

@@ -31,11 +31,11 @@ public class BlacksmithProduction : MonoBehaviour, IProductionWorkshop
 
     [Header("Recipe & Timing")]
     public WeaponRecipeType activeRecipe = WeaponRecipeType.Sword;
-    public float swordCraftSeconds = 10f;
-    public float bowCraftSeconds = 9f;
-    public float spearCraftSeconds = 10f;
-    public float crossbowCraftSeconds = 12f;
-    public float mailArmorCraftSeconds = 12f;
+    public float swordCraftSeconds = 26f;
+    public float bowCraftSeconds = 22f;
+    public float spearCraftSeconds = 26f;
+    public float crossbowCraftSeconds = 32f;
+    public float mailArmorCraftSeconds = 34f;
     public int xpPerWeaponCrafted = 15;
 
     [Header("Smith Slots")]

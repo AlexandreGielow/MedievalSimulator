@@ -265,6 +265,8 @@ public class FloatingTextHUD : MonoBehaviour
             case ResourceType.Food:
             case ResourceType.Meat:
             case ResourceType.Bread:
+            case ResourceType.Vegetables:
+            case ResourceType.Eggs:
                 return new Color(0.56f, 0.94f, 0.52f, 1f);
             case ResourceType.Stone:
             case ResourceType.CutStone:

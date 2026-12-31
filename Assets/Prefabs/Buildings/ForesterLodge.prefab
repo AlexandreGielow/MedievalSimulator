@@ -1217,7 +1217,7 @@ MonoBehaviour:
   minPlantRadius: 5.5
   maxPlantRadius: 22
   minTreeSpacing: 3.8
-  plantWorkSeconds: 4.5
+  plantWorkSeconds: 9
   xpPerSaplingPlanted: 10
   maxForesters: 2
   activeForesters: []

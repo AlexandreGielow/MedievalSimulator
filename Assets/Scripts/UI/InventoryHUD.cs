@@ -45,6 +45,8 @@ public class InventoryHUD : MonoBehaviour
     private int _cutStone;
     private int _bread;
     private int _meat;
+    private int _vegetables;
+    private int _eggs;
 
     private enum TopDropdownTab { None, Resources, Arms, Population }
     private TopDropdownTab _openDropdown = TopDropdownTab.None;
@@ -916,7 +918,7 @@ public class InventoryHUD : MonoBehaviour
 
         // Top-left 3 Collapsible HUD Dropdown Pills: Resources | Weapons & Gear | Population.
         VillageFoodManager foodMgr = ResolveManager(ref _cachedFoodMgr, VillageFoodManager.Instance);
-        int displayedFood = foodMgr != null ? foodMgr.GetTotalVillageFood() : (_food + _bread + _meat);
+        int displayedFood = foodMgr != null ? foodMgr.GetTotalVillageFood() : (_food + _bread + _meat + _vegetables + _eggs);
         int dailyDemand = foodMgr != null ? foodMgr.GetDailyFoodDemand() : 0;
         bool starving = foodMgr != null && foodMgr.IsStarving;
         int dailyFirewood = foodMgr != null ? foodMgr.GetDailyFirewoodDemand() : 0;
@@ -2710,6 +2712,8 @@ public class InventoryHUD : MonoBehaviour
         _cutStone = VillageStockpile.GetTotal(ResourceType.CutStone, stockpileInventory);
         _bread = VillageStockpile.GetTotal(ResourceType.Bread, stockpileInventory);
         _meat = VillageStockpile.GetTotal(ResourceType.Meat, stockpileInventory);
+        _vegetables = VillageStockpile.GetTotal(ResourceType.Vegetables, stockpileInventory);
+        _eggs = VillageStockpile.GetTotal(ResourceType.Eggs, stockpileInventory);
     }
 
     private void UpdateHoveredResourceNode()
@@ -2967,7 +2971,7 @@ public class InventoryHUD : MonoBehaviour
 
         if (_openDropdown == TopDropdownTab.Resources)
         {
-            Rect r = new Rect(8f, 80f, 304f, 238f);
+            Rect r = new Rect(8f, 80f, 304f, 256f);
             ActiveHudRects.Add(r);
             GUI.Box(r, GUIContent.none, _boxStyle);
 
@@ -2991,7 +2995,8 @@ public class InventoryHUD : MonoBehaviour
                 : $"Total Food: {displayedFood} (-{dailyDemand}/d)";
             GUI.Label(new Rect(r.x + 12f, y, 268f, 20f), foodSummary, _subLabelStyle); y += 20f;
             int variety = VillageFoodManager.Instance != null ? VillageFoodManager.Instance.GetActiveFoodSourceCount() : 0;
-            GUI.Label(new Rect(r.x + 12f, y, 268f, 18f), $"Rations:{_food}  Bread:{_bread}  Meat:{_meat}  (Variety:{variety})", _skillsLabelStyle); y += 18f;
+            GUI.Label(new Rect(r.x + 12f, y, 280f, 18f), $"Rations:{_food}  Bread:{_bread}  Meat:{_meat}", _skillsLabelStyle); y += 18f;
+            GUI.Label(new Rect(r.x + 12f, y, 280f, 18f), $"Vegetables:{_vegetables}  Eggs:{_eggs}  (Variety:{variety})", _skillsLabelStyle); y += 18f;
             string fireText = dailyFirewood > 0
                 ? (freezing ? $"Winter Firewood: FREEZING! (-{dailyFirewood}/d)" : $"Winter Firewood: -{dailyFirewood} Wood/d")
                 : "Winter Firewood: Not Winter";

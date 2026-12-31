@@ -85,12 +85,28 @@ public static class FactionUtility
     }
 
     /// <summary>
+    /// Toggle for procedural rooftop faction pennant flags on buildings (disabled for cleaner Meshy silhouettes).
+    /// </summary>
+    public static bool EnableBuildingPennantFlags = false;
+
+    /// <summary>
     /// Attaches or updates a compact faction pennant flag on a building (Keep, Watchtower, Barracks, ArcheryRange).
+    /// When EnableBuildingPennantFlags is false, removes any existing rooftop FactionPennant cleanly.
     /// </summary>
     public static void AttachOrUpdateBannerPennant(Transform parent, int factionId, Vector3 localTopPos)
     {
         if (parent == null) return;
         Transform existing = parent.Find("FactionPennant");
+        if (!EnableBuildingPennantFlags)
+        {
+            if (existing != null)
+            {
+                if (Application.isPlaying) Object.Destroy(existing.gameObject);
+                else Object.DestroyImmediate(existing.gameObject);
+            }
+            return;
+        }
+
         GameObject root;
         if (existing != null)
         {

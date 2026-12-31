@@ -14,24 +14,31 @@ public class GrassSpawner : MonoBehaviour
 
     [Header("Material & Custom Foliage Meshes (Optional)")]
     public Material grassMaterial;
+    [Tooltip("Olive-sage terrain blend tint (#737A4F default) applied to 3D grass tufts so they blend seamlessly into olive-brown grass terrain.")]
+    public Color grassBaseTint = new Color(0.451f, 0.478f, 0.310f, 1f);
     [Tooltip("Optional custom grass patch mesh (e.g. Forest Stylized Beech SM_SBF_Grass_Patch).")]
     public Mesh customGrassMesh;
     [Tooltip("Optional secondary accent mesh (e.g. Clovers & white Wood Sorrel flowers).")]
     public Mesh customAccentMesh;
     public Material accentMaterial;
-    [Range(0f, 0.5f)] public float accentRatio = 0.25f;
+    public Color accentBaseTint = new Color(0.48f, 0.49f, 0.34f, 1f);
+    [Range(0f, 0.5f)] public float accentRatio = 0.05f;
 
-    [Header("Field Coverage")]
-    public float areaHalfSize = 174f;
-    [Range(500, 45000)] public int meadowTuftCount = 26000;
-    [Range(0, 300)] public int extraTuftsPerTree = 160;
+    [Header("Field Coverage & Natural Clustering")]
+    public float areaHalfSize = 232f;
+    [Range(500, 45000)] public int meadowTuftCount = 24000;
+    [Range(0, 300)] public int extraTuftsPerTree = 90;
+    [Range(0, 60)] public int extraTuftsPerRock = 18;
+    [Tooltip("Higher values cluster meadow grass into organic patches with bare clearings instead of uniform polka dots.")]
+    [Range(0f, 1f)] public float meadowClumpStrength = 0.68f;
     public int randomSeed = 1337;
-    [Range(5f, 60f)] public float maxGrassSlopeDegrees = 32f;
+    [Range(5f, 60f)] public float maxGrassSlopeDegrees = 24f;
     [Range(0f, 1f)] public float terrainNormalAlignment = 0.45f;
 
     [Header("Tuft Scale")]
-    public Vector2 widthRange = new Vector2(0.95f, 1.55f);
-    public Vector2 heightRange = new Vector2(0.85f, 1.45f);
+    public Vector2 widthRange = new Vector2(0.85f, 1.25f);
+    public Vector2 heightRange = new Vector2(0.85f, 1.25f);
+    [Range(0.4f, 2.5f)] public float accentScaleMultiplier = 1.08f;
 
     [Header("Landmark Trampling & Tree Clustering")]
     public float landmarkClearRadius = 2.2f;
@@ -39,17 +46,41 @@ public class GrassSpawner : MonoBehaviour
     public float treeClearRadius = 1.15f;
     public float treeClusterRadius = 5.2f;
 
-    [Header("Dirt Road & Desert Clearing")]
+    [Header("Dirt Road, Rock & Desert Clearing")]
     public int dirtRoadLayerIndex = 3;
-    [Range(0.05f, 0.9f)] public float dirtRoadClearThreshold = 0.28f;
+    [Range(0.05f, 0.9f)] public float dirtRoadClearThreshold = 0.24f;
+    public int rockGroundLayerIndex = 4;
+    [Range(0.05f, 0.9f)] public float rockGroundClearThreshold = 0.26f;
     public int desertSandLayerIndex = 6;
     [Range(0.05f, 0.9f)] public float desertGrassClearThreshold = 0.35f;
 
-    [Header("Camera-Centered Detail Bubble (Optimization)")]
+    [Header("Camera-Centered Detail Bubble & LOD (Optimization)")]
     public bool enableCameraDetailBubble = true;
-    [Range(30f, 180f)] public float grassDetailBubbleRadius = 92f;
-    [Range(15f, 140f)] public float grassFadeStartRadius = 64f;
+    [Tooltip("Distance from camera focus where detailed Meshy grass switches to lightweight low-poly LOD1 blades.")]
+    [Range(15f, 90f)] public float lod1SwitchRadius = 32f;
+    [Tooltip("Camera height above ground where grass switches to lightweight LOD1 for smooth high-altitude RTS panning.")]
+    [Range(30f, 140f)] public float highAltitudeLodHeight = 56f;
+    [Range(30f, 180f)] public float grassDetailBubbleRadius = 70f;
+    [Range(15f, 140f)] public float grassFadeStartRadius = 48f;
     [Range(16f, 64f)] public float chunkSize = 32f;
+
+    public const string PrefGrassEnabledKey = "MS_Graphics_GrassEnabled_v2";
+    public static bool IsGrassEnabled { get; private set; } = false;
+    [Tooltip("Keep false so Editor Scene View stays fast while grass is disabled by default.")]
+    public bool renderInEditMode = false;
+
+    public static bool LoadGrassEnabledPref()
+    {
+        IsGrassEnabled = PlayerPrefs.GetInt(PrefGrassEnabledKey, 0) != 0;
+        return IsGrassEnabled;
+    }
+
+    public static void SetGrassEnabled(bool enabled)
+    {
+        IsGrassEnabled = enabled;
+        PlayerPrefs.SetInt(PrefGrassEnabledKey, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+    }
 
     private sealed class GrassChunk
     {
@@ -61,10 +92,18 @@ public class GrassSpawner : MonoBehaviour
 
     private Mesh _tuftMesh;
     private Material _runtimeFallbackMaterial;
-    private MaterialPropertyBlock _seasonMpb;
+    private MaterialPropertyBlock _grassMpb;
+    private MaterialPropertyBlock _accentMpb;
     private readonly List<GrassChunk> _chunks = new List<GrassChunk>();
+    private int _totalGrassInstanceCount;
+    private int _totalAccentInstanceCount;
+    private int _totalBatchCount;
     private readonly Plane[] _frustumPlanes = new Plane[6];
     private bool _isBuilt;
+
+    public int TotalGrassInstanceCount => _totalGrassInstanceCount;
+    public int TotalAccentInstanceCount => _totalAccentInstanceCount;
+    public int TotalBatchCount => _totalBatchCount;
 
     private float[,,] _cachedAlphaMap;
     private int _cachedAlphaW;
@@ -75,6 +114,10 @@ public class GrassSpawner : MonoBehaviour
 
     private void OnEnable()
     {
+        if (Application.isPlaying)
+        {
+            LoadGrassEnabledPref();
+        }
         RebuildGrass();
     }
 
@@ -96,6 +139,15 @@ public class GrassSpawner : MonoBehaviour
 
     private void Update()
     {
+        if (Application.isPlaying)
+        {
+            if (!IsGrassEnabled) return;
+        }
+        else if (!renderInEditMode)
+        {
+            return;
+        }
+
         if (!_isBuilt)
         {
             RebuildGrass();
@@ -113,39 +165,58 @@ public class GrassSpawner : MonoBehaviour
             mat.enableInstancing = true;
         }
 
+        if (_runtimeFallbackMaterial != null && !_runtimeFallbackMaterial.enableInstancing)
+        {
+            _runtimeFallbackMaterial.enableInstancing = true;
+        }
+
         bool drawAccents = customAccentMesh != null && accentMaterial != null;
         if (drawAccents && !accentMaterial.enableInstancing)
         {
             accentMaterial.enableInstancing = true;
         }
 
-        MaterialPropertyBlock mpb = null;
-        if (Application.isPlaying && DayNightController.Instance != null)
-        {
-            if (_seasonMpb == null) _seasonMpb = new MaterialPropertyBlock();
-            Color tint = DayNightController.Instance.CurrentGrassTint;
-            _seasonMpb.SetColor("_BaseColor", tint);
-            _seasonMpb.SetColor("_Color", tint);
-            mpb = _seasonMpb;
-        }
+        Color seasonTint = (Application.isPlaying && DayNightController.Instance != null)
+            ? DayNightController.Instance.CurrentGrassTint
+            : Color.white;
+
+        if (_grassMpb == null) _grassMpb = new MaterialPropertyBlock();
+        Color finalGrassCol = grassBaseTint * seasonTint;
+        finalGrassCol.a = 1f;
+        _grassMpb.SetColor("_BaseColor", finalGrassCol);
+        _grassMpb.SetColor("_Color", finalGrassCol);
+
+        if (_accentMpb == null) _accentMpb = new MaterialPropertyBlock();
+        Color finalAccentCol = accentBaseTint * seasonTint;
+        finalAccentCol.a = 1f;
+        _accentMpb.SetColor("_BaseColor", finalAccentCol);
+        _accentMpb.SetColor("_Color", finalAccentCol);
 
         Camera cam = ResolveActiveCamera();
         bool useBubble = enableCameraDetailBubble && cam != null;
         Vector2 focusXZ = Vector2.zero;
+        float camHeight = 20f;
         if (useBubble)
         {
             focusXZ = ComputeCameraFocusXZ(cam);
+            camHeight = cam.transform.position.y - TerrainUtility.SampleHeight(new Vector3(focusXZ.x, 0f, focusXZ.y));
             GeometryUtility.CalculateFrustumPlanes(cam, _frustumPlanes);
         }
 
         float maxRadius = Mathf.Max(20f, grassDetailBubbleRadius);
         float fadeStart = Mathf.Clamp(grassFadeStartRadius, 10f, maxRadius - 4f);
+        float lod1Dist = Mathf.Clamp(lod1SwitchRadius, 12f, maxRadius);
+        bool forceLod1ByAltitude = useBubble && camHeight >= highAltitudeLodHeight;
         float chunkCullMargin = chunkSize * 0.72f;
+
+        Mesh lod1Mesh = _tuftMesh != null ? _tuftMesh : activeGrassMesh;
+        Material lod1Mat = _runtimeFallbackMaterial != null ? _runtimeFallbackMaterial : mat;
 
         for (int c = 0; c < _chunks.Count; c++)
         {
             GrassChunk chunk = _chunks[c];
             float keepRatio = 1f;
+            bool useLod1 = forceLod1ByAltitude;
 
             if (useBubble)
             {
@@ -160,12 +231,25 @@ public class GrassSpawner : MonoBehaviour
                     continue;
                 }
 
+                if (dist > lod1Dist)
+                {
+                    useLod1 = true;
+                }
+
                 if (dist > fadeStart)
                 {
                     float fadeT = Mathf.Clamp01((dist - fadeStart) / Mathf.Max(1f, maxRadius - fadeStart));
                     keepRatio = Mathf.Lerp(1f, 0.12f, fadeT * fadeT);
                 }
+
+                if (forceLod1ByAltitude)
+                {
+                    keepRatio *= 0.55f;
+                }
             }
+
+            Mesh chunkGrassMesh = useLod1 ? lod1Mesh : activeGrassMesh;
+            Material chunkGrassMat = useLod1 ? lod1Mat : mat;
 
             for (int i = 0; i < chunk.GrassBatches.Count; i++)
             {
@@ -173,19 +257,20 @@ public class GrassSpawner : MonoBehaviour
                 if (batch == null || batch.Length == 0) continue;
                 int count = keepRatio >= 0.999f ? batch.Length : Mathf.Clamp(Mathf.RoundToInt(batch.Length * keepRatio), 1, batch.Length);
                 Graphics.DrawMeshInstanced(
-                    activeGrassMesh,
+                    chunkGrassMesh,
                     0,
-                    mat,
+                    chunkGrassMat,
                     batch,
                     count,
-                    mpb,
+                    _grassMpb,
                     ShadowCastingMode.Off,
                     true,
                     gameObject.layer
                 );
             }
 
-            if (drawAccents)
+            // Render high-detail Purple Plumes at LOD0 (close-up & mid view), skipping heavy plume geometry far away.
+            if (drawAccents && !useLod1)
             {
                 for (int i = 0; i < chunk.AccentBatches.Count; i++)
                 {
@@ -198,7 +283,7 @@ public class GrassSpawner : MonoBehaviour
                         accentMaterial,
                         batch,
                         count,
-                        mpb,
+                        _accentMpb,
                         ShadowCastingMode.Off,
                         true,
                         gameObject.layer
@@ -254,18 +339,29 @@ public class GrassSpawner : MonoBehaviour
 
         List<Vector3> landmarkPositions = CollectLandmarkPositions();
         List<Vector3> treePositions = CollectTreePositions();
+        List<Vector3> rockPositions = CollectRockPositions();
         List<Vector3> blockedNodePositions = CollectAllResourceNodePositions();
 
         System.Random rng = new System.Random(randomSeed);
         bool useAccents = customAccentMesh != null && accentMaterial != null && accentRatio > 0.001f;
-        List<Matrix4x4> matrices = new List<Matrix4x4>(meadowTuftCount + treePositions.Count * extraTuftsPerTree);
-        List<Matrix4x4> accentMatrices = new List<Matrix4x4>(useAccents ? (meadowTuftCount / 3) : 0);
+        List<Matrix4x4> matrices = new List<Matrix4x4>(meadowTuftCount + treePositions.Count * extraTuftsPerTree + rockPositions.Count * extraTuftsPerRock);
+        List<Matrix4x4> accentMatrices = new List<Matrix4x4>(useAccents ? (meadowTuftCount / 10) : 0);
 
-        // 1. General meadow scatter across the rolling valley terrain.
+        // 1. Clustered organic meadow patches (Perlin clump noise leaves natural bare clearings instead of polka dots).
         for (int i = 0; i < meadowTuftCount; i++)
         {
             float x = NextRange(rng, -areaHalfSize, areaHalfSize);
             float z = NextRange(rng, -areaHalfSize, areaHalfSize);
+
+            if (meadowClumpStrength > 0.01f)
+            {
+                float clumpA = Mathf.PerlinNoise(x * 0.042f + 13.7f, z * 0.042f + 29.1f);
+                float clumpB = Mathf.PerlinNoise(x * 0.11f + 71.3f, z * 0.11f + 43.9f);
+                float clump = clumpA * 0.72f + clumpB * 0.28f;
+                float keepProb = Mathf.Lerp(1f, Mathf.SmoothStep(0.36f, 0.76f, clump), meadowClumpStrength);
+                if (rng.NextDouble() > keepProb) continue;
+            }
+
             Vector3 pos = new Vector3(x, 0f, z);
             pos.y = TerrainUtility.SampleHeight(pos);
 
@@ -285,8 +381,9 @@ public class GrassSpawner : MonoBehaviour
                 continue;
             }
 
-            Matrix4x4 m = CreateTuftMatrix(pos, densityScale, rng);
-            if (useAccents && rng.NextDouble() < accentRatio)
+            bool isAccent = useAccents && rng.NextDouble() < accentRatio;
+            Matrix4x4 m = CreateTuftMatrix(pos, isAccent ? densityScale * accentScaleMultiplier : densityScale, rng);
+            if (isAccent)
             {
                 accentMatrices.Add(m);
             }
@@ -296,14 +393,13 @@ public class GrassSpawner : MonoBehaviour
             }
         }
 
-        // 2. Denser grass clusters around perimeter trees (Tree_1â€“Tree_7).
+        // 2. Denser grass clusters around tree lines & forest edges.
         for (int t = 0; t < treePositions.Count; t++)
         {
             Vector3 treeCenter = treePositions[t];
             for (int i = 0; i < extraTuftsPerTree; i++)
             {
                 float angle = NextRange(rng, 0f, Mathf.PI * 2f);
-                // Bias slightly closer to the tree drip-line.
                 float rNorm = Mathf.Pow((float)rng.NextDouble(), 0.72f);
                 float radius = Mathf.Lerp(treeClearRadius, treeClusterRadius, rNorm);
 
@@ -313,46 +409,81 @@ public class GrassSpawner : MonoBehaviour
                     treeCenter.z + Mathf.Sin(angle) * radius
                 );
 
-                if (Mathf.Abs(pos.x) > areaHalfSize || Mathf.Abs(pos.z) > areaHalfSize)
-                {
-                    continue;
-                }
-
+                if (Mathf.Abs(pos.x) > areaHalfSize || Mathf.Abs(pos.z) > areaHalfSize) continue;
                 pos.y = TerrainUtility.SampleHeight(pos);
-                if (pos.y < TerrainUtility.WaterSurfaceY + TerrainUtility.ShorelineMargin)
-                {
-                    continue;
-                }
-
-                if (TerrainUtility.SampleSlopeDegrees(pos) > maxGrassSlopeDegrees)
-                {
-                    continue;
-                }
+                if (pos.y < TerrainUtility.WaterSurfaceY + TerrainUtility.ShorelineMargin) continue;
+                if (TerrainUtility.SampleSlopeDegrees(pos) > maxGrassSlopeDegrees) continue;
 
                 float densityScale = EvaluateLocationScale(pos, landmarkPositions, blockedNodePositions, rng);
-                if (densityScale <= 0f)
-                {
-                    continue;
-                }
+                if (densityScale <= 0f) continue;
 
-                // Slightly taller, lush tufts near the forest perimeter.
-                Matrix4x4 tm = CreateTuftMatrix(pos, densityScale * 1.12f, rng);
-                if (useAccents && rng.NextDouble() < accentRatio * 1.15f)
-                {
-                    accentMatrices.Add(tm);
-                }
-                else
-                {
-                    matrices.Add(tm);
-                }
+                bool isAccent = useAccents && rng.NextDouble() < accentRatio;
+                Matrix4x4 tm = CreateTuftMatrix(pos, densityScale * (isAccent ? 1.12f * accentScaleMultiplier : 1.12f), rng);
+                if (isAccent) accentMatrices.Add(tm);
+                else matrices.Add(tm);
             }
         }
 
-        // Partition into spatial chunks so only chunks inside the camera's detail bubble are drawn.
+        // 3. Natural grass tufts hugging rock & ore outcrop bases.
+        for (int r = 0; r < rockPositions.Count; r++)
+        {
+            Vector3 rockCenter = rockPositions[r];
+            for (int i = 0; i < extraTuftsPerRock; i++)
+            {
+                float angle = NextRange(rng, 0f, Mathf.PI * 2f);
+                float radius = NextRange(rng, 2.0f, 4.4f);
+                Vector3 pos = new Vector3(
+                    rockCenter.x + Mathf.Cos(angle) * radius,
+                    0f,
+                    rockCenter.z + Mathf.Sin(angle) * radius
+                );
+
+                if (Mathf.Abs(pos.x) > areaHalfSize || Mathf.Abs(pos.z) > areaHalfSize) continue;
+                pos.y = TerrainUtility.SampleHeight(pos);
+                if (pos.y < TerrainUtility.WaterSurfaceY + TerrainUtility.ShorelineMargin) continue;
+                if (TerrainUtility.SampleSlopeDegrees(pos) > maxGrassSlopeDegrees) continue;
+
+                float densityScale = EvaluateLocationScale(pos, landmarkPositions, blockedNodePositions, rng);
+                if (densityScale <= 0f) continue;
+
+                bool isAccent = useAccents && rng.NextDouble() < accentRatio;
+                Matrix4x4 rm = CreateTuftMatrix(pos, densityScale * (isAccent ? accentScaleMultiplier : 1.0f), rng);
+                if (isAccent) accentMatrices.Add(rm);
+                else matrices.Add(rm);
+            }
+        }
+
+        _totalGrassInstanceCount = matrices.Count;
+        _totalAccentInstanceCount = accentMatrices.Count;
+
+        // Partition into spatial chunks so only chunks inside the camera's 70m detail bubble are drawn.
         BuildSpatialChunks(matrices, accentMatrices);
+
+        int batches = 0;
+        for (int c = 0; c < _chunks.Count; c++)
+        {
+            batches += _chunks[c].GrassBatches.Count + _chunks[c].AccentBatches.Count;
+        }
+        _totalBatchCount = batches;
 
         // Clear cached alphamap after building chunks so we don't hold extra memory in RAM.
         _cachedAlphaMap = null;
+    }
+
+    private List<Vector3> CollectRockPositions()
+    {
+        List<Vector3> result = new List<Vector3>(64);
+        HarvestableNode[] nodes = FindObjectsByType<HarvestableNode>();
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            HarvestableNode n = nodes[i];
+            if (n == null) continue;
+            if (n.resourceType == ResourceType.Stone || n.resourceType == ResourceType.Iron || n.resourceType == ResourceType.Gold)
+            {
+                result.Add(n.transform.position);
+            }
+        }
+        return result;
     }
 
     private void BuildSpatialChunks(List<Matrix4x4> grassMatrices, List<Matrix4x4> accentMatrices)
@@ -470,11 +601,33 @@ public class GrassSpawner : MonoBehaviour
         List<Vector3> trees,
         System.Random rng)
     {
-        // Keep packed dirt roads free of grass tufts, with feathered thinning along road shoulders.
+        // Keep packed dirt roads & stone paths completely free of grass tufts.
         float roadWeight = SampleCachedDirtRoadWeight(pos);
         if (roadWeight >= dirtRoadClearThreshold)
         {
             return 0f;
+        }
+        if (Application.isPlaying && DirtRoadSystem.GetRoadTierAt(pos) != RoadTier.None)
+        {
+            return 0f;
+        }
+
+        // Keep rivers, streams, and wet riverbeds completely free of grass tufts.
+        if (TerrainUtility.IsUnderwater(pos, 0.25f))
+        {
+            return 0f;
+        }
+
+        // Keep rock ground & rocky cliffs clear of grass tufts, with feathered thinning at rock edges.
+        float rockWeight = SampleCachedLayerWeight(pos, rockGroundLayerIndex);
+        if (rockWeight >= rockGroundClearThreshold)
+        {
+            return 0f;
+        }
+        if (rockWeight > 0.10f)
+        {
+            float rockEdgeT = Mathf.InverseLerp(rockGroundClearThreshold, 0.10f, rockWeight);
+            if (rng.NextDouble() > rockEdgeT * 0.85f) return 0f;
         }
 
         // Clear lush green grass tufts inside arid NW/SE desert sand zones, with natural edge thinning.

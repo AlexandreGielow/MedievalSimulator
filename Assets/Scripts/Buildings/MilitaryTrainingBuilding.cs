@@ -25,7 +25,7 @@ public class MilitaryTrainingBuilding : MonoBehaviour
     [Min(0)] public int mountGoldCost = 2;
     public int maxTrainees = 2;
     public float xpPerCycle = 15f;
-    public float cycleDuration = 4f;
+    public float cycleDuration = 16f;
 
     public bool IsStable => trainedSkill == SkillType.Riding;
     public bool IsArcheryRange => trainedSkill == SkillType.Archery;

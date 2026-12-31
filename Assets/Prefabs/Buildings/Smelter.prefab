@@ -208,7 +208,7 @@ MonoBehaviour:
   inputAmount: 2
   outputResource: 10
   outputAmount: 2
-  refineDurationSeconds: 8
+  refineDurationSeconds: 22
   xpPerBatch: 12
   workTool: 2
   workSfx: 2

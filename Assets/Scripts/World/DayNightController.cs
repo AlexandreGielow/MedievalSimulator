@@ -20,7 +20,12 @@ public class DayNightController : MonoBehaviour
     public const string PrefDayNightCycleKey = "MS_Gameplay_DayNightCycle";
     [Tooltip("When disabled, locks visual lighting to bright golden afternoon daylight while calendar days still advance.")]
     public bool enableDayNightCycle = true;
+    [Tooltip("Full night cycle runs only every Nth day (Day 4, 8, 12...). Other days stay in bright daylight / warm golden hour.")]
+    [Min(1)] public int nightEveryNDays = 4;
     [Range(0.28f, 0.68f)] public float fixedDaylightTimeOfDay = 0.42f;
+
+    public float EffectiveLightingTimeOfDay { get; private set; } = 0.45f;
+    public bool IsFullNightDayActive { get; private set; }
 
     [Header("Lighting Curves & Gradients")]
     public Gradient sunColorGradient;
@@ -52,6 +57,9 @@ public class DayNightController : MonoBehaviour
     private bool _capturedTerrainRemaps;
     private float _nextTerrainTintTime;
     private Texture2D _cloudCookieTex;
+    private float[] _cloudCookieBaseField;
+    private Color[] _cloudCookiePixels;
+    private float _lastAppliedCloudCoverage = -1f;
     private UniversalAdditionalLightData _sunAdditionalData;
     private WindManager _cachedWind;
     private Vector2 _cloudCookieOffset;
@@ -92,6 +100,7 @@ public class DayNightController : MonoBehaviour
         if (Application.isPlaying)
         {
             WeatherManager.EnsureInstance();
+            StylizedCloudLayer.EnsureInstance();
             CommandPulseFX.EnsureInstance();
             AmbientVillageLife.EnsureInstance();
             FogOfWarManager.EnsureInstance();
@@ -144,7 +153,32 @@ public class DayNightController : MonoBehaviour
 
     public void ApplyLighting(float t)
     {
-        t = enableDayNightCycle ? Mathf.Repeat(t, 1f) : Mathf.Clamp01(fixedDaylightTimeOfDay);
+        float rawT = Mathf.Repeat(t, 1f);
+        bool isFullNightDay = true;
+        if (timeManager != null)
+        {
+            timeManager.nightEveryNDays = Mathf.Max(1, nightEveryNDays);
+            isFullNightDay = timeManager.IsNightScheduledToday;
+        }
+        IsFullNightDayActive = enableDayNightCycle && isFullNightDay;
+
+        if (!enableDayNightCycle)
+        {
+            t = Mathf.Clamp01(fixedDaylightTimeOfDay);
+        }
+        else if (!isFullNightDay)
+        {
+            // Days 1, 2, 3 (and other non-4th days): stay in crisp daylight -> warm golden-hour -> bright morning
+            // using a smooth continuous curve so there is never a harsh lighting jump at midnight.
+            float dayWave = 0.5f - 0.5f * Mathf.Cos(rawT * Mathf.PI * 2f); // 0 at midnight/dawn, 1 at noon
+            t = Mathf.Lerp(0.71f, 0.44f, dayWave); // 0.71 = warm golden-hour dusk, 0.44 = bright afternoon daylight
+        }
+        else
+        {
+            t = rawT;
+        }
+
+        EffectiveLightingTimeOfDay = t;
 
         GetSeasonalModifiers(
             out Color sunTint,
@@ -491,9 +525,9 @@ public class DayNightController : MonoBehaviour
     {
         if (!enableCloudShadows || sunLight == null) return;
 
+        const int res = 128;
         if (_cloudCookieTex == null)
         {
-            const int res = 256;
             _cloudCookieTex = new Texture2D(res, res, TextureFormat.RGBA32, mipChain: false)
             {
                 name = "ProceduralCloudCookie",
@@ -501,10 +535,10 @@ public class DayNightController : MonoBehaviour
                 filterMode = FilterMode.Bilinear
             };
 
-            Color[] pixels = new Color[res * res];
-            float minVal = 1f - Mathf.Clamp(cloudShadowStrength, 0.05f, 0.70f);
+            _cloudCookieBaseField = new float[res * res];
+            _cloudCookiePixels = new Color[res * res];
 
-            // Tileable 3-octave periodic cloud pattern so UV scrolling across 360x360m has zero seams.
+            // Tileable 3-octave periodic cloud pattern so UV scrolling across 480x480m has zero seams.
             for (int y = 0; y < res; y++)
             {
                 float ny = (float)y / res;
@@ -514,25 +548,42 @@ public class DayNightController : MonoBehaviour
                     float c1 = TileableCloudWave(nx, ny, 2f, 3f, 0.4f);
                     float c2 = TileableCloudWave(nx, ny, 4f, 5f, 1.7f) * 0.5f;
                     float c3 = TileableCloudWave(nx, ny, 7f, 6f, 2.9f) * 0.25f;
-                    float cloud = Mathf.Clamp01((c1 + c2 + c3) / 1.75f);
-                    // Crisp sunlit clearings contrasting with soft drifting cloud shadows.
-                    float shadowMask = Mathf.SmoothStep(0.42f, 0.70f, cloud);
-                    float brightness = Mathf.Lerp(1f, minVal, shadowMask);
-                    pixels[y * res + x] = new Color(brightness, brightness, brightness, brightness);
+                    _cloudCookieBaseField[y * res + x] = Mathf.Clamp01((c1 + c2 + c3) / 1.75f);
                 }
             }
 
-            _cloudCookieTex.SetPixels(pixels);
-            _cloudCookieTex.Apply(false, makeNoLongerReadable: true);
+            _lastAppliedCloudCoverage = -1f;
+            RebuildCloudCookieForCoverage(0.5f);
         }
 
-        sunLight.cookie = _cloudCookieTex;
         _sunAdditionalData = sunLight.GetComponent<UniversalAdditionalLightData>();
         if (_sunAdditionalData == null)
         {
             _sunAdditionalData = sunLight.gameObject.AddComponent<UniversalAdditionalLightData>();
         }
         _sunAdditionalData.lightCookieSize = new Vector2(cloudCookieSize, cloudCookieSize);
+    }
+
+    private void RebuildCloudCookieForCoverage(float coverage)
+    {
+        if (_cloudCookieTex == null || _cloudCookieBaseField == null || _cloudCookiePixels == null) return;
+        _lastAppliedCloudCoverage = coverage;
+
+        // Higher coverage -> lower threshold (wider cloud shadows) and deeper contrast.
+        float strength = Mathf.Clamp(cloudShadowStrength, 0.05f, 0.70f) * Mathf.Lerp(0.35f, 1.0f, coverage);
+        float minVal = 1f - strength;
+        float lowEdge = Mathf.Lerp(0.68f, 0.28f, coverage);
+        float highEdge = Mathf.Clamp01(lowEdge + 0.26f);
+
+        for (int i = 0; i < _cloudCookieBaseField.Length; i++)
+        {
+            float shadowMask = Mathf.SmoothStep(lowEdge, highEdge, _cloudCookieBaseField[i]);
+            float brightness = Mathf.Lerp(1f, minVal, shadowMask);
+            _cloudCookiePixels[i] = new Color(brightness, brightness, brightness, brightness);
+        }
+
+        _cloudCookieTex.SetPixels(_cloudCookiePixels);
+        _cloudCookieTex.Apply(false, makeNoLongerReadable: false);
     }
 
     private void UpdateCloudShadowScroll()
@@ -543,11 +594,29 @@ public class DayNightController : MonoBehaviour
             return;
         }
 
-        if (_cloudCookieTex == null || sunLight.cookie == null)
+        if (_cloudCookieTex == null)
         {
             SetupCloudShadowCookie();
         }
         if (_sunAdditionalData == null) return;
+
+        float coverage = StylizedCloudLayer.Instance != null ? StylizedCloudLayer.Instance.CurrentCloudCoverage : 0.5f;
+        if (coverage < 0.06f)
+        {
+            // Clear sky phase: disable cloud shadow cookie cleanly so sunlight is completely uninterrupted.
+            if (sunLight.cookie == _cloudCookieTex) sunLight.cookie = null;
+            return;
+        }
+
+        if (sunLight.cookie != _cloudCookieTex)
+        {
+            sunLight.cookie = _cloudCookieTex;
+        }
+
+        if (Mathf.Abs(coverage - _lastAppliedCloudCoverage) >= 0.05f)
+        {
+            RebuildCloudCookieForCoverage(coverage);
+        }
 
         TimeManager tm = timeManager != null ? timeManager : TimeManager.Instance;
         if (tm != null && tm.IsPaused) return;

@@ -1159,7 +1159,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StorageNode
   factionId: 0
   role: 1
-  acceptedResources: 030000000d0000000e000000i
+  acceptedResources: 030000000d0000000e0000001400000015000000i
   inventory: {fileID: 8489284188174824185}
   minPickupItems: 2
   pickupFillRatio: 0.5

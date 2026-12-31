@@ -705,6 +705,7 @@ public class BuildingPlacer : MonoBehaviour
         DefensiveStructure ghostDef = ActiveBuilding.prefab != null
             ? ActiveBuilding.prefab.GetComponent<DefensiveStructure>()
             : null;
+        bool ghostIsStraightWall = ghostDef != null && ghostDef.defenseType == DefenseType.Wall && !ghostDef.IsWallCorner;
 
         Vector3[] ghostPortsPos;
         Vector3[] ghostPortsDir;
@@ -720,7 +721,7 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         float bestScore = float.MaxValue;
-        float maxSnapDistSq = (defenseSnapRadius * 1.25f) * (defenseSnapRadius * 1.25f);
+        float maxSnapDistSq = (defenseSnapRadius * 1.45f) * (defenseSnapRadius * 1.45f);
         bool foundSnap = false;
         float snappedUserYaw = SnapTo45(userYaw);
 
@@ -733,7 +734,10 @@ public class BuildingPlacer : MonoBehaviour
             }
 
             Transform nt = neighbor.transform;
-            neighbor.GetSnapPortsLocal(new Vector3(4f, 2.5f, 0.8f), out Vector3[] nPortsLocal, out Vector3[] nDirsLocal);
+            bool neighborIsStraightWall = neighbor.defenseType == DefenseType.Wall && !neighbor.IsWallCorner;
+            BoxCollider nBox = neighbor.GetComponent<BoxCollider>();
+            Vector3 nFootprint = nBox != null ? nBox.size : new Vector3(4.2f, 2.5f, 1.4f);
+            neighbor.GetSnapPortsLocal(nFootprint, out Vector3[] nPortsLocal, out Vector3[] nDirsLocal);
 
             for (int np = 0; np < nPortsLocal.Length; np++)
             {
@@ -752,34 +756,73 @@ public class BuildingPlacer : MonoBehaviour
                 {
                     Vector3 gDirLocal = ghostPortsDir[gp];
                     float localDirAngle = Mathf.Atan2(-gDirLocal.z, gDirLocal.x) * Mathf.Rad2Deg;
-                    float candidateYaw = SnapTo45(targetDirAngle - localDirAngle);
+                    float colinearYaw = SnapTo45(targetDirAngle - localDirAngle);
 
-                    Quaternion candidateRot = Quaternion.Euler(0f, candidateYaw, 0f);
-                    Vector3 candidatePos = nPortPosWS - (candidateRot * ghostPortsPos[gp]);
-                    candidatePos.y = 0f;
+                    // 1. Standard flush colinear snap (straight wall-to-wall or wall-to-corner-piece).
+                    EvaluateDefensiveSnapCandidate(
+                        cursorPoint, snappedUserYaw, maxSnapDistSq,
+                        nPortPosWS, ghostPortsPos[gp], colinearYaw, 0f,
+                        ref bestScore, ref snappedPos, ref snappedYaw, ref foundSnap);
 
-                    Vector3 delta = cursorPoint - candidatePos;
-                    delta.y = 0f;
-                    float distSq = delta.sqrMagnitude;
-                    if (distSq > maxSnapDistSq) continue;
-
-                    // Prefer closest position, with tie-breaking toward the player's chosen Q/E/R rotation
-                    // so the player can easily flip 90° and 45° corners left or right.
-                    float angleDiff = Mathf.Abs(Mathf.DeltaAngle(snappedUserYaw, candidateYaw));
-                    float score = distSq + (angleDiff / 180f) * 0.35f;
-
-                    if (score < bestScore)
+                    // 2. Angled post-to-post corner snap (45° or 90°) between two straight walls:
+                    //    If the player rotated the wall with Q/E/R, snap its end post right onto the
+                    //    neighbor's end post (tucked slightly inward so posts interlock with zero gap).
+                    if (ghostIsStraightWall && neighborIsStraightWall)
                     {
-                        bestScore = score;
-                        snappedPos = candidatePos;
-                        snappedYaw = candidateYaw;
-                        foundSnap = true;
+                        float relAngle = Mathf.Abs(Mathf.DeltaAngle(colinearYaw, snappedUserYaw));
+                        if (relAngle >= 35f && relAngle <= 145f)
+                        {
+                            // Tuck the joint inward by ~0.28m along both wall axes so posts interlock cleanly.
+                            Vector3 nInward = -nPortDirWS * 0.24f;
+                            Quaternion userRot = Quaternion.Euler(0f, snappedUserYaw, 0f);
+                            Vector3 gInward = -(userRot * gDirLocal).normalized * 0.24f;
+                            Vector3 cornerJointPos = nPortPosWS + nInward + gInward;
+
+                            EvaluateDefensiveSnapCandidate(
+                                cursorPoint, snappedUserYaw, maxSnapDistSq,
+                                cornerJointPos, ghostPortsPos[gp], snappedUserYaw, -0.15f,
+                                ref bestScore, ref snappedPos, ref snappedYaw, ref foundSnap);
+                        }
                     }
                 }
             }
         }
 
         return foundSnap;
+    }
+
+    private static void EvaluateDefensiveSnapCandidate(
+        Vector3 cursorPoint,
+        float snappedUserYaw,
+        float maxSnapDistSq,
+        Vector3 targetPortWorldPos,
+        Vector3 ghostPortLocalPos,
+        float candidateYaw,
+        float scoreBias,
+        ref float bestScore,
+        ref Vector3 snappedPos,
+        ref float snappedYaw,
+        ref bool foundSnap)
+    {
+        Quaternion candidateRot = Quaternion.Euler(0f, candidateYaw, 0f);
+        Vector3 candidatePos = targetPortWorldPos - (candidateRot * ghostPortLocalPos);
+        candidatePos.y = 0f;
+
+        Vector3 delta = cursorPoint - candidatePos;
+        delta.y = 0f;
+        float distSq = delta.sqrMagnitude;
+        if (distSq > maxSnapDistSq) return;
+
+        float angleDiff = Mathf.Abs(Mathf.DeltaAngle(snappedUserYaw, candidateYaw));
+        float score = distSq + (angleDiff / 180f) * 0.45f + scoreBias;
+
+        if (score < bestScore)
+        {
+            bestScore = score;
+            snappedPos = candidatePos;
+            snappedYaw = candidateYaw;
+            foundSnap = true;
+        }
     }
 
     private void ConfirmPlacement()
@@ -882,6 +925,10 @@ public class BuildingPlacer : MonoBehaviour
     private void SpawnPlacedBuildingAt(Vector3 spawnPos, Quaternion spawnRot, bool dispatchIdleBuilder)
     {
         EnsureBuildingsParent();
+        if (ActiveBuilding != null)
+        {
+            ClearOverlappingTrees(spawnPos, spawnRot, ActiveBuilding.footprintSize);
+        }
         GameObject placed = Instantiate(ActiveBuilding.prefab, spawnPos, spawnRot, buildingsParent);
         placed.name = ActiveBuilding.buildingName;
 
@@ -975,7 +1022,8 @@ public class BuildingPlacer : MonoBehaviour
         }
         int totalCost = ActiveBuilding.woodCost + ActiveBuilding.stoneCost + ActiveBuilding.ironCost
                       + ActiveBuilding.planksCost + ActiveBuilding.ironIngotCost + ActiveBuilding.cutStoneCost;
-        float buildDuration = Mathf.Clamp(5f + totalCost * 0.45f, 5f, 18f);
+        bool isTreeSapling = ActiveBuilding.prefab != null && ActiveBuilding.prefab.GetComponent<PlantableTreeGrowth>() != null;
+        float buildDuration = isTreeSapling ? 5f : Mathf.Clamp(22f + totalCost * 1.65f, 22f, 85f);
         site.InitializeSite(ActiveBuilding.footprintSize, buildDuration, 0f);
         if (dispatchIdleBuilder)
         {
@@ -1142,6 +1190,12 @@ public class BuildingPlacer : MonoBehaviour
         Vector3 center = position + Vector3.up * (halfExtents.y + 0.15f);
         Collider[] hits = Physics.OverlapBox(center, halfExtents, rotation, overlapLayers, QueryTriggerInteraction.Ignore);
 
+        bool placingDefense = ActiveBuilding != null && ActiveBuilding.category == BuildingCategory.Defense;
+        DefensiveStructure ghostDefense = (placingDefense && ActiveBuilding.prefab != null)
+            ? ActiveBuilding.prefab.GetComponent<DefensiveStructure>()
+            : null;
+        bool placingWallOrCorner = ghostDefense != null && ghostDefense.defenseType == DefenseType.Wall;
+
         for (int i = 0; i < hits.Length; i++)
         {
             Collider col = hits[i];
@@ -1160,10 +1214,85 @@ public class BuildingPlacer : MonoBehaviour
                 continue;
             }
 
+            // Allow placing any building directly over trees (trees will be cleared automatically on placement).
+            if (IsClearableTreeCollider(col))
+            {
+                continue;
+            }
+
+            // Allow wall/corner end-posts to interlock cleanly at 45° and 90° corners without blocking,
+            // while still blocking walls stacked directly on top of an existing wall center.
+            if (placingWallOrCorner)
+            {
+                DefensiveStructure hitDefense = col.GetComponentInParent<DefensiveStructure>();
+                if (hitDefense != null && hitDefense.defenseType == DefenseType.Wall)
+                {
+                    Vector3 delta = hitDefense.transform.position - position;
+                    delta.y = 0f;
+                    float minCenterDist = (ghostDefense.IsWallCorner || hitDefense.IsWallCorner) ? 1.45f : 2.15f;
+                    if (delta.sqrMagnitude >= minCenterDist * minCenterDist)
+                    {
+                        continue;
+                    }
+                }
+            }
+
             return true;
         }
 
         return false;
+    }
+
+    private static bool IsClearableTreeCollider(Collider col)
+    {
+        if (col == null) return false;
+        if (col.GetComponentInParent<HarvestableTree>() != null) return true;
+        if (col.GetComponentInParent<PlantableTreeGrowth>() != null) return true;
+        HarvestableNode node = col.GetComponentInParent<HarvestableNode>();
+        if (node != null && node.resourceType == ResourceType.Wood) return true;
+        return false;
+    }
+
+    private static GameObject ResolveTreeRoot(Collider col)
+    {
+        if (col == null) return null;
+        HarvestableTree tree = col.GetComponentInParent<HarvestableTree>();
+        if (tree != null) return tree.gameObject;
+        PlantableTreeGrowth sapling = col.GetComponentInParent<PlantableTreeGrowth>();
+        if (sapling != null) return sapling.gameObject;
+        HarvestableNode node = col.GetComponentInParent<HarvestableNode>();
+        if (node != null && node.resourceType == ResourceType.Wood) return node.gameObject;
+        return null;
+    }
+
+    private void ClearOverlappingTrees(Vector3 position, Quaternion rotation, Vector3 footprintSize)
+    {
+        Vector3 halfExtents = new Vector3(
+            Mathf.Max(0.8f, footprintSize.x * 0.5f + 0.55f),
+            Mathf.Max(2.0f, footprintSize.y * 0.5f + 1.5f),
+            Mathf.Max(0.8f, footprintSize.z * 0.5f + 0.55f));
+        Vector3 center = position + Vector3.up * halfExtents.y;
+
+        Collider[] hits = Physics.OverlapBox(center, halfExtents, rotation, overlapLayers, QueryTriggerInteraction.Collide);
+        if (hits == null || hits.Length == 0) return;
+
+        HashSet<GameObject> toClear = new HashSet<GameObject>();
+        for (int i = 0; i < hits.Length; i++)
+        {
+            GameObject treeRoot = ResolveTreeRoot(hits[i]);
+            if (treeRoot != null)
+            {
+                toClear.Add(treeRoot);
+            }
+        }
+
+        foreach (GameObject treeGo in toClear)
+        {
+            if (treeGo != null)
+            {
+                Destroy(treeGo);
+            }
+        }
     }
 
     private static HarvestableNode FindNearestMineralDeposit(Vector3 worldPos, float maxSnapRadius)

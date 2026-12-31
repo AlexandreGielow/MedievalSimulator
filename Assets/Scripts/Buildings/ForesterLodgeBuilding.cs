@@ -19,7 +19,7 @@ public class ForesterLodgeBuilding : MonoBehaviour
     [Min(3f)] public float minPlantRadius = 5.5f;
     [Min(8f)] public float maxPlantRadius = 22f;
     [Min(2f)] public float minTreeSpacing = 3.8f;
-    [Min(2f)] public float plantWorkSeconds = 4.5f;
+    [Min(2f)] public float plantWorkSeconds = 9f;
     [Min(1)] public int xpPerSaplingPlanted = 10;
 
     [Header("Forester Slots")]

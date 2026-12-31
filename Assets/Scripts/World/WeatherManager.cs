@@ -19,6 +19,10 @@ public class WeatherManager : MonoBehaviour
 {
     public static WeatherManager Instance { get; private set; }
 
+    [Header("Feature Toggles")]
+    [Tooltip("When false, disables all rain precipitation, ground wetness sheen, and rain audio without deleting rain rigs/hooks.")]
+    [SerializeField] private bool enableRain = false;
+
     [Header("Weather State")]
     [SerializeField] private WeatherType currentWeather = WeatherType.Clear;
     [SerializeField] private float weatherTimerDays = 0.85f;
@@ -40,6 +44,17 @@ public class WeatherManager : MonoBehaviour
     private float _groundWetness;
     private float[] _originalLayerSmoothness;
     private TerrainLayer[] _trackedTerrainLayers;
+
+    public bool EnableRain
+    {
+        get => enableRain;
+        set
+        {
+            if (enableRain == value) return;
+            enableRain = value;
+            if (!enableRain) EnforceRainDisabled();
+        }
+    }
 
     public WeatherType CurrentWeather => currentWeather;
     public float WeatherTimerDays => weatherTimerDays;
@@ -114,14 +129,19 @@ public class WeatherManager : MonoBehaviour
             }
         }
 
+        if (!enableRain)
+        {
+            EnforceRainDisabled();
+        }
+
         // 2. Smoothly blend overcast / rain / snow intensities.
         float targetOvercast = currentWeather == WeatherType.Clear ? 0f : 1f;
-        float targetRain = currentWeather == WeatherType.Rain ? 1f : 0f;
+        float targetRain = (enableRain && currentWeather == WeatherType.Rain) ? 1f : 0f;
         float targetSnow = currentWeather == WeatherType.Snow ? 1f : 0f;
 
         float step = Time.deltaTime * transitionSpeed * (isPaused ? 0.25f : Mathf.Clamp(speedMult, 0.5f, 3f));
         overcastIntensity = Mathf.MoveTowards(overcastIntensity, targetOvercast, step);
-        rainIntensity = Mathf.MoveTowards(rainIntensity, targetRain, step);
+        rainIntensity = enableRain ? Mathf.MoveTowards(rainIntensity, targetRain, step) : 0f;
         snowIntensity = Mathf.MoveTowards(snowIntensity, targetSnow, step);
 
         // 3. Keep particle rigs centered over the active camera viewport & sync TimeManager speed.
@@ -133,12 +153,16 @@ public class WeatherManager : MonoBehaviour
         // 5. Drive ambient rain audio loop on VillageAudioManager.
         if (VillageAudioManager.Instance != null)
         {
-            VillageAudioManager.Instance.SetRainAmbienceWeight(rainIntensity);
+            VillageAudioManager.Instance.SetRainAmbienceWeight(enableRain ? rainIntensity : 0f);
         }
     }
 
     public void SetWeather(WeatherType nextWeather, float durationDays = -1f)
     {
+        if (!enableRain && nextWeather == WeatherType.Rain)
+        {
+            nextWeather = WeatherType.Overcast;
+        }
         if (currentWeather == nextWeather && durationDays < 0f) return;
         currentWeather = nextWeather;
         if (durationDays > 0f)
@@ -150,9 +174,15 @@ public class WeatherManager : MonoBehaviour
 
     public void RestoreWeatherState(int savedWeather, float savedTimerDays)
     {
-        currentWeather = (WeatherType)Mathf.Clamp(savedWeather, 0, 3);
+        WeatherType restored = (WeatherType)Mathf.Clamp(savedWeather, 0, 3);
+        if (!enableRain && restored == WeatherType.Rain)
+        {
+            restored = WeatherType.Overcast;
+        }
+        currentWeather = restored;
         weatherTimerDays = Mathf.Clamp(savedTimerDays, 0.1f, 3.0f);
         ApplyInstantWeightsForCurrentWeather();
+        if (!enableRain) EnforceRainDisabled();
         OnWeatherChanged?.Invoke(currentWeather);
     }
 
@@ -199,15 +229,54 @@ public class WeatherManager : MonoBehaviour
                 break;
         }
 
+        if (!enableRain && next == WeatherType.Rain)
+        {
+            next = WeatherType.Overcast;
+        }
+
         weatherTimerDays = UnityEngine.Random.Range(0.55f, 1.35f);
         SetWeather(next);
     }
 
     private void ApplyInstantWeightsForCurrentWeather()
     {
+        if (!enableRain && currentWeather == WeatherType.Rain)
+        {
+            currentWeather = WeatherType.Overcast;
+        }
         overcastIntensity = currentWeather == WeatherType.Clear ? 0f : 1f;
-        rainIntensity = currentWeather == WeatherType.Rain ? 1f : 0f;
+        rainIntensity = (enableRain && currentWeather == WeatherType.Rain) ? 1f : 0f;
         snowIntensity = currentWeather == WeatherType.Snow ? 1f : 0f;
+    }
+
+    private void EnforceRainDisabled()
+    {
+        if (currentWeather == WeatherType.Rain)
+        {
+            currentWeather = WeatherType.Overcast;
+        }
+        rainIntensity = 0f;
+        if (_rainPs != null)
+        {
+            var em = _rainPs.emission;
+            em.rateOverTime = 0f;
+            if (_rainPs.particleCount > 0) _rainPs.Clear();
+        }
+        if (_rainSplashPs != null)
+        {
+            var em = _rainSplashPs.emission;
+            em.rateOverTime = 0f;
+            if (_rainSplashPs.particleCount > 0) _rainSplashPs.Clear();
+        }
+        if (_groundWetness > 0f)
+        {
+            _groundWetness = 0f;
+            RestoreDryTerrainSmoothness();
+        }
+        if (VillageAudioManager.Instance != null)
+        {
+            VillageAudioManager.Instance.SetRainAmbienceWeight(0f);
+        }
     }
 
     private void BuildViewportParticleRigs()
@@ -388,7 +457,7 @@ public class WeatherManager : MonoBehaviour
 
     private void UpdateGroundWetness(bool isPaused, float speedMult)
     {
-        float targetWet = rainIntensity > 0.05f ? rainIntensity : 0f;
+        float targetWet = (enableRain && rainIntensity > 0.05f) ? rainIntensity : 0f;
         float rate = targetWet > _groundWetness ? 0.18f : 0.08f; // Wets faster than it dries
         float nextWet = Mathf.MoveTowards(_groundWetness, targetWet, Time.deltaTime * rate * (isPaused ? 0.1f : Mathf.Clamp(speedMult, 0.5f, 3f)));
         if (Mathf.Approximately(nextWet, _groundWetness)) return;

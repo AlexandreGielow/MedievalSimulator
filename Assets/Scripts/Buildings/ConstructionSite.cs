@@ -143,7 +143,7 @@ public class ConstructionSite : MonoBehaviour
         }
 
         float timeMult = tm != null ? Mathf.Max(0f, tm.speedMultiplier) : 1f;
-        float teamMult = 1f + Mathf.Max(0, workingCount - 1) * 0.65f;
+        float teamMult = 1f + Mathf.Max(0, workingCount - 1) * 0.50f;
         float pacingMult = GamePacingProfile.Active.constructionSpeedMultiplier;
         float deltaWork = Time.deltaTime * timeMult * avgSkillMult * teamMult * pacingMult;
 

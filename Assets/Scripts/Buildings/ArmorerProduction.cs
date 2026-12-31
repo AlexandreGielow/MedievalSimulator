@@ -27,8 +27,8 @@ public class ArmorerProduction : MonoBehaviour, IProductionWorkshop
 
     [Header("Recipe & Timing")]
     public ArmorRecipeType activeRecipe = ArmorRecipeType.LeatherArmor;
-    public float leatherArmorSeconds = 9.5f;
-    public float mailArmorSeconds = 12.5f;
+    public float leatherArmorSeconds = 24f;
+    public float mailArmorSeconds = 34f;
     public int xpPerArmorCrafted = 16;
 
     [Header("Stock Thresholds (0 = Unlimited / No Reserve)")]

@@ -55,7 +55,13 @@ public static class MeshyBatchPrefabSwapTool
                 }))
             applied++;
 
-        // 4. Military & Defense Buildings
+        // 4. Civic, Economy, Military & Defense Buildings
+        if (ApplySinglePrefab("research_hall",  "Assets/Prefabs/Buildings/ResearchHall.prefab",  new Vector3(8.2f, 6.4f, 7.0f))) applied++;
+        if (ApplySinglePrefab("armorer",        "Assets/Prefabs/Buildings/Armorer.prefab",       new Vector3(6.0f, 4.4f, 5.4f))) applied++;
+        if (ApplySinglePrefab("granary",        "Assets/Prefabs/Buildings/Granary.prefab",       new Vector3(6.2f, 4.8f, 5.6f))) applied++;
+        if (ApplySinglePrefab("shieldmaker",    "Assets/Prefabs/Buildings/Shieldmaker.prefab",   new Vector3(5.8f, 4.2f, 5.2f))) applied++;
+        if (ApplySinglePrefab("tavern",         "Assets/Prefabs/Buildings/Tavern.prefab",        new Vector3(6.8f, 5.2f, 6.0f))) applied++;
+        if (ApplySinglePrefab("trading_post",   "Assets/Prefabs/Buildings/TradingPost.prefab",   new Vector3(6.8f, 4.8f, 5.8f))) applied++;
         if (ApplySinglePrefab("archery_range",  "Assets/Prefabs/Buildings/ArcheryRange.prefab",  new Vector3(6.4f, 4.2f, 5.6f))) applied++;
         if (ApplySinglePrefab("barracks",       "Assets/Prefabs/Buildings/Barracks.prefab",      new Vector3(7.0f, 5.0f, 6.2f))) applied++;
         if (ApplySinglePrefab("siege_workshop", "Assets/Prefabs/Buildings/SiegeWorkshop.prefab", new Vector3(7.4f, 4.8f, 6.4f))) applied++;

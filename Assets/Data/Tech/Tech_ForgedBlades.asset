@@ -17,11 +17,13 @@ MonoBehaviour:
   description: Quenched steel swords increase melee attack damage for Infantry and Cavalry.
   icon: {fileID: 0}
   category: 1
+  requiredKeepLevel: 1
   woodCost: 6
   stoneCost: 0
   ironCost: 6
   foodCost: 0
-  researchSeconds: 24
+  goldCost: 0
+  researchSeconds: 62
   prerequisites: []
   gatherSpeedBonus: 0
   woodGatherSpeedBonus: 0
@@ -31,4 +33,5 @@ MonoBehaviour:
   meleeDamageBonus: 0.2
   rangedDamageBonus: 0
   wallHpBonus: 0
+  tradeAndTaxBonus: 0
   unlocksBuildingId: 

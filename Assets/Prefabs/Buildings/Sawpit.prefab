@@ -272,7 +272,7 @@ MonoBehaviour:
   inputAmount: 1
   outputResource: 9
   outputAmount: 5
-  refineDurationSeconds: 7
+  refineDurationSeconds: 16
   xpPerBatch: 10
   workTool: 1
   workSfx: 0

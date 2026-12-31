@@ -90,8 +90,8 @@ MonoBehaviour:
   bufferInventory: {fileID: 4599268235437024494}
   storageNode: {fileID: 7020294266142238043}
   activeRecipe: 0
-  woodenShieldSeconds: 8.5
-  reinforcedShieldSeconds: 11
+  woodenShieldSeconds: 22
+  reinforcedShieldSeconds: 30
   xpPerBatchCrafted: 14
   minSourceStock: 0
   productionLimit: 0

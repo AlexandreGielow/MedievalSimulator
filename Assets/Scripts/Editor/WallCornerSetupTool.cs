@@ -86,11 +86,10 @@ public static class WallCornerSetupTool
         }
 
         AssetDatabase.SaveAssets();
-        BuildingIconGenerator.GenerateAllBuildingIcons();
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         EditorSceneManager.SaveOpenScenes();
 
-        Debug.Log("[WallCornerSetupTool] Created/updated PalisadeCorner90, PalisadeCorner45, StoneCorner90, StoneCorner45 prefabs, BuildingDefinitions, icons, and registered them in BuildBarHUD & SaveGameManager.");
+        Debug.Log("[WallCornerSetupTool] Upgraded PalisadeCorner90, PalisadeCorner45, StoneCorner90, StoneCorner45 with Meshy wall geometry, flush corner posts, and BuildingDefinitions.");
     }
 
     private static BuildingDefinition CreateOrUpdateCorner(
@@ -102,8 +101,8 @@ public static class WallCornerSetupTool
         bool isStone,
         Material mat)
     {
-        float height = isStone ? 3.1f : 2.5f;
-        float thickness = isStone ? 0.95f : 0.8f;
+        float height = isStone ? 3.8f : 3.2f;
+        float thickness = isStone ? 1.35f : 1.15f;
 
         GameObject root = new GameObject(System.IO.Path.GetFileNameWithoutExtension(prefabPath));
 
@@ -139,7 +138,6 @@ public static class WallCornerSetupTool
         obs.size = new Vector3(1.9f, height, 1.9f);
         obs.carving = true;
 
-        // Clean placeholder BuildingVisual (replace children inside BuildingVisual with your custom 3D model!).
         // Pivot convention: (0,0,0) at corner joint bottom.
         //   Port A: (-2.0, 0, 0) facing -X
         //   Port B (90°): (0, 0, +2.0) facing +Z
@@ -147,30 +145,45 @@ public static class WallCornerSetupTool
         GameObject visual = new GameObject("BuildingVisual");
         visual.transform.SetParent(root.transform, false);
 
-        // Central corner post
-        AddPart(visual.transform, "CornerPost",
-            new Vector3(0f, height * 0.52f, 0f),
-            Quaternion.identity,
-            new Vector3(thickness * 1.15f, height * 1.04f, thickness * 1.15f),
-            mat);
+        string meshyFolder = isStone ? "stone_wall" : "palisade_wall";
+        GameObject meshyFbx = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Buildings/{meshyFolder}/{meshyFolder}.fbx");
+        Material meshyMat = AssetDatabase.LoadAssetAtPath<Material>($"Assets/Materials/Buildings/MeshyBatch/M_{meshyFolder}.mat") ?? mat;
 
-        // Arm A along -X from 0 to -ArmLength
-        AddPart(visual.transform, "ArmA",
-            new Vector3(-ArmLength * 0.5f, height * 0.5f, 0f),
-            Quaternion.identity,
-            new Vector3(ArmLength, height, thickness),
-            mat);
-
-        // Arm B along +Z (90°) or (+cos45, 0, +sin45) (45° bend)
         Vector3 dirB = cornerAngle == 90
             ? Vector3.forward
             : new Vector3(0.70710678f, 0f, 0.70710678f);
         float yawB = cornerAngle == 90 ? -90f : -45f;
-        AddPart(visual.transform, "ArmB",
-            dirB * (ArmLength * 0.5f) + Vector3.up * (height * 0.5f),
-            Quaternion.Euler(0f, yawB, 0f),
-            new Vector3(ArmLength, height, thickness),
-            mat);
+
+        if (meshyFbx != null)
+        {
+            // Fit two matching Meshy wall arms meeting solidly at the corner post (each slightly past 0 to eliminate wedge gaps).
+            float armSpan = ArmLength + 0.36f;
+            Vector3 armTarget = new Vector3(armSpan, height, thickness);
+
+            SpawnFittedWallArm(visual.transform, "ArmA", meshyFbx, meshyMat,
+                new Vector3(-ArmLength * 0.5f + 0.14f, 0f, 0f), Quaternion.identity, armTarget);
+
+            SpawnFittedWallArm(visual.transform, "ArmB", meshyFbx, meshyMat,
+                dirB * (ArmLength * 0.5f - 0.14f), Quaternion.Euler(0f, yawB, 0f), armTarget);
+        }
+        else
+        {
+            AddPart(visual.transform, "CornerPost",
+                new Vector3(0f, height * 0.52f, 0f),
+                Quaternion.identity,
+                new Vector3(thickness * 1.15f, height * 1.04f, thickness * 1.15f),
+                mat);
+            AddPart(visual.transform, "ArmA",
+                new Vector3(-ArmLength * 0.5f, height * 0.5f, 0f),
+                Quaternion.identity,
+                new Vector3(ArmLength, height, thickness),
+                mat);
+            AddPart(visual.transform, "ArmB",
+                dirB * (ArmLength * 0.5f) + Vector3.up * (height * 0.5f),
+                Quaternion.Euler(0f, yawB, 0f),
+                new Vector3(ArmLength, height, thickness),
+                mat);
+        }
 
         PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
         Object.DestroyImmediate(root);
@@ -202,6 +215,63 @@ public static class WallCornerSetupTool
         EditorUtility.SetDirty(def);
 
         return def;
+    }
+
+    private static void SpawnFittedWallArm(Transform parent, string name, GameObject fbxAsset, Material mat, Vector3 localPos, Quaternion localRot, Vector3 targetSize)
+    {
+        GameObject holder = new GameObject(name);
+        holder.transform.SetParent(parent, false);
+        holder.transform.localPosition = localPos;
+        holder.transform.localRotation = localRot;
+
+        GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(fbxAsset, holder.transform);
+        if (inst == null) inst = Object.Instantiate(fbxAsset, holder.transform);
+        inst.transform.localPosition = Vector3.zero;
+        inst.transform.localRotation = Quaternion.identity;
+        inst.transform.localScale = fbxAsset.transform.localScale;
+
+        foreach (Collider c in inst.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+
+        Renderer[] rends = inst.GetComponentsInChildren<Renderer>(true);
+        if (mat != null)
+        {
+            for (int i = 0; i < rends.Length; i++) rends[i].sharedMaterial = mat;
+        }
+
+        if (rends.Length == 0) return;
+
+        // Measure in local space of holder (temporarily zero parent rotation/position by using world bounds on unrotated inst).
+        holder.transform.localPosition = Vector3.zero;
+        holder.transform.localRotation = Quaternion.identity;
+
+        Bounds b = rends[0].bounds;
+        for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+
+        // Ensure longest horizontal axis is along local X (wall length).
+        if (b.size.z > b.size.x * 1.15f)
+        {
+            inst.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            b = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+        }
+
+        if (b.size.x > 0.001f && b.size.y > 0.001f && b.size.z > 0.001f)
+        {
+            float sx = targetSize.x / b.size.x;
+            float sy = targetSize.y / b.size.y;
+            float sz = targetSize.z / b.size.z;
+            inst.transform.localScale = new Vector3(
+                inst.transform.localScale.x * sx,
+                inst.transform.localScale.y * sy,
+                inst.transform.localScale.z * sz);
+
+            b = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+            inst.transform.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
+        }
+
+        holder.transform.localPosition = localPos;
+        holder.transform.localRotation = localRot;
     }
 
     private static void AddPart(Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 scale, Material mat)

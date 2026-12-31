@@ -18,8 +18,8 @@ public class GamePacingProfile : ScriptableObject
     [Header("Economy & Production Speed Multipliers")]
     [Min(0.1f)] public float gatherSpeedMultiplier = 1.0f;
     [Min(0.1f)] public float refiningSpeedMultiplier = 1.0f;
-    [Tooltip("Extra multiplier on Blacksmith & Iron Melter crafting/smelting speed (0.62 = slower ~4h SP pace, 1.0 = full PvP pace).")]
-    [Min(0.1f)] public float metalForgeSpeedMultiplier = 0.62f;
+    [Tooltip("Extra multiplier on Blacksmith & Iron Melter crafting/smelting speed (1.0 = exact base craft durations).")]
+    [Min(0.1f)] public float metalForgeSpeedMultiplier = 1.0f;
     [Min(0.1f)] public float constructionSpeedMultiplier = 1.0f;
 
     [Header("Research & Military Pacing")]
@@ -130,6 +130,7 @@ public class GamePacingProfile : ScriptableObject
             _fallbackSinglePlayer.profileName = "Single-Player";
             _fallbackSinglePlayer.gatherSpeedMultiplier = 1.0f;
             _fallbackSinglePlayer.refiningSpeedMultiplier = 1.0f;
+            _fallbackSinglePlayer.metalForgeSpeedMultiplier = 1.0f;
             _fallbackSinglePlayer.constructionSpeedMultiplier = 1.0f;
             _fallbackSinglePlayer.researchTimeMultiplier = 1.0f;
             _fallbackSinglePlayer.researchCostMultiplier = 1.0f;
@@ -152,12 +153,13 @@ public class GamePacingProfile : ScriptableObject
         {
             _fallbackPvP = CreateInstance<GamePacingProfile>();
             _fallbackPvP.profileName = "PvP 1v1";
-            _fallbackPvP.gatherSpeedMultiplier = 3.25f;
-            _fallbackPvP.refiningSpeedMultiplier = 3.25f;
-            _fallbackPvP.constructionSpeedMultiplier = 3.25f;
-            _fallbackPvP.researchTimeMultiplier = 0.25f;
+            _fallbackPvP.gatherSpeedMultiplier = 1.50f;
+            _fallbackPvP.refiningSpeedMultiplier = 1.50f;
+            _fallbackPvP.metalForgeSpeedMultiplier = 1.0f;
+            _fallbackPvP.constructionSpeedMultiplier = 1.50f;
+            _fallbackPvP.researchTimeMultiplier = 0.65f;
             _fallbackPvP.researchCostMultiplier = 0.55f;
-            _fallbackPvP.trainingTimeMultiplier = 0.30f;
+            _fallbackPvP.trainingTimeMultiplier = 0.67f;
             _fallbackPvP.immigrationIntervalDays = 3f;
             _fallbackPvP.enableScheduledRaids = false;
             _fallbackPvP.strictHousingNeeds = false;

@@ -158,7 +158,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StorageNode
   factionId: 0
   role: 0
-  acceptedResources: 0e0000000f000000i
+  acceptedResources: 0e0000000f00000012000000i
   inventory: {fileID: 1508631014311917909}
   minPickupItems: 2
   pickupFillRatio: 0.5
@@ -181,8 +181,11 @@ MonoBehaviour:
   entityLevel: {fileID: 7059761090593549880}
   bufferInventory: {fileID: 1508631014311917909}
   storageNode: {fileID: 3610275029700639831}
-  meatCycleSeconds: 20
+  meatCycleSeconds: 42
   meatPerCycle: 2
+  woolPerCycle: 2
+  maxWorkers: 2
+  activeWorkers: []
   productionProgress: 0
 --- !u!114 &7575615393437221159
 MonoBehaviour:

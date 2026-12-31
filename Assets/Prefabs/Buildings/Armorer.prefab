@@ -146,8 +146,8 @@ MonoBehaviour:
   bufferInventory: {fileID: 5545792914094681202}
   storageNode: {fileID: 1317416290852629959}
   activeRecipe: 0
-  leatherArmorSeconds: 9.5
-  mailArmorSeconds: 12.5
+  leatherArmorSeconds: 24
+  mailArmorSeconds: 34
   xpPerArmorCrafted: 16
   minSourceStock: 0
   productionLimit: 0

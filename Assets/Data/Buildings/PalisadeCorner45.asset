@@ -23,7 +23,7 @@ MonoBehaviour:
   ironIngotCost: 0
   cutStoneCost: 0
   goldCost: 0
-  footprintSize: {x: 2, y: 2.5, z: 2}
+  footprintSize: {x: 2, y: 3.2, z: 2}
   prefab: {fileID: 566043633921895167, guid: 5bf50b7e531b65043bffa316078f3710, type: 3}
   requiresWaterCrossing: 0
   requiresWaterBank: 0

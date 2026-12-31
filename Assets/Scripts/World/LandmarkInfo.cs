@@ -342,12 +342,22 @@ public class LandmarkInfo : MonoBehaviour
             return string.Empty;
         }
 
+        if (GetComponent<KeepBuilding>() != null && entityLevel.level == 1 && !HasBuiltStoneMason())
+        {
+            return "Requires Stonecutter (Stone Mason)";
+        }
+
         return entityLevel.GetNextLevelLockReason();
     }
 
     public bool CanUpgrade()
     {
         if (entityLevel == null || entityLevel.IsMaxLevel)
+        {
+            return false;
+        }
+
+        if (GetComponent<KeepBuilding>() != null && entityLevel.level == 1 && !HasBuiltStoneMason())
         {
             return false;
         }
@@ -460,7 +470,11 @@ public class LandmarkInfo : MonoBehaviour
                 ResourceType.Meat,
                 ResourceType.Leather,
                 ResourceType.LeatherArmor,
-                ResourceType.MailArmor
+                ResourceType.MailArmor,
+                ResourceType.Wool,
+                ResourceType.Clothing,
+                ResourceType.Vegetables,
+                ResourceType.Eggs
             };
         }
 
@@ -491,6 +505,23 @@ public class LandmarkInfo : MonoBehaviour
             _baseLightRange = _childLight.range;
             _baseLightIntensity = _childLight.intensity;
         }
+    }
+
+    private static bool HasBuiltStoneMason()
+    {
+        RefineryProduction[] refineries = FindObjectsByType<RefineryProduction>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < refineries.Length; i++)
+        {
+            RefineryProduction r = refineries[i];
+            if (r == null || !r.isActiveAndEnabled) continue;
+            if (r.outputResource != ResourceType.CutStone) continue;
+
+            ConstructionSite site = r.GetComponent<ConstructionSite>();
+            if (site != null && !site.IsComplete) continue;
+            return true;
+        }
+
+        return false;
     }
 
     private void ResolveStockpile()

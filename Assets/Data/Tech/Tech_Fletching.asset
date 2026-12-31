@@ -23,7 +23,7 @@ MonoBehaviour:
   ironCost: 6
   foodCost: 0
   goldCost: 8
-  researchSeconds: 24
+  researchSeconds: 62
   prerequisites: []
   gatherSpeedBonus: 0
   woodGatherSpeedBonus: 0

@@ -20,9 +20,20 @@ public class RTSCameraController : MonoBehaviour
     [Header("Zoom (Mouse Scroll Wheel)")]
     [SerializeField] private float zoomSpeed = 8f;
     [SerializeField] private float zoomSmoothing = 10f;
-    [SerializeField] private float minZoom = 10f;
+    [SerializeField] private float minZoom = 7.5f;
     [SerializeField] private float maxZoom = 160f;
     [SerializeField] private float hardMaxZoomCeiling = 175f;
+
+    [Header("Dynamic Pitch (Manor Lords Close-Up Tilt)")]
+    [SerializeField] private float closePitchDegrees = 20f;
+    [SerializeField] private float midPitchDegrees = 48f;
+    [SerializeField] private float farPitchDegrees = 62f;
+    [SerializeField] private float closeZoomThreshold = 32f;
+    [SerializeField] private float closeLookHeightOffset = 2.0f;
+    [SerializeField] private float minPitchDegrees = 12f;
+    [SerializeField] private float maxPitchDegrees = 75f;
+    [SerializeField] private float mousePitchSpeed = 0.16f;
+    [SerializeField] private float minCameraGroundClearance = 1.4f;
 
     [Header("Rotation (Middle Mouse Drag / Q & E)")]
     [SerializeField] private float keyRotationSpeed = 90f;
@@ -34,6 +45,9 @@ public class RTSCameraController : MonoBehaviour
     private float _currentYaw;
     private float _targetZoom;
     private float _currentZoom;
+    private float _targetPitchOffset;
+    private float _currentPitchOffset;
+    private float _currentPitch;
     private Vector3 _zoomDirection;
 
     private void Awake()
@@ -63,6 +77,7 @@ public class RTSCameraController : MonoBehaviour
         }
 
         _targetZoom = _currentZoom;
+        _currentPitch = EvaluateBasePitchForZoom(_currentZoom);
     }
 
     private void Start()
@@ -74,9 +89,10 @@ public class RTSCameraController : MonoBehaviour
         if (cameraTransform != null)
         {
             Camera cam = cameraTransform.GetComponent<Camera>();
-            if (cam != null && cam.farClipPlane < 900f)
+            if (cam != null)
             {
-                cam.farClipPlane = 900f;
+                if (cam.farClipPlane < 900f) cam.farClipPlane = 900f;
+                if (RenderSettings.skybox != null) cam.clearFlags = CameraClearFlags.Skybox;
             }
         }
 
@@ -216,8 +232,9 @@ public class RTSCameraController : MonoBehaviour
         Mouse mouse = Mouse.current;
         if (mouse != null && mouse.middleButton.isPressed)
         {
-            float mouseDeltaX = mouse.delta.ReadValue().x;
-            _targetYaw += mouseDeltaX * mouseRotationSpeed;
+            Vector2 mouseDelta = mouse.delta.ReadValue();
+            _targetYaw += mouseDelta.x * mouseRotationSpeed;
+            _targetPitchOffset = Mathf.Clamp(_targetPitchOffset - mouseDelta.y * mousePitchSpeed, -18f, 22f);
         }
     }
 
@@ -262,7 +279,45 @@ public class RTSCameraController : MonoBehaviour
         if (cameraTransform != null)
         {
             _currentZoom = Mathf.Lerp(_currentZoom, _targetZoom, Mathf.Clamp01(zoomSmoothing * dt));
-            cameraTransform.localPosition = _zoomDirection * _currentZoom;
+            _currentPitchOffset = Mathf.Lerp(_currentPitchOffset, _targetPitchOffset, Mathf.Clamp01(rotationSmoothing * dt));
+
+            float basePitch = EvaluateBasePitchForZoom(_currentZoom);
+            float targetPitch = Mathf.Clamp(basePitch + _currentPitchOffset, minPitchDegrees, maxPitchDegrees);
+            _currentPitch = Mathf.Lerp(_currentPitch, targetPitch, Mathf.Clamp01(zoomSmoothing * dt));
+
+            float pitchRad = _currentPitch * Mathf.Deg2Rad;
+            float closeT = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(minZoom, closeZoomThreshold, _currentZoom));
+            float lookY = closeLookHeightOffset * closeT;
+
+            Vector3 localOffset = new Vector3(
+                0f,
+                Mathf.Sin(pitchRad) * _currentZoom + lookY,
+                -Mathf.Cos(pitchRad) * _currentZoom);
+
+            // Prevent close-up low-angle camera from clipping below sloped terrain.
+            Vector3 worldCamPos = transform.TransformPoint(localOffset);
+            float minCamY = TerrainUtility.SampleHeight(worldCamPos) + minCameraGroundClearance;
+            if (worldCamPos.y < minCamY)
+            {
+                localOffset.y += (minCamY - worldCamPos.y);
+            }
+
+            cameraTransform.localPosition = localOffset;
+            cameraTransform.localRotation = Quaternion.Euler(_currentPitch, 0f, 0f);
+        }
+    }
+
+    private float EvaluateBasePitchForZoom(float zoomDist)
+    {
+        if (zoomDist <= closeZoomThreshold)
+        {
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(minZoom, closeZoomThreshold, zoomDist));
+            return Mathf.Lerp(closePitchDegrees, midPitchDegrees, t);
+        }
+        else
+        {
+            float t = Mathf.InverseLerp(closeZoomThreshold, maxZoom, zoomDist);
+            return Mathf.Lerp(midPitchDegrees, farPitchDegrees, t);
         }
     }
 }

@@ -112,7 +112,7 @@ public class BuildingDefinition : ScriptableObject
         if (requiredKeepLevel > 1 && KeepBuilding.CurrentKeepLevel < requiredKeepLevel)
         {
             string ageName = requiredKeepLevel >= 3 ? "Age III Stone Keep" : "Age II Wooden Hall";
-            return $"Requires Keep Lv.{requiredKeepLevel} ({ageName})";
+            return $"Requires Town Center Lv.{requiredKeepLevel} ({ageName})";
         }
 
         string techName = TechManager.FormatRequirementName(requiredTechId);

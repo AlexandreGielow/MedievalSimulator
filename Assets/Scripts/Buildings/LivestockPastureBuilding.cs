@@ -21,7 +21,7 @@ public class LivestockPastureBuilding : MonoBehaviour
     public StorageNode storageNode;
 
     [Header("Production Settings")]
-    [Min(2f)] public float meatCycleSeconds = 20f;
+    [Min(2f)] public float meatCycleSeconds = 42f;
     [Min(1)] public int meatPerCycle = 2;
     [Min(1)] public int woolPerCycle = 2;
 

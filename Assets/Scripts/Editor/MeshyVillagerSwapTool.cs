@@ -15,7 +15,7 @@ using UnityEngine;
 public static class MeshyVillagerSwapTool
 {
     private const string VillagerPrefabPath = "Assets/Prefabs/Villagers/Villager.prefab";
-    private const float TargetVillagerHeight = 1.35f;
+    private const float TargetVillagerHeight = 1.08f;
 
     [MenuItem("Tools/Units/Swap Meshy Villager Models")]
     public static void SwapMeshyVillagerModels()

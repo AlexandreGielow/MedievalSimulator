@@ -88,7 +88,9 @@ public class VillageFoodManager : MonoBehaviour
                 {
                     total += node.inventory.GetAmount(ResourceType.Food)
                            + node.inventory.GetAmount(ResourceType.Bread)
-                           + node.inventory.GetAmount(ResourceType.Meat);
+                           + node.inventory.GetAmount(ResourceType.Meat)
+                           + node.inventory.GetAmount(ResourceType.Vegetables)
+                           + node.inventory.GetAmount(ResourceType.Eggs);
                 }
             }
         }
@@ -98,7 +100,9 @@ public class VillageFoodManager : MonoBehaviour
         {
             total += wpInv.GetAmount(ResourceType.Food)
                    + wpInv.GetAmount(ResourceType.Bread)
-                   + wpInv.GetAmount(ResourceType.Meat);
+                   + wpInv.GetAmount(ResourceType.Meat)
+                   + wpInv.GetAmount(ResourceType.Vegetables)
+                   + wpInv.GetAmount(ResourceType.Eggs);
         }
 
         return total;
@@ -190,6 +194,8 @@ public class VillageFoodManager : MonoBehaviour
         if (HasActiveFishFoodSource()) sources++;
         if (VillageStockpile.GetTotal(ResourceType.Bread) > 0) sources++;
         if (VillageStockpile.GetTotal(ResourceType.Meat) > 0 || LivestockPastureBuilding.ActivePastures.Count > 0) sources++;
+        if (VillageStockpile.GetTotal(ResourceType.Vegetables) > 0) sources++;
+        if (VillageStockpile.GetTotal(ResourceType.Eggs) > 0) sources++;
 
         return sources;
     }
@@ -482,8 +488,8 @@ public class VillageFoodManager : MonoBehaviour
             }
         }
 
-        // 1. Draw Bread, Meat, and Food from dedicated Granaries / Pastures / Bakeries first.
-        ResourceType[] edibleTypes = { ResourceType.Bread, ResourceType.Meat, ResourceType.Food };
+        // 1. Draw Bread, Meat, Vegetables, Eggs, and Food from dedicated Granaries / Pastures / Farms first.
+        ResourceType[] edibleTypes = { ResourceType.Bread, ResourceType.Meat, ResourceType.Vegetables, ResourceType.Eggs, ResourceType.Food };
         for (int i = 0; i < granaries.Count && remaining > 0; i++)
         {
             for (int e = 0; e < edibleTypes.Length && remaining > 0; e++)

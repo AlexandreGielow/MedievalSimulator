@@ -56,6 +56,8 @@ public class SettingsMenuHUD : MonoBehaviour
     private bool _bloomEnabled = true;
     private bool _fogEnabled = true;
     private float _fogDensity = 0.0026f;
+    private bool _grassEnabled = false;
+    private bool _cloudsEnabled = true;
     private int _displayModeIndex = 1; // 0=Fullscreen, 1=Borderless, 2=Windowed
     private readonly List<Vector2Int> _availableResolutions = new List<Vector2Int>();
     private int _resolutionIndex = 0;
@@ -216,6 +218,8 @@ public class SettingsMenuHUD : MonoBehaviour
         _bloomEnabled = PlayerPrefs.GetInt(PrefBloom, 1) != 0;
         _fogEnabled = PlayerPrefs.GetInt(PrefFogEnabled, 1) != 0;
         _fogDensity = Mathf.Clamp(PlayerPrefs.GetFloat(PrefFogDensity, 0.0026f), 0f, 0.012f);
+        _grassEnabled = GrassSpawner.LoadGrassEnabledPref();
+        _cloudsEnabled = StylizedCloudLayer.LoadCloudsEnabledPref();
 
         BuildAvailableResolutions();
         int defaultMode = Screen.fullScreenMode == FullScreenMode.Windowed ? 2
@@ -280,6 +284,8 @@ public class SettingsMenuHUD : MonoBehaviour
         _bloomEnabled = true;
         _fogEnabled = true;
         _fogDensity = 0.0026f;
+        _grassEnabled = false;
+        _cloudsEnabled = true;
         ApplyGraphicsSettings(persist: true);
     }
 
@@ -430,6 +436,9 @@ public class SettingsMenuHUD : MonoBehaviour
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = _fogDensity;
         }
+
+        GrassSpawner.SetGrassEnabled(_grassEnabled);
+        StylizedCloudLayer.SetCloudsEnabled(_cloudsEnabled);
 
         if (persist)
         {
@@ -795,11 +804,15 @@ public class SettingsMenuHUD : MonoBehaviour
         }
         y += 32f;
 
-        // 4. Seasonal Atmospheric Fog toggle & density slider
-        bool nextFog = GUI.Toggle(new Rect(px + 20f, y, 220f, 24f), _fogEnabled, "  Seasonal Atmospheric Fog");
-        if (nextFog != _fogEnabled)
+        // 4. Seasonal Atmospheric Fog, 3D Grass Foliage (default OFF) & Sky Clouds
+        bool nextFog = GUI.Toggle(new Rect(px + 20f, y, 140f, 24f), _fogEnabled, "  Atmos. Fog");
+        bool nextGrass = GUI.Toggle(new Rect(px + 162f, y, 126f, 24f), _grassEnabled, "  3D Grass");
+        bool nextClouds = GUI.Toggle(new Rect(px + 292f, y, 118f, 24f), _cloudsEnabled, "  Sky Clouds");
+        if (nextFog != _fogEnabled || nextGrass != _grassEnabled || nextClouds != _cloudsEnabled)
         {
             _fogEnabled = nextFog;
+            _grassEnabled = nextGrass;
+            _cloudsEnabled = nextClouds;
             changed = true;
         }
         y += 30f;

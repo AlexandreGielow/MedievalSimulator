@@ -15,7 +15,7 @@ MonoBehaviour:
   buildingName: Farm Field
   category: 0
   icon: {fileID: 2800000, guid: 7348f6982d77e6942b88ae1a79b97dd3, type: 3}
-  description: Cultivated wheat plot. Crops grow over 1.5 days and automatically replant after harvesting Food for Granary upkeep.
+  description: Produces Vegetables and Eggs for village food & variety.
   woodCost: 4
   stoneCost: 0
   ironCost: 0
@@ -23,13 +23,13 @@ MonoBehaviour:
   ironIngotCost: 0
   cutStoneCost: 0
   goldCost: 0
-  footprintSize: {x: 5, y: 1.2, z: 5}
+  footprintSize: {x: 20.3, y: 5.4, z: 19.2}
   prefab: {fileID: 1875071489493165376, guid: 31d1f56b427b35e4e82786ddc8655ce9, type: 3}
   requiresWaterCrossing: 0
   requiresWaterBank: 0
   requiresMineralNode: 0
-  hasInventory: 0
-  baseStorageCapacity: 0
+  hasInventory: 1
+  baseStorageCapacity: 30
   maxLevel: 3
   requiredKeepLevel: 1
   requiredTechId: 

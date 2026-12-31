@@ -23,7 +23,7 @@ public class FishermanHutBuilding : MonoBehaviour
     public StorageNode storageNode;
 
     [Header("Fishing Cycle")]
-    [Min(2f)] public float catchDurationSeconds = 9f;
+    [Min(2f)] public float catchDurationSeconds = 18f;
     [Min(1)] public int fishPerCycle = 2;
     [Range(0.25f, 1f)] public float winterSpeedMultiplier = 0.65f;
     [Min(1)] public int xpPerCatch = 10;

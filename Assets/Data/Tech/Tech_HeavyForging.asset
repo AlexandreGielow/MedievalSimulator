@@ -23,7 +23,7 @@ MonoBehaviour:
   ironCost: 18
   foodCost: 0
   goldCost: 16
-  researchSeconds: 34
+  researchSeconds: 92
   prerequisites:
   - {fileID: 11400000, guid: 22de278b1b1417145969caafb04b2a51, type: 2}
   gatherSpeedBonus: 0

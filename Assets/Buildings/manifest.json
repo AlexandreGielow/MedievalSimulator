@@ -1,6 +1,6 @@
 {
   "created_at": "2026-12-31T01:06:35+00:00",
-  "updated_at": "2026-12-31T13:56:48.852698+00:00",
+  "updated_at": "2026-12-31T16:32:55.633429+00:00",
   "buildings": {
     "house_lv1": {
       "source_image": "BuildingReferences/house_lv1.jpg",
@@ -345,6 +345,44 @@
         "Assets/Buildings/wooden_gate/wooden_gate_normal.png"
       ],
       "completed_at": "2026-12-31T13:56:48.852681+00:00"
+    },
+    "research_hall": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T15:47:35.591930+00:00",
+      "source_image": "BuildingReferences/Processed/research_hall.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T15:47:54.994345+00:00",
+      "image_to_3d_task_id": "01a2ccc9-49bb-73c0-9049-9805ae7e5fe7",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2ccca-662d-70a2-9525-de8fbf9a8c0f",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/research_hall/research_hall.fbx",
+        "Assets/Buildings/research_hall/research_hall_base_color.png",
+        "Assets/Buildings/research_hall/research_hall_normal.png"
+      ],
+      "completed_at": "2026-12-31T15:49:29.860210+00:00"
+    },
+    "trading_post": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T16:30:57.955886+00:00",
+      "source_image": "BuildingReferences/Processed/trading_post.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T16:31:21.339572+00:00",
+      "image_to_3d_task_id": "01a2ccf1-0e24-7131-954d-e8fad04910c7",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2ccf2-2962-7370-914b-4eac464547ff",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/trading_post/trading_post.fbx",
+        "Assets/Buildings/trading_post/trading_post_base_color.png",
+        "Assets/Buildings/trading_post/trading_post_normal.png"
+      ],
+      "completed_at": "2026-12-31T16:32:55.633409+00:00"
     }
   }
 }

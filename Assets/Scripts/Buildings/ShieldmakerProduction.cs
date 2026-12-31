@@ -27,8 +27,8 @@ public class ShieldmakerProduction : MonoBehaviour, IProductionWorkshop
 
     [Header("Recipe & Timing")]
     public ShieldRecipeType activeRecipe = ShieldRecipeType.WoodenShield;
-    public float woodenShieldSeconds = 8.5f;
-    public float reinforcedShieldSeconds = 11.0f;
+    public float woodenShieldSeconds = 22f;
+    public float reinforcedShieldSeconds = 30f;
     public int xpPerBatchCrafted = 14;
 
     [Header("Stock Thresholds (0 = Unlimited / No Reserve)")]

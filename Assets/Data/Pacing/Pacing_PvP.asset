@@ -13,13 +13,13 @@ MonoBehaviour:
   m_Name: Pacing_PvP
   m_EditorClassIdentifier: Assembly-CSharp::GamePacingProfile
   profileName: PvP 1v1
-  gatherSpeedMultiplier: 3.25
-  refiningSpeedMultiplier: 3.25
+  gatherSpeedMultiplier: 1.5
+  refiningSpeedMultiplier: 1.5
   metalForgeSpeedMultiplier: 1
-  constructionSpeedMultiplier: 3.25
-  researchTimeMultiplier: 0.25
+  constructionSpeedMultiplier: 1.5
+  researchTimeMultiplier: 0.65
   researchCostMultiplier: 0.55
-  trainingTimeMultiplier: 0.3
+  trainingTimeMultiplier: 0.67
   immigrationIntervalDays: 2
   maxImmigrantsPerWave: 5
   enableScheduledRaids: 0

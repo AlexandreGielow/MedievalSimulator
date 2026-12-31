@@ -12,12 +12,12 @@ public class SiegeWorkshopBuilding : MonoBehaviour
     public const int RamPlanksCost = 10;
     public const int RamIngotsCost = 4;
     public const int RamGoldCost = 20;
-    public const float RamBuildSeconds = 12f;
+    public const float RamBuildSeconds = 42f;
 
     public const int MangonelPlanksCost = 12;
     public const int MangonelCutStoneCost = 6;
     public const int MangonelGoldCost = 30;
-    public const float MangonelBuildSeconds = 16f;
+    public const float MangonelBuildSeconds = 55f;
 
     [Header("References")]
     public EntityLevel entityLevel;

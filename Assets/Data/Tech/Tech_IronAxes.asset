@@ -17,11 +17,13 @@ MonoBehaviour:
   description: Tempered iron felling axes speed up timber harvesting across the valley.
   icon: {fileID: 0}
   category: 0
+  requiredKeepLevel: 1
   woodCost: 6
   stoneCost: 0
   ironCost: 4
   foodCost: 0
-  researchSeconds: 20
+  goldCost: 0
+  researchSeconds: 50
   prerequisites: []
   gatherSpeedBonus: 0
   woodGatherSpeedBonus: 0.2
@@ -31,4 +33,5 @@ MonoBehaviour:
   meleeDamageBonus: 0
   rangedDamageBonus: 0
   wallHpBonus: 0
+  tradeAndTaxBonus: 0
   unlocksBuildingId: 

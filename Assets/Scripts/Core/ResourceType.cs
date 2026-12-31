@@ -22,5 +22,7 @@ public enum ResourceType
     LeatherArmor,
     MailArmor,
     Wool,
-    Clothing
+    Clothing,
+    Vegetables,
+    Eggs
 }

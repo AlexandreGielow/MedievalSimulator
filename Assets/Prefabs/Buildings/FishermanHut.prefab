@@ -2926,6 +2926,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 00d19cb2b51fc1a48af7d30f6e509fa4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StorageNode
+  factionId: 0
   role: 0
   acceptedResources: 03000000i
   inventory: {fileID: 3929771569400514446}
@@ -2975,7 +2976,7 @@ MonoBehaviour:
   entityLevel: {fileID: 819150158658337757}
   bufferInventory: {fileID: 3929771569400514446}
   storageNode: {fileID: 1192615531810407006}
-  catchDurationSeconds: 9
+  catchDurationSeconds: 18
   fishPerCycle: 2
   winterSpeedMultiplier: 0.65
   xpPerCatch: 10

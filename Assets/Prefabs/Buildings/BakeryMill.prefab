@@ -282,13 +282,15 @@ MonoBehaviour:
   inputAmount: 1
   outputResource: 13
   outputAmount: 3
-  refineDurationSeconds: 7
+  refineDurationSeconds: 16
   xpPerBatch: 10
   workTool: 1
   workSfx: 0
   maxWorkers: 2
   workerSpots: []
   activeWorkers: []
+  minSourceStock: 0
+  productionLimit: 0
   isRefiningActive: 0
   refiningProgress: 0
 --- !u!114 &2432712121757043224

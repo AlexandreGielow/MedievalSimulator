@@ -31,6 +31,8 @@ public class TimeManager : MonoBehaviour
     [Header("Night Thresholds")]
     [Range(0f, 0.5f)] public float dawnThreshold = 0.22f;
     [Range(0.5f, 1f)] public float duskThreshold = 0.78f;
+    [Tooltip("Full dark night only occurs every Nth calendar day (e.g. 4 = Day 4, 8, 12...). Other days stay bright/golden-hour.")]
+    [Min(1)] public int nightEveryNDays = 4;
 
     public event Action<int, int> OnDayChanged;
     public event Action<int> OnNewMonth;
@@ -40,7 +42,9 @@ public class TimeManager : MonoBehaviour
 
     private bool _wasNight;
 
-    public bool IsNight => timeOfDay < dawnThreshold || timeOfDay > duskThreshold;
+    public int TotalDayNumber => (Mathf.Max(1, currentMonth) - 1) * Mathf.Max(1, daysPerMonth) + Mathf.Max(1, currentDay);
+    public bool IsNightScheduledToday => nightEveryNDays <= 1 || (TotalDayNumber % nightEveryNDays == 0);
+    public bool IsNight => IsNightScheduledToday && (timeOfDay < dawnThreshold || timeOfDay > duskThreshold);
     public bool IsPaused => speedMultiplier <= 0.001f;
     public static bool IsSpeedLockedByLan =>
         CoopSessionManager.Instance != null && CoopSessionManager.Instance.IsConnected;
