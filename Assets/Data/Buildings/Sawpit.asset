@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Sawpit
   category: 0
-  icon: {fileID: 2800000, guid: ef12ee36b89572d4fb775a712b20cdce, type: 3}
+  icon: {fileID: 2800000, guid: c8fba9a3d4e12424699b0e13acdcba2b, type: 3}
   description: Refines raw Wood into milled Planks (1 Wood -> 5 Planks) for weapons, Stone Walls, and Lv. 2+ building upgrades.
   woodCost: 6
   stoneCost: 2

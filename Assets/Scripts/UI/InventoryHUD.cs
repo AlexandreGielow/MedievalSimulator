@@ -51,6 +51,16 @@ public class InventoryHUD : MonoBehaviour
     private enum TopDropdownTab { None, Resources, Arms, Population }
     private TopDropdownTab _openDropdown = TopDropdownTab.None;
 
+    // Persisted active tab for the Selected Unit panel (0 = Overview, 1 = Skills, 2 = Loadout).
+    private int _selectedUnitTab = 0;
+
+    // Cached procedural 48x48 medieval role portrait badges for the Selected Unit header.
+    private Texture2D _portraitCivilian;
+    private Texture2D _portraitSword;
+    private Texture2D _portraitSpear;
+    private Texture2D _portraitArcher;
+    private Texture2D _portraitMounted;
+
     private HarvestableNode _hoveredNode;
     private RTSVillager _hoveredVillager;
     private EnemyUnit _hoveredEnemy;
@@ -1253,171 +1263,10 @@ public class InventoryHUD : MonoBehaviour
             GUI.Label(new Rect(146f, 110f, groupW - 158f, 22f), _groupBreakdownLine, _skillsLabelStyle);
         }
 
-        // Selected single villager info panel.
-        if (!string.IsNullOrEmpty(_selectedVillagerHeader))
+        // Selected single villager info panel (clean 3-tab layout: Overview | Skills | Loadout).
+        if (!string.IsNullOrEmpty(_selectedVillagerHeader) && _selectedVillager != null)
         {
-            float panelWidth = Mathf.Min(Screen.width - 32f, 760f);
-            bool hasCombatRow = !string.IsNullOrEmpty(_selectedVillagerCombatLine);
-            bool showLoadoutBar = _selectedVillager != null && _selectedVillager.IsAlive;
-            float panelHeight = (hasCombatRow ? 142f : 114f) + (showLoadoutBar ? 30f : 0f);
-            Rect villagerRect = new Rect(16f, 166f, panelWidth, panelHeight);
-            ActiveHudRects.Add(villagerRect);
-
-            GUI.Box(villagerRect, GUIContent.none, _boxStyle);
-
-            bool prevSubWrap = _subLabelStyle.wordWrap;
-            _subLabelStyle.wordWrap = false;
-            GUI.Label(new Rect(28f, 171f, panelWidth - 224f, 22f), _selectedVillagerHeader, _subLabelStyle);
-            _subLabelStyle.wordWrap = prevSubWrap;
-
-            if (_selectedVillager != null)
-            {
-                if (_selectedVillager.HasCartUpgrade)
-                {
-                    Color prevC = GUI.contentColor;
-                    GUI.contentColor = new Color(0.95f, 0.82f, 0.38f);
-                    GUI.Label(new Rect(villagerRect.xMax - 126f, 171f, 116f, 22f), "[Handcart 3x Cap]", _skillsLabelStyle);
-                    GUI.contentColor = prevC;
-                }
-                else
-                {
-                    bool canBuyCart = _selectedVillager.CanAffordCartUpgrade();
-                    bool prevEn = GUI.enabled;
-                    GUI.enabled = canBuyCart;
-                    if (GUI.Button(new Rect(villagerRect.xMax - 196f, 169f, 186f, 24f), "Buy Handcart (2P/4W, 3x)", _buttonStyle))
-                    {
-                        _selectedVillager.TryPurchaseCartUpgrade();
-                    }
-                    GUI.enabled = prevEn;
-                }
-            }
-
-            float rowY = 198f;
-            bool prevSkillsWrap = _skillsLabelStyle.wordWrap;
-            _skillsLabelStyle.wordWrap = false;
-            if (hasCombatRow)
-            {
-                if (_selectedVillagerHealth != null)
-                {
-                    DrawHealthBarRect(new Rect(28f, rowY + 4f, 110f, 12f), _selectedVillagerHealth.NormalizedHealth);
-                    GUI.Label(new Rect(146f, rowY, panelWidth - 158f, 22f), _selectedVillagerCombatLine, _skillsLabelStyle);
-                }
-                else
-                {
-                    GUI.Label(new Rect(28f, rowY, panelWidth - 24f, 22f), _selectedVillagerCombatLine, _skillsLabelStyle);
-                }
-
-                rowY += 24f;
-            }
-
-            // Compact Stamina bar below HP bar (shows Fatigued -30% ATK warning below 30%).
-            if (_selectedVillager != null && _selectedVillager.IsAlive)
-            {
-                float stamNorm = _selectedVillager.StaminaNormalized;
-                int stamPct = Mathf.RoundToInt(stamNorm * 100f);
-                DrawHealthBarRect(new Rect(28f, rowY + 3f, 110f, 10f), stamNorm, forceRed: _selectedVillager.IsFatigued);
-                string stamText = _selectedVillager.IsFatigued
-                    ? $"Stamina: {stamPct}%  [FATIGUED: -30% ATK, -15% SPD]"
-                    : $"Stamina: {stamPct}%";
-                Color prevStamC = GUI.contentColor;
-                if (_selectedVillager.IsFatigued) GUI.contentColor = new Color(1.0f, 0.45f, 0.35f);
-                GUI.Label(new Rect(146f, rowY - 1f, panelWidth - 158f, 18f), stamText, _skillsLabelStyle);
-                GUI.contentColor = prevStamC;
-                rowY += 20f;
-            }
-
-            GUI.Label(new Rect(28f, rowY, panelWidth - 24f, 22f), _selectedVillagerCivSkillsLine, _skillsLabelStyle);
-            GUI.Label(new Rect(28f, rowY + 26f, panelWidth - 24f, 22f), _selectedVillagerMilSkillsLine, _skillsLabelStyle);
-            _skillsLabelStyle.wordWrap = prevSkillsWrap;
-
-            if (showLoadoutBar)
-            {
-                _selectedVillager.SyncCitizenEquipment();
-                CitizenEquipment eq = _selectedVillager.equipment;
-                float ly = rowY + 52f;
-                float lx = 28f;
-
-                GUI.Label(new Rect(lx, ly + 2f, 58f, 20f), "Loadout:", _skillsLabelStyle);
-                lx += 60f;
-
-                if (GUI.Button(new Rect(lx, ly, 138f, 22f), $"Weapon: {eq.weaponType}", _buttonStyle))
-                {
-                    // Cycle to the next weapon actually available in town storage (so missing Swords never block selecting Spear/Bow/Crossbow!).
-                    CitizenWeaponType nextW = eq.weaponType;
-                    for (int step = 1; step <= 5; step++)
-                    {
-                        CitizenWeaponType candidate = (CitizenWeaponType)(((int)eq.weaponType + step) % 5);
-                        if (candidate == CitizenWeaponType.None || candidate == eq.weaponType)
-                        {
-                            nextW = candidate;
-                            break;
-                        }
-                        ResourceType reqRes = candidate == CitizenWeaponType.Sword ? ResourceType.Sword
-                            : (candidate == CitizenWeaponType.Spear ? ResourceType.Spear
-                            : (candidate == CitizenWeaponType.Bow ? ResourceType.Bow : ResourceType.Crossbow));
-                        if (VillageStockpile.GetTotal(reqRes) > 0)
-                        {
-                            nextW = candidate;
-                            break;
-                        }
-                    }
-                    if (nextW == eq.weaponType && eq.weaponType == CitizenWeaponType.None)
-                    {
-                        InventoryHUD.ShowStatusMessage("No weapons available in town storage!", 2.0f);
-                    }
-                    else
-                    {
-                        DispatchCitizenLoadout(_selectedVillager, nextW, eq.shieldType, eq.armorType, eq.isDrafted);
-                    }
-                }
-                lx += 144f;
-
-                string shieldLbl = eq.shieldType == CitizenShieldType.WoodenShield ? "Wood" : "None";
-                if (GUI.Button(new Rect(lx, ly, 112f, 22f), $"Shield: {shieldLbl}", _buttonStyle))
-                {
-                    CitizenShieldType nextS = eq.shieldType == CitizenShieldType.None ? CitizenShieldType.WoodenShield : CitizenShieldType.None;
-                    DispatchCitizenLoadout(_selectedVillager, eq.weaponType, nextS, eq.armorType, eq.isDrafted);
-                }
-                lx += 118f;
-
-                if (GUI.Button(new Rect(lx, ly, 126f, 22f), $"Armor: {eq.armorType}", _buttonStyle))
-                {
-                    // Cycle only through armor tiers actually present in town storage (or None).
-                    CitizenArmorType nextA = eq.armorType;
-                    for (int step = 1; step <= 3; step++)
-                    {
-                        CitizenArmorType candidate = (CitizenArmorType)(((int)eq.armorType + step) % 3);
-                        if (candidate == CitizenArmorType.None || candidate == eq.armorType)
-                        {
-                            nextA = candidate;
-                            break;
-                        }
-                        ResourceType reqArmor = candidate == CitizenArmorType.Leather ? ResourceType.LeatherArmor : ResourceType.MailArmor;
-                        if (VillageStockpile.GetTotal(reqArmor) > 0)
-                        {
-                            nextA = candidate;
-                            break;
-                        }
-                    }
-                    if (nextA == eq.armorType && eq.armorType == CitizenArmorType.None)
-                    {
-                        InventoryHUD.ShowStatusMessage("No Leather or Mail Armor in town storage!", 2.0f);
-                    }
-                    else
-                    {
-                        DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, nextA, eq.isDrafted);
-                    }
-                }
-                lx += 132f;
-
-                Color prevBg = GUI.backgroundColor;
-                GUI.backgroundColor = eq.isDrafted ? new Color(0.88f, 0.36f, 0.28f) : new Color(0.45f, 0.72f, 0.45f);
-                if (GUI.Button(new Rect(lx, ly, 118f, 22f), eq.isDrafted ? "Stand Down" : "Draft Militia", _buttonStyle))
-                {
-                    DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, eq.armorType, !eq.isDrafted);
-                }
-                GUI.backgroundColor = prevBg;
-            }
+            DrawSelectedUnitTabbedPanel();
             return;
         }
 
@@ -2958,6 +2807,470 @@ public class InventoryHUD : MonoBehaviour
         }
         _skillsLabelStyle.wordWrap = prevWrap;
         _skillsLabelStyle.richText = prevRich;
+    }
+
+    private void DrawSelectedUnitTabbedPanel()
+    {
+        if (_selectedVillager == null) return;
+
+        // Responsive width that fits 16:9, 16:10, and narrow Editor Game Views cleanly without clipping.
+        float panelW = Mathf.Clamp(Screen.width - 32f, 360f, 520f);
+        float panelH = _selectedUnitTab == 1 ? 236f : 206f;
+        Rect panelRect = new Rect(16f, 166f, panelW, panelH);
+        ActiveHudRects.Add(panelRect);
+        GUI.Box(panelRect, GUIContent.none, _boxStyle);
+
+        float pad = 12f;
+        float innerW = panelW - pad * 2f;
+        float x = panelRect.x + pad;
+        float y = panelRect.y + 8f;
+
+        // --- MINI UNIT PORTRAIT / ROLE ICON (44x44 top-left of header) ---
+        const float portraitSize = 44f;
+        Texture2D portraitTex = ResolveUnitRolePortrait(_selectedVillager);
+        if (portraitTex != null)
+        {
+            GUI.DrawTexture(new Rect(x, y, portraitSize, portraitSize), portraitTex, ScaleMode.ScaleToFit);
+        }
+
+        float headerX = x + portraitSize + 10f;
+        float headerW = innerW - (portraitSize + 10f);
+
+        // --- FIXED HEADER LINE 1: Unit Name, [Branch/Rank], Status, Carrying ---
+        string branchTag = _selectedVillager.CommittedBranch != MilitaryBranch.None
+            ? _selectedVillager.CommittedBranch.ToString()
+            : _selectedVillager.GetCombatRank();
+        string carryText = BuildCompactCarryLabel();
+        string statusText = _selectedVillager.GetStatusLabel();
+        string stanceBadge = _selectedVillager.IsHoldingPosition
+            ? " <color=#8CD6FF>[HOLD]</color>"
+            : (_selectedVillager.IsAttackMoving ? " <color=#FF9E54>[A-MOVE]</color>" : string.Empty);
+
+        bool prevSubRich = _subLabelStyle.richText;
+        bool prevSubWrap = _subLabelStyle.wordWrap;
+        _subLabelStyle.richText = true;
+        _subLabelStyle.wordWrap = true;
+
+        string headerLine1 = $"<b>{_selectedVillager.name}</b> [{branchTag}]{stanceBadge}  |  {statusText}  |  Carry: {carryText}";
+        GUI.Label(new Rect(headerX, y, headerW, 22f), headerLine1, _subLabelStyle);
+        _subLabelStyle.richText = prevSubRich;
+        _subLabelStyle.wordWrap = prevSubWrap;
+
+        // --- FIXED HEADER LINE 2: HP Bar + Stamina Bar side by side ---
+        float barRowY = y + 24f;
+        float halfW = (headerW - 8f) * 0.5f;
+        float barW = Mathf.Clamp(halfW * 0.38f, 52f, 88f);
+
+        bool prevSkillsRich = _skillsLabelStyle.richText;
+        bool prevSkillsWrap = _skillsLabelStyle.wordWrap;
+        _skillsLabelStyle.richText = true;
+        _skillsLabelStyle.wordWrap = false;
+
+        // Left half: HP
+        if (_selectedVillagerHealth != null)
+        {
+            DrawHealthBarRect(new Rect(headerX, barRowY + 4f, barW, 11f), _selectedVillagerHealth.NormalizedHealth);
+            GUI.Label(new Rect(headerX + barW + 6f, barRowY, halfW - barW - 6f, 20f),
+                $"HP: {_selectedVillagerHealth.currentHealth}/{_selectedVillagerHealth.maxHealth}", _skillsLabelStyle);
+        }
+
+        // Right half: Stamina
+        float rx = headerX + halfW + 8f;
+        if (_selectedVillager.IsAlive)
+        {
+            float stamNorm = _selectedVillager.StaminaNormalized;
+            int stamPct = Mathf.RoundToInt(stamNorm * 100f);
+            DrawHealthBarRect(new Rect(rx, barRowY + 4f, barW, 11f), stamNorm, forceRed: _selectedVillager.IsFatigued);
+            string stamLbl = _selectedVillager.IsFatigued
+                ? $"<color=#FF7864>Stam: {stamPct}%!</color>"
+                : $"Stam: {stamPct}%";
+            GUI.Label(new Rect(rx + barW + 6f, barRowY, halfW - barW - 6f, 20f), stamLbl, _skillsLabelStyle);
+        }
+        y += portraitSize + 8f;
+
+        // --- 3-TAB BAR: Overview | Skills | Loadout (persisted across unit selection switches) ---
+        string[] tabs = { "Overview", "Skills", "Loadout" };
+        float tabGap = 6f;
+        float tabW = (innerW - tabGap * 2f) / 3f;
+        Color prevBg = GUI.backgroundColor;
+        for (int t = 0; t < tabs.Length; t++)
+        {
+            GUI.backgroundColor = _selectedUnitTab == t ? new Color(0.95f, 0.78f, 0.34f) : Color.white;
+            if (GUI.Button(new Rect(x + t * (tabW + tabGap), y, tabW, 24f), tabs[t], _buttonStyle))
+            {
+                _selectedUnitTab = t;
+            }
+        }
+        GUI.backgroundColor = prevBg;
+        y += 30f;
+
+        // --- TAB CONTENT ---
+        if (_selectedUnitTab == 0)
+        {
+            DrawSelectedUnitOverviewTab(x, y, innerW, panelRect.yMax - 10f);
+        }
+        else if (_selectedUnitTab == 1)
+        {
+            DrawSelectedUnitSkillsTab(x, y, innerW);
+        }
+        else
+        {
+            DrawSelectedUnitLoadoutTab(x, y, innerW, panelRect.yMax - 10f);
+        }
+
+        _skillsLabelStyle.richText = prevSkillsRich;
+        _skillsLabelStyle.wordWrap = prevSkillsWrap;
+    }
+
+    private void DrawSelectedUnitOverviewTab(float x, float y, float innerW, float bottomY)
+    {
+        // Row 1: Home (full name, no clipping) & Branch
+        string homeName = _selectedVillager.GetHomeDisplayName();
+        string homeDisplay;
+        if (homeName == "Homeless")
+        {
+            homeDisplay = "<color=#FF9988>Home: Homeless</color>";
+        }
+        else
+        {
+            HouseBuilding homeHouse = ImmigrationManager.FindHouseById(_selectedVillager.assignedHouseId);
+            string ext = (homeHouse != null && homeHouse.HasBackyardExtension)
+                ? $" ({HouseBuilding.GetExtensionDisplayName(homeHouse.ExtensionType)})"
+                : string.Empty;
+            homeDisplay = $"Home: {homeName}{ext}";
+        }
+
+        string roleDisplay = _selectedVillager.CommittedBranch != MilitaryBranch.None
+            ? $"{_selectedVillager.CommittedBranch} (Locked)"
+            : (_selectedVillagerCombatStats != null ? _selectedVillagerCombatStats.GetRoleLabel() : "Civilian");
+        if (_selectedVillager.IsMounted && !roleDisplay.Contains("Mounted")) roleDisplay += " [Mounted]";
+        if (_selectedVillager.HasShield) roleDisplay += " <color=#8CD6FF>[Shield]</color>";
+
+        float halfW = (innerW - 8f) * 0.5f;
+        GUI.Label(new Rect(x, y, halfW, 20f), homeDisplay, _skillsLabelStyle);
+        GUI.Label(new Rect(x + halfW + 8f, y, halfW, 20f), $"Branch: {roleDisplay}", _skillsLabelStyle);
+        y += 22f;
+
+        // Row 2: Clean 5-column combat stat grid (ATK | M-DEF | P-DEF | RNG | PWR)
+        if (_selectedVillagerCombatStats != null)
+        {
+            float colW = innerW / 5f;
+            string atkStr = _selectedVillagerCombatStats.ArmorPenetration > 0
+                ? $"ATK: {_selectedVillagerCombatStats.EffectiveAttack} (AP{_selectedVillagerCombatStats.ArmorPenetration})"
+                : $"ATK: {_selectedVillagerCombatStats.EffectiveAttack}";
+            GUI.Label(new Rect(x + colW * 0f, y, colW, 20f), atkStr, _skillsLabelStyle);
+            GUI.Label(new Rect(x + colW * 1f, y, colW, 20f), $"M-DEF: {_selectedVillagerCombatStats.MeleeArmor}", _skillsLabelStyle);
+            GUI.Label(new Rect(x + colW * 2f, y, colW, 20f), $"P-DEF: {_selectedVillagerCombatStats.PierceArmor}", _skillsLabelStyle);
+            GUI.Label(new Rect(x + colW * 3f, y, colW, 20f), $"RNG: {_selectedVillagerCombatStats.AttackRange:0.0}m", _skillsLabelStyle);
+            GUI.Label(new Rect(x + colW * 4f, y, colW, 20f), $"<color=#FFD966>PWR: {_selectedVillagerCombatStats.PowerScore}</color>", _skillsLabelStyle);
+            y += 22f;
+        }
+
+        // Optional compact terrain/road modifier strip
+        string modLine = string.Empty;
+        int highGroundPct = CombatMath.GetHighGroundBonusPercent(_selectedVillager.transform.position);
+        if (highGroundPct >= 5) modLine += $"<color=#FFD966>High Ground (+{highGroundPct}%)</color>   ";
+        if (_selectedVillager.CurrentRoadTier == RoadTier.Stone) modLine += "<color=#B8D8F8>Stone Road (+30% SPD)</color>";
+        else if (_selectedVillager.CurrentRoadTier == RoadTier.Dirt) modLine += "<color=#C8E6A0>Dirt Road (+15% SPD)</color>";
+        if (!string.IsNullOrEmpty(modLine))
+        {
+            GUI.Label(new Rect(x, y, innerW, 18f), modLine, _skillsLabelStyle);
+        }
+
+        // Bottom Action Row: Draft Militia + Buy Handcart (padded equal widths, zero clipping)
+        if (_selectedVillager.IsAlive)
+        {
+            _selectedVillager.SyncCitizenEquipment();
+            CitizenEquipment eq = _selectedVillager.equipment;
+            float btnH = 26f;
+            float btnY = bottomY - btnH;
+            float gap = 8f;
+            float draftW = (innerW - gap) * 0.44f;
+            float cartW = (innerW - gap) * 0.56f;
+
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = eq.isDrafted ? new Color(0.88f, 0.36f, 0.28f) : new Color(0.45f, 0.72f, 0.45f);
+            if (GUI.Button(new Rect(x, btnY, draftW, btnH), eq.isDrafted ? "Stand Down" : "Draft Militia", _buttonStyle))
+            {
+                DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, eq.armorType, !eq.isDrafted);
+            }
+            GUI.backgroundColor = prevBg;
+
+            float cartX = x + draftW + gap;
+            if (_selectedVillager.HasCartUpgrade)
+            {
+                Color prevC = GUI.contentColor;
+                GUI.contentColor = new Color(0.95f, 0.82f, 0.38f);
+                GUI.Label(new Rect(cartX + 6f, btnY + 4f, cartW - 6f, 20f), "[Handcart Active: 3x Carry Cap]", _skillsLabelStyle);
+                GUI.contentColor = prevC;
+            }
+            else
+            {
+                bool prevEn = GUI.enabled;
+                GUI.enabled = _selectedVillager.CanAffordCartUpgrade();
+                if (GUI.Button(new Rect(cartX, btnY, cartW, btnH), "Buy Handcart (2P/4W, 3x)", _buttonStyle))
+                {
+                    _selectedVillager.TryPurchaseCartUpgrade();
+                }
+                GUI.enabled = prevEn;
+            }
+        }
+    }
+
+    private void DrawSelectedUnitSkillsTab(float x, float y, float innerW)
+    {
+        if (_selectedVillagerSkills == null)
+        {
+            GUI.Label(new Rect(x, y, innerW, 20f), "No skill data available.", _skillsLabelStyle);
+            return;
+        }
+
+        float colGap = 14f;
+        float colW = (innerW - colGap) * 0.5f;
+        float rightX = x + colW + colGap;
+
+        // Column headers
+        GUI.Label(new Rect(x, y, colW, 18f), "<color=#E6C986><b>WORK SKILLS</b></color>", _skillsLabelStyle);
+        GUI.Label(new Rect(rightX, y, colW, 18f), "<color=#E6C986><b>COMBAT SKILLS</b></color>", _skillsLabelStyle);
+        y += 20f;
+
+        // Left Column: Work (Woodcutting, Mining, Farming, Building, Crafting)
+        for (int i = 0; i < CivilianSkills.Length; i++)
+        {
+            SkillType st = CivilianSkills[i];
+            GUI.Label(new Rect(x, y + i * 20f, colW, 19f), FormatSingleSkillLine(st), _skillsLabelStyle);
+        }
+
+        // Right Column: Combat (Melee, Archery, Riding)
+        for (int i = 0; i < MilitarySkills.Length; i++)
+        {
+            SkillType st = MilitarySkills[i];
+            GUI.Label(new Rect(rightX, y + i * 20f, colW, 19f), FormatSingleSkillLine(st), _skillsLabelStyle);
+        }
+    }
+
+    private string FormatSingleSkillLine(SkillType skill)
+    {
+        VillagerSkills.SkillProgress prog = _selectedVillagerSkills.GetProgress(skill);
+        string label = skill == SkillType.Combat ? "Melee" : skill.ToString();
+        bool isActive = _selectedVillager != null && _selectedVillager.ActiveSkill.HasValue && _selectedVillager.ActiveSkill.Value == skill;
+        string xpPart = prog.IsMaxLevel ? " (MAX)" : $" ({prog.currentXp}/{prog.xpToNextLevel} XP)";
+        string text = $"{label}: Lv. {prog.level}{xpPart}";
+        return isActive ? $"<color=#FFD966><b>*{text}</b></color>" : text;
+    }
+
+    private void DrawSelectedUnitLoadoutTab(float x, float y, float innerW, float bottomY)
+    {
+        if (!_selectedVillager.IsAlive)
+        {
+            GUI.Label(new Rect(x, y, innerW, 20f), "Unit is deceased.", _skillsLabelStyle);
+            return;
+        }
+
+        _selectedVillager.SyncCitizenEquipment();
+        CitizenEquipment eq = _selectedVillager.equipment;
+
+        // Equal-width row of 3 buttons: Weapon | Shield | Armor
+        float gap = 8f;
+        float btnW = (innerW - gap * 2f) / 3f;
+        float btnH = 28f;
+
+        if (GUI.Button(new Rect(x, y, btnW, btnH), $"Weapon: {eq.weaponType}", _buttonStyle))
+        {
+            CitizenWeaponType nextW = eq.weaponType;
+            for (int step = 1; step <= 5; step++)
+            {
+                CitizenWeaponType candidate = (CitizenWeaponType)(((int)eq.weaponType + step) % 5);
+                if (candidate == CitizenWeaponType.None || candidate == eq.weaponType)
+                {
+                    nextW = candidate;
+                    break;
+                }
+                ResourceType reqRes = candidate == CitizenWeaponType.Sword ? ResourceType.Sword
+                    : (candidate == CitizenWeaponType.Spear ? ResourceType.Spear
+                    : (candidate == CitizenWeaponType.Bow ? ResourceType.Bow : ResourceType.Crossbow));
+                if (VillageStockpile.GetTotal(reqRes) > 0)
+                {
+                    nextW = candidate;
+                    break;
+                }
+            }
+            if (nextW == eq.weaponType && eq.weaponType == CitizenWeaponType.None)
+            {
+                InventoryHUD.ShowStatusMessage("No weapons available in town storage!", 2.0f);
+            }
+            else
+            {
+                DispatchCitizenLoadout(_selectedVillager, nextW, eq.shieldType, eq.armorType, eq.isDrafted);
+            }
+        }
+
+        string shieldLbl = eq.shieldType == CitizenShieldType.WoodenShield ? "Wood" : "None";
+        if (GUI.Button(new Rect(x + (btnW + gap), y, btnW, btnH), $"Shield: {shieldLbl}", _buttonStyle))
+        {
+            CitizenShieldType nextS = eq.shieldType == CitizenShieldType.None ? CitizenShieldType.WoodenShield : CitizenShieldType.None;
+            DispatchCitizenLoadout(_selectedVillager, eq.weaponType, nextS, eq.armorType, eq.isDrafted);
+        }
+
+        if (GUI.Button(new Rect(x + (btnW + gap) * 2f, y, btnW, btnH), $"Armor: {eq.armorType}", _buttonStyle))
+        {
+            CitizenArmorType nextA = eq.armorType;
+            for (int step = 1; step <= 3; step++)
+            {
+                CitizenArmorType candidate = (CitizenArmorType)(((int)eq.armorType + step) % 3);
+                if (candidate == CitizenArmorType.None || candidate == eq.armorType)
+                {
+                    nextA = candidate;
+                    break;
+                }
+                ResourceType reqArmor = candidate == CitizenArmorType.Leather ? ResourceType.LeatherArmor : ResourceType.MailArmor;
+                if (VillageStockpile.GetTotal(reqArmor) > 0)
+                {
+                    nextA = candidate;
+                    break;
+                }
+            }
+            if (nextA == eq.armorType && eq.armorType == CitizenArmorType.None)
+            {
+                InventoryHUD.ShowStatusMessage("No Leather or Mail Armor in town storage!", 2.0f);
+            }
+            else
+            {
+                DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, nextA, eq.isDrafted);
+            }
+        }
+
+        y += btnH + 8f;
+
+        // Compact town armory stock hint so player knows what's available to equip
+        int sw = VillageStockpile.GetTotal(ResourceType.Sword);
+        int sp = VillageStockpile.GetTotal(ResourceType.Spear);
+        int bw = VillageStockpile.GetTotal(ResourceType.Bow);
+        int xb = VillageStockpile.GetTotal(ResourceType.Crossbow);
+        int sh = VillageStockpile.GetTotal(ResourceType.Shield);
+        int la = VillageStockpile.GetTotal(ResourceType.LeatherArmor);
+        int ma = VillageStockpile.GetTotal(ResourceType.MailArmor);
+        GUI.Label(new Rect(x, y, innerW, 20f),
+            $"Armory Stock: Sw:{sw}  Sp:{sp}  Bow:{bw}  XBow:{xb}  Sh:{sh}  L-Arm:{la}  M-Arm:{ma}",
+            _skillsLabelStyle);
+
+        // Draft / Stand Down button at bottom of Loadout tab too for quick mobilization
+        float draftH = 26f;
+        Color prevBg = GUI.backgroundColor;
+        GUI.backgroundColor = eq.isDrafted ? new Color(0.88f, 0.36f, 0.28f) : new Color(0.45f, 0.72f, 0.45f);
+        if (GUI.Button(new Rect(x, bottomY - draftH, innerW, draftH), eq.isDrafted ? "Stand Down Militia" : "Draft Militia", _buttonStyle))
+        {
+            DispatchCitizenLoadout(_selectedVillager, eq.weaponType, eq.shieldType, eq.armorType, !eq.isDrafted);
+        }
+        GUI.backgroundColor = prevBg;
+    }
+
+    private string BuildCompactCarryLabel()
+    {
+        if (_selectedVillagerInventory == null) return "None";
+        int cap = _selectedVillagerInventory.maxCapacity;
+        if (_selectedVillagerInventory.TotalItems == 0)
+        {
+            return cap > 0 ? $"None (0/{cap})" : "None";
+        }
+        return $"{_selectedVillagerInventory.TotalItems}/{cap}";
+    }
+
+    private Texture2D ResolveUnitRolePortrait(RTSVillager v)
+    {
+        if (v == null) return null;
+        EnsureUnitRolePortraits();
+
+        if (v.IsMounted) return _portraitMounted;
+
+        MilitaryBranch branch = v.CommittedBranch;
+        CitizenWeaponType weapon = v.equipment != null ? v.equipment.weaponType : CitizenWeaponType.None;
+
+        if (branch == MilitaryBranch.Archer || branch == MilitaryBranch.Crossbowman ||
+            weapon == CitizenWeaponType.Bow || weapon == CitizenWeaponType.Crossbow)
+        {
+            return _portraitArcher;
+        }
+        if (branch == MilitaryBranch.Spearman || weapon == CitizenWeaponType.Spear)
+        {
+            return _portraitSpear;
+        }
+        if (branch == MilitaryBranch.Swordsman || weapon == CitizenWeaponType.Sword)
+        {
+            return _portraitSword;
+        }
+        return _portraitCivilian;
+    }
+
+    private void EnsureUnitRolePortraits()
+    {
+        if (_portraitCivilian != null) return;
+        _portraitCivilian = BuildRolePortraitTex(0, new Color(0.24f, 0.20f, 0.14f), new Color(0.84f, 0.68f, 0.36f));
+        _portraitSword    = BuildRolePortraitTex(1, new Color(0.28f, 0.14f, 0.14f), new Color(0.92f, 0.72f, 0.34f));
+        _portraitSpear    = BuildRolePortraitTex(2, new Color(0.14f, 0.20f, 0.30f), new Color(0.74f, 0.84f, 0.96f));
+        _portraitArcher   = BuildRolePortraitTex(3, new Color(0.15f, 0.25f, 0.16f), new Color(0.86f, 0.76f, 0.38f));
+        _portraitMounted  = BuildRolePortraitTex(4, new Color(0.24f, 0.18f, 0.28f), new Color(0.96f, 0.82f, 0.36f));
+    }
+
+    private static Texture2D BuildRolePortraitTex(int roleKind, Color bgCol, Color borderCol)
+    {
+        const int sz = 48;
+        Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+        Color skin = new Color(0.88f, 0.72f, 0.56f, 1f);
+        Color tunic = new Color(0.54f, 0.38f, 0.24f, 1f);
+        Color steel = new Color(0.82f, 0.86f, 0.90f, 1f);
+        Color gold = new Color(0.95f, 0.78f, 0.32f, 1f);
+        Color wood = new Color(0.58f, 0.38f, 0.20f, 1f);
+
+        for (int y = 0; y < sz; y++)
+        {
+            for (int x = 0; x < sz; x++)
+            {
+                bool isBorder = x < 2 || x >= sz - 2 || y < 2 || y >= sz - 2;
+                Color c = isBorder ? borderCol : Color.Lerp(bgCol * 0.78f, bgCol * 1.18f, (float)y / sz);
+
+                if (!isBorder)
+                {
+                    if (roleKind == 0) // Civilian villager bust
+                    {
+                        float dxH = x - 24f; float dyH = y - 31f;
+                        if (dxH * dxH + dyH * dyH <= 56f) c = skin;
+                        if (y >= 8 && y <= 24 && Mathf.Abs(x - 24) <= (13 - (y - 8) * 0.25f)) c = tunic;
+                        if (y >= 15 && y <= 17 && Mathf.Abs(x - 24) <= 11) c = gold;
+                    }
+                    else if (roleKind == 1) // Sword emblem (diagonal blade + crossguard)
+                    {
+                        int d = x - y;
+                        if (Mathf.Abs(d) <= 2 && x >= 12 && x <= 38 && y >= 12 && y <= 38) c = steel;
+                        if (Mathf.Abs((x + y) - 32) <= 2 && x >= 10 && x <= 24 && y >= 10 && y <= 24) c = gold;
+                        if (Mathf.Abs(d) <= 2 && x >= 8 && x <= 14 && y >= 8 && y <= 14) c = wood;
+                    }
+                    else if (roleKind == 2) // Spear emblem (tall shaft + diamond tip)
+                    {
+                        if (Mathf.Abs(x - 24) <= 1 && y >= 7 && y <= 30) c = wood;
+                        if (y >= 29 && y <= 41 && Mathf.Abs(x - 24) <= (41 - y) * 0.48f) c = steel;
+                    }
+                    else if (roleKind == 3) // Bow & arrow emblem
+                    {
+                        float dist = Mathf.Sqrt((x - 16f) * (x - 16f) + (y - 24f) * (y - 24f));
+                        if (x >= 18 && Mathf.Abs(dist - 14f) <= 1.8f) c = wood;
+                        if (x == 18 && y >= 11 && y <= 37) c = steel;
+                        if (Mathf.Abs(y - 24) <= 1 && x >= 14 && x <= 38) c = gold;
+                    }
+                    else // Mounted knight helmet/crest emblem
+                    {
+                        float dx = x - 24f; float dy = y - 24f;
+                        if (dx * dx + dy * dy <= 110f && y >= 14) c = steel;
+                        if (y >= 22 && y <= 25 && Mathf.Abs(x - 24) <= 8) c = bgCol * 0.5f;
+                        if (y >= 34 && y <= 42 && Mathf.Abs(x - 24) <= 4) c = gold;
+                    }
+                }
+
+                tex.SetPixel(x, y, c);
+            }
+        }
+        tex.Apply();
+        return tex;
     }
 
     private void DrawOpenTopDropdown(

@@ -73,7 +73,34 @@ public class TechManager : MonoBehaviour
     {
         RebuildLookup();
         ResolveReferences();
+#if UNITY_EDITOR
+        UnlockAllTechsForEditor();
+#endif
     }
+
+#if UNITY_EDITOR
+    private void UnlockAllTechsForEditor()
+    {
+        if (allTechs == null || allTechs.Count == 0) return;
+
+        bool changed = false;
+        for (int i = 0; i < allTechs.Count; i++)
+        {
+            TechDefinition td = allTechs[i];
+            if (td != null && !string.IsNullOrEmpty(td.techId) && _unlockedTechIds.Add(td.techId))
+            {
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            activeTech = null;
+            researchProgress = 0f;
+            OnTechStateChanged?.Invoke();
+        }
+    }
+#endif
 
     private void OnDestroy()
     {

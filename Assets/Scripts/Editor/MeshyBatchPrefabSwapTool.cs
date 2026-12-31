@@ -55,29 +55,50 @@ public static class MeshyBatchPrefabSwapTool
                 }))
             applied++;
 
-        // 4. Civic, Economy, Military & Defense Buildings
-        if (ApplySinglePrefab("research_hall",  "Assets/Prefabs/Buildings/ResearchHall.prefab",  new Vector3(8.2f, 6.4f, 7.0f))) applied++;
-        if (ApplySinglePrefab("armorer",        "Assets/Prefabs/Buildings/Armorer.prefab",       new Vector3(6.0f, 4.4f, 5.4f))) applied++;
-        if (ApplySinglePrefab("granary",        "Assets/Prefabs/Buildings/Granary.prefab",       new Vector3(6.2f, 4.8f, 5.6f))) applied++;
-        if (ApplySinglePrefab("shieldmaker",    "Assets/Prefabs/Buildings/Shieldmaker.prefab",   new Vector3(5.8f, 4.2f, 5.2f))) applied++;
-        if (ApplySinglePrefab("tavern",         "Assets/Prefabs/Buildings/Tavern.prefab",        new Vector3(6.8f, 5.2f, 6.0f))) applied++;
-        if (ApplySinglePrefab("trading_post",   "Assets/Prefabs/Buildings/TradingPost.prefab",   new Vector3(6.8f, 4.8f, 5.8f))) applied++;
-        if (ApplySinglePrefab("archery_range",  "Assets/Prefabs/Buildings/ArcheryRange.prefab",  new Vector3(6.4f, 4.2f, 5.6f))) applied++;
+        // 4. Civic, Economy, Harvesting, Military & Defense Buildings
+        if (ApplySinglePrefab("research_hall",     "Assets/Prefabs/Buildings/ResearchHall.prefab",     new Vector3(8.2f, 6.4f, 7.0f))) applied++;
+        if (ApplySinglePrefab("armorer",           "Assets/Prefabs/Buildings/Armorer.prefab",          new Vector3(6.0f, 4.4f, 5.4f))) applied++;
+        if (ApplySinglePrefab("granary",           "Assets/Prefabs/Buildings/Granary.prefab",          new Vector3(6.2f, 4.8f, 5.6f))) applied++;
+        if (ApplySinglePrefab("shieldmaker",       "Assets/Prefabs/Buildings/Shieldmaker.prefab",      new Vector3(5.8f, 4.2f, 5.2f))) applied++;
+        if (ApplySinglePrefab("tavern",            "Assets/Prefabs/Buildings/Tavern.prefab",           new Vector3(6.8f, 5.2f, 6.0f))) applied++;
+        if (ApplySinglePrefab("trading_post",      "Assets/Prefabs/Buildings/TradingPost.prefab",      new Vector3(6.8f, 4.8f, 5.8f))) applied++;
+        if (ApplySinglePrefab("bakery_mill",       "Assets/Prefabs/Buildings/BakeryMill.prefab",       new Vector3(6.4f, 5.2f, 5.8f))) applied++;
+        if (ApplySinglePrefab("farm_field",        "Assets/Prefabs/Buildings/FarmField.prefab",        new Vector3(14.5f, 4.6f, 13.5f))) applied++;
+        if (ApplySinglePrefab("fishermans_hut",    "Assets/Prefabs/Buildings/FishermanHut.prefab",     new Vector3(5.6f, 4.0f, 5.2f))) applied++;
+        if (ApplySinglePrefab("foresters_lodge",   "Assets/Prefabs/Buildings/ForesterLodge.prefab",    new Vector3(5.8f, 4.2f, 5.4f))) applied++;
+        if (ApplySinglePrefab("livestock_pasture", "Assets/Prefabs/Buildings/LivestockPasture.prefab", new Vector3(11.5f, 4.0f, 10.5f))) applied++;
+        if (ApplySinglePrefab("mining_camp",       "Assets/Prefabs/Buildings/StoneCamp.prefab",        new Vector3(6.4f, 4.4f, 5.8f))) applied++;
+        if (ApplySinglePrefab("mining_pit",        "Assets/Prefabs/Buildings/MiningPit.prefab",        new Vector3(7.4f, 4.8f, 6.8f))) applied++;
+        if (ApplySinglePrefab("ore_smelter",       "Assets/Prefabs/Buildings/Smelter.prefab",          new Vector3(6.4f, 4.8f, 5.8f))) applied++;
+        if (ApplySinglePrefab("sawpit",            "Assets/Prefabs/Buildings/Sawpit.prefab",           new Vector3(6.2f, 4.2f, 5.4f))) applied++;
+        if (ApplySinglePrefab("stonecutter",       "Assets/Prefabs/Buildings/Stonecutter.prefab",      new Vector3(6.0f, 4.4f, 5.4f))) applied++;
+        if (ApplySinglePrefab("tailor_tannery",    "Assets/Prefabs/Buildings/TailorTannery.prefab",    new Vector3(5.8f, 4.2f, 5.2f))) applied++;
+        if (ApplySinglePrefab("woodcutter",        "Assets/Prefabs/Buildings/Woodcutter.prefab",       new Vector3(5.8f, 4.2f, 5.2f))) applied++;
+        if (ApplySinglePrefab("archery_range",     "Assets/Prefabs/Buildings/ArcheryRange.prefab",     new Vector3(6.4f, 4.2f, 5.6f))) applied++;
         if (ApplySinglePrefab("barracks",       "Assets/Prefabs/Buildings/Barracks.prefab",      new Vector3(7.0f, 5.0f, 6.2f))) applied++;
         if (ApplySinglePrefab("siege_workshop", "Assets/Prefabs/Buildings/SiegeWorkshop.prefab", new Vector3(7.4f, 4.8f, 6.4f))) applied++;
         if (ApplySinglePrefab("stable",         "Assets/Prefabs/Buildings/Stable.prefab",        new Vector3(7.2f, 4.6f, 5.8f))) applied++;
-        if (ApplySinglePrefab("palisade_wall",  "Assets/Prefabs/Buildings/PalisadeWall.prefab",  new Vector3(4.2f, 3.2f, 1.4f))) applied++;
-        if (ApplySinglePrefab("stone_wall",     "Assets/Prefabs/Buildings/StoneWall.prefab",     new Vector3(4.2f, 3.8f, 1.6f))) applied++;
-        if (ApplySinglePrefab("wooden_gate",    "Assets/Prefabs/Buildings/WoodenGate.prefab",    new Vector3(4.8f, 4.4f, 2.2f))) applied++;
-        if (ApplySinglePrefab("wooden_bridge",  "Assets/Prefabs/Buildings/WoodenBridge.prefab",  new Vector3(11.0f, 2.6f, 4.8f))) applied++;
+        if (ApplyTieredPrefab("Assets/Prefabs/Buildings/PalisadeWall.prefab",
+                new[] { "palisade_wall", "stone_wall", "stone_wall" },
+                new[]
+                {
+                    new Vector3(4.2f, 3.2f, 1.4f),
+                    new Vector3(4.2f, 3.8f, 1.6f),
+                    new Vector3(4.2f, 4.1f, 1.65f)
+                }))
+            applied++;
+        if (ApplySinglePrefab("stone_wall",        "Assets/Prefabs/Buildings/StoneWall.prefab",        new Vector3(4.2f, 3.8f, 1.6f))) applied++;
+        if (ApplySinglePrefab("wooden_gate",       "Assets/Prefabs/Buildings/WoodenGate.prefab",       new Vector3(4.8f, 4.4f, 2.2f))) applied++;
+        if (ApplySinglePrefab("wooden_bridge",     "Assets/Prefabs/Buildings/WoodenBridge.prefab",     new Vector3(11.0f, 2.6f, 4.8f))) applied++;
 
-        // 5. Watchtower Lv. 1 / Lv. 2
+        // 5. Watchtower Lv. 1 / Lv. 2 / Lv. 3
         if (ApplyTieredPrefab("Assets/Prefabs/Buildings/Watchtower.prefab",
-                new[] { "watchtower_lv1", "watchtower_lv2" },
+                new[] { "watchtower_lv1", "watchtower_lv2", "watchtower_lv2" },
                 new[]
                 {
                     new Vector3(3.8f, 7.6f, 3.8f),
-                    new Vector3(4.4f, 9.2f, 4.4f)
+                    new Vector3(4.4f, 9.2f, 4.4f),
+                    new Vector3(4.6f, 9.8f, 4.6f)
                 }))
             applied++;
 
@@ -113,6 +134,13 @@ public static class MeshyBatchPrefabSwapTool
             visualRoot.transform.SetParent(root.transform, false);
             InstantiateAndFit(modelAsset, visualRoot.transform, mat, footprint, folderName);
 
+            DefensiveStructure ds = root.GetComponent<DefensiveStructure>();
+            if (ds != null)
+            {
+                ds.levelVisualTiers = new[] { visualRoot };
+                EditorUtility.SetDirty(ds);
+            }
+
             UpdateRootBounds(root, footprint);
             PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             return true;
@@ -147,6 +175,14 @@ public static class MeshyBatchPrefabSwapTool
                 InstantiateAndFit(modelAsset, tierGo.transform, mat, tierFootprints[i], tierFolders[i]);
                 tierGo.SetActive(i == 0);
                 tierGos[i] = tierGo;
+            }
+
+            // Wire DefensiveStructure.levelVisualTiers (Watchtower / PalisadeWall) so Lv.1 -> Lv.2 -> Lv.3 upgrades switch Meshy models cleanly!
+            DefensiveStructure ds = root.GetComponent<DefensiveStructure>();
+            if (ds != null)
+            {
+                ds.levelVisualTiers = tierGos;
+                EditorUtility.SetDirty(ds);
             }
 
             UpdateRootBounds(root, tierFootprints[0]);

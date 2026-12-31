@@ -37,7 +37,7 @@ public class DayNightController : MonoBehaviour
     public bool enableSeasonalTinting = true;
     public bool enableAtmosphericFog = true;
     public bool controlFogDensity = true;
-    [Range(0.0005f, 0.015f)] public float baseFogDensity = 0.0026f;
+    [Range(0.0005f, 0.015f)] public float baseFogDensity = 0.0055f;
 
     [Header("Stylized Trilight Ground-Bounce Tints")]
     public Color trilightSkyTint = new Color(0.76f, 0.89f, 1.08f, 1f);
@@ -508,7 +508,7 @@ public class DayNightController : MonoBehaviour
                 {
                     new GradientColorKey(new Color(0.12f, 0.15f, 0.26f), 0.00f),
                     new GradientColorKey(new Color(0.82f, 0.58f, 0.40f), 0.26f),
-                    new GradientColorKey(new Color(0.78f, 0.84f, 0.88f), 0.50f),
+                    new GradientColorKey(new Color(0.620f, 0.663f, 0.710f), 0.50f), // #9EA9B5 cool horizon perspective fog
                     new GradientColorKey(new Color(0.84f, 0.54f, 0.36f), 0.74f),
                     new GradientColorKey(new Color(0.12f, 0.15f, 0.26f), 1.00f)
                 },

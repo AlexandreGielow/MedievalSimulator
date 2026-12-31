@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Ore Smelter
   category: 0
-  icon: {fileID: 2800000, guid: efdee7c41c899e34ebcdd2d59c167375, type: 3}
+  icon: {fileID: 2800000, guid: 7af1432fdc836554182197b8866bdf5e, type: 3}
   description: Refines Iron Ore into Iron Ingots (2 Iron -> 2 Ingots) and grants +25% village ore mining speed.
   woodCost: 8
   stoneCost: 6

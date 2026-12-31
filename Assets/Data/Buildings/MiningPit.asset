@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Mining Pit
   category: 0
-  icon: {fileID: 2800000, guid: f951f6cf1c184de4eb2a92146fe72500, type: 3}
+  icon: {fileID: 2800000, guid: 993ef04b7afbd9a4197d4b32dec1aff0, type: 3}
   description: Must be placed on a Stone, Iron, or Gold deposit (10W 6S 50G). Turns the deposit into an unlimited mine.
   woodCost: 10
   stoneCost: 6

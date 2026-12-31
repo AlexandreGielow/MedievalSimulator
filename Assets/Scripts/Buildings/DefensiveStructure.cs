@@ -26,8 +26,11 @@ public class DefensiveStructure : MonoBehaviour
     public DefenseType defenseType = DefenseType.Wall;
     [Tooltip("0 = straight wall, 45 = 45-degree corner bend, 90 = 90-degree corner bend.")]
     public int wallCornerAngle = 0;
-    [Tooltip("Distance from pivot (0,0,0) to each wall snap port for corner pieces (default 2.0m = half of 4m wall).")]
+    [Tooltip("Distance from pivot (0,0,0) to each wall snap port for corner pieces.")]
     public float cornerArmLength = 2.0f;
+    // Temp corner visual: Watchtower until dedicated corner FBX lands
+    [Tooltip("Temp corner visual: uses Watchtower bastion mesh with deterministic 0/90/180/270 visual Y-rotation until dedicated corner FBX lands.")]
+    public bool useTempWatchtowerVisual = false;
     public int[] healthPerLevel = new int[] { 100, 200, 350 };
     public int maxHealth = 100;
     public int currentHealth = 100;
@@ -87,12 +90,16 @@ public class DefensiveStructure : MonoBehaviour
 
         if (defenseType == DefenseType.Tower)
         {
+            // Tuck tower snap ports slightly inward so the Watchtower embeds cleanly into wall lines/corners
+            // with its stair/ladder accessible from inside the walls.
+            float towerSnapW = Mathf.Max(0.45f, halfW - 0.50f);
+            float towerSnapD = Mathf.Max(0.45f, halfD - 0.50f);
             portPositions = new[]
             {
-                new Vector3( halfW, 0f, 0f),
-                new Vector3(-halfW, 0f, 0f),
-                new Vector3(0f, 0f,  halfD),
-                new Vector3(0f, 0f, -halfD)
+                new Vector3( towerSnapW, 0f, 0f),
+                new Vector3(-towerSnapW, 0f, 0f),
+                new Vector3(0f, 0f,  towerSnapD),
+                new Vector3(0f, 0f, -towerSnapD)
             };
             portOutwardDirs = new[]
             {
@@ -244,6 +251,25 @@ public class DefensiveStructure : MonoBehaviour
         SyncStatsFromLevel(false);
         ApplyGateState(isOpen, true);
         _initialized = true;
+    }
+
+    private void Start()
+    {
+        ApplyTempCornerVisualRotation();
+    }
+
+    private void ApplyTempCornerVisualRotation()
+    {
+        // Temp corner visual: Watchtower until dedicated corner FBX lands
+        if (!useTempWatchtowerVisual || !IsWallCorner) return;
+
+        Transform visual = transform.Find("BuildingVisual");
+        if (visual == null) return;
+
+        // Deterministic 0/90/180/270 rotation from world XZ so adjacent corner bastions vary
+        // identically across Single-Player, LAN Co-op, and F5/F9 save/load without shifting snap ports.
+        int step = Mathf.Abs(Mathf.RoundToInt(transform.position.x * 73f + transform.position.z * 137f)) % 4;
+        visual.localRotation = Quaternion.Euler(0f, step * 90f, 0f);
     }
 
     private void OnEnable()

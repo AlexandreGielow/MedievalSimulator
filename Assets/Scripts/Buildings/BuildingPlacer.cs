@@ -29,9 +29,10 @@ public class BuildingPlacer : MonoBehaviour
     [SerializeField] private float normalGridSnapStep = 0.5f;
     [SerializeField] private float overlapShrinkXZ = 0.14f;
     [SerializeField] private float mapHalfExtent = 96f;
-    [SerializeField] private float maxNormalBuildSlopeDegrees = 18f;
-    [SerializeField] private float maxDefenseBuildSlopeDegrees = 26f;
-    [SerializeField] private float maxFootprintHeightDelta = 1.6f;
+    [SerializeField] private float maxNormalBuildSlopeDegrees = 34f;
+    [SerializeField] private float maxDefenseBuildSlopeDegrees = 36f;
+    [SerializeField] private float maxFootprintHeightDelta = 3.5f;
+    [SerializeField] private float maxFoundationDrop = 3.5f;
     [SerializeField] private LayerMask overlapLayers = ~0;
     [SerializeField] private int maxDragWallSegments = 30;
 
@@ -43,6 +44,7 @@ public class BuildingPlacer : MonoBehaviour
     }
 
     private GameObject _ghostInstance;
+    private BuildingFoundation _ghostFoundation;
     private Renderer[] _ghostRenderers;
     private Material _ghostValidMat;
     private Material _ghostInvalidMat;
@@ -672,7 +674,26 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         Quaternion rotation = Quaternion.Euler(0f, targetYaw, 0f);
-        _ghostInstance.transform.SetPositionAndRotation(targetPos, rotation);
+
+        // Seat land buildings on the highest footprint corner (minus snug 0.12m embed) and preview the procedural stone foundation skirt.
+        if (BuildingFoundation.SupportsFoundation(ActiveBuilding))
+        {
+            BuildingFoundation.FoundationMetrics fm = BuildingFoundation.ComputeFoundationMetrics(targetPos, rotation, ActiveBuilding.footprintSize);
+            targetPos.y = fm.seatedY;
+            _ghostInstance.transform.SetPositionAndRotation(targetPos, rotation);
+
+            if (_ghostFoundation == null)
+            {
+                _ghostFoundation = _ghostInstance.GetComponent<BuildingFoundation>() ?? _ghostInstance.AddComponent<BuildingFoundation>();
+                _ghostFoundation.isGhostPreview = true;
+            }
+            _ghostFoundation.ConfigureAndBuild(ActiveBuilding.footprintSize, seatTransformToHighestCorner: false,
+                overrideMaterial: _isCurrentPlacementValid ? _ghostValidMat : _ghostInvalidMat);
+        }
+        else
+        {
+            _ghostInstance.transform.SetPositionAndRotation(targetPos, rotation);
+        }
 
         _isWithinBounds = Mathf.Abs(targetPos.x) <= mapHalfExtent && Mathf.Abs(targetPos.z) <= mapHalfExtent;
         _canAffordCurrent = ActiveBuilding.CanAfford(stockpileInventory);
@@ -684,6 +705,10 @@ public class BuildingPlacer : MonoBehaviour
 
         _isCurrentPlacementValid = _isWithinBounds && _canAffordCurrent && !_isInvalidWaterPlacement && !_isMissingMineralNode && !_isTooSteep && !_isBlockedByOverlap;
         ApplyGhostTint(_isCurrentPlacementValid);
+        if (_ghostFoundation != null)
+        {
+            _ghostFoundation.SetGhostMaterial(_isCurrentPlacementValid ? _ghostValidMat : _ghostInvalidMat);
+        }
     }
 
     private bool TrySnapDefensivePiece(Vector3 cursorPoint, float userYaw, bool disableSnap, out Vector3 snappedPos, out float snappedYaw)
@@ -928,9 +953,23 @@ public class BuildingPlacer : MonoBehaviour
         if (ActiveBuilding != null)
         {
             ClearOverlappingTrees(spawnPos, spawnRot, ActiveBuilding.footprintSize);
+            if (BuildingFoundation.SupportsFoundation(ActiveBuilding))
+            {
+                BuildingFoundation.FoundationMetrics fm = BuildingFoundation.ComputeFoundationMetrics(spawnPos, spawnRot, ActiveBuilding.footprintSize);
+                spawnPos.y = fm.seatedY;
+            }
         }
         GameObject placed = Instantiate(ActiveBuilding.prefab, spawnPos, spawnRot, buildingsParent);
         placed.name = ActiveBuilding.buildingName;
+
+        // Build procedural stone foundation skirt BEFORE ConstructionSite initializes so it reveals smoothly from the ground up!
+        if (BuildingFoundation.SupportsFoundation(ActiveBuilding))
+        {
+            BuildingFoundation foundation = placed.GetComponent<BuildingFoundation>();
+            if (foundation == null) foundation = placed.AddComponent<BuildingFoundation>();
+            foundation.isGhostPreview = false;
+            foundation.ConfigureAndBuild(ActiveBuilding.footprintSize, seatTransformToHighestCorner: false);
+        }
 
         EntityLevel entityLevel = placed.GetComponent<EntityLevel>();
         if (entityLevel == null)
@@ -1170,9 +1209,9 @@ public class BuildingPlacer : MonoBehaviour
             if (h > maxY) maxY = h;
         }
 
-        float allowedDelta = definition.category == BuildingCategory.Defense
-            ? maxFootprintHeightDelta * 1.25f
-            : maxFootprintHeightDelta;
+        float allowedDelta = Mathf.Max(maxFoundationDrop, definition.category == BuildingCategory.Defense
+            ? maxFootprintHeightDelta * 1.15f
+            : maxFootprintHeightDelta);
 
         return (maxY - minY) > allowedDelta;
     }
@@ -1220,16 +1259,19 @@ public class BuildingPlacer : MonoBehaviour
                 continue;
             }
 
-            // Allow wall/corner end-posts to interlock cleanly at 45° and 90° corners without blocking,
-            // while still blocking walls stacked directly on top of an existing wall center.
-            if (placingWallOrCorner)
+            // Allow wall/corner/tower joints to interlock cleanly at 45° and 90° corners without blocking,
+            // while still blocking structures stacked directly on top of an existing center.
+            if (ghostDefense != null && (ghostDefense.defenseType == DefenseType.Wall || ghostDefense.defenseType == DefenseType.Tower))
             {
                 DefensiveStructure hitDefense = col.GetComponentInParent<DefensiveStructure>();
-                if (hitDefense != null && hitDefense.defenseType == DefenseType.Wall)
+                if (hitDefense != null && (hitDefense.defenseType == DefenseType.Wall || hitDefense.defenseType == DefenseType.Tower))
                 {
                     Vector3 delta = hitDefense.transform.position - position;
                     delta.y = 0f;
-                    float minCenterDist = (ghostDefense.IsWallCorner || hitDefense.IsWallCorner) ? 1.45f : 2.15f;
+                    bool involvesTower = ghostDefense.defenseType == DefenseType.Tower || hitDefense.defenseType == DefenseType.Tower;
+                    float minCenterDist = involvesTower
+                        ? 1.55f
+                        : ((ghostDefense.IsWallCorner || hitDefense.IsWallCorner) ? 1.45f : 2.15f);
                     if (delta.sqrMagnitude >= minCenterDist * minCenterDist)
                     {
                         continue;

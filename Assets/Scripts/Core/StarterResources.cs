@@ -66,7 +66,11 @@ public class StarterResources : MonoBehaviour
         Inventory existing = VillageStockpile.ResolveMainInventory();
         if (existing != null)
         {
+#if UNITY_EDITOR
+            FillAllResourcesForEditor(existing);
+#else
             ApplyExactAmounts(existing, _pendingWood, _pendingStone, _pendingIron, _pendingFood, _pendingGold);
+#endif
             _hasPendingNewGameOverride = false;
             if (sr != null) sr._hasSeeded = true;
         }
@@ -99,6 +103,18 @@ public class StarterResources : MonoBehaviour
         {
             return;
         }
+
+#if UNITY_EDITOR
+        FillAllResourcesForEditor(targetInventory);
+        _hasPendingNewGameOverride = false;
+        StarterResources editorSr = Instance != null ? Instance : FindAnyObjectByType<StarterResources>();
+        if (editorSr != null)
+        {
+            editorSr.stockpileInventory = targetInventory;
+            editorSr._hasSeeded = true;
+        }
+        return;
+#endif
 
         if (_hasPendingNewGameOverride)
         {
@@ -154,6 +170,11 @@ public class StarterResources : MonoBehaviour
             return;
         }
 
+#if UNITY_EDITOR
+        FillAllResourcesForEditor(targetInventory);
+        return;
+#endif
+
         int totalNeeded = startingWood + startingStone + startingIron + startingFood + startingGold;
         if (targetInventory.maxCapacity < totalNeeded)
         {
@@ -182,4 +203,23 @@ public class StarterResources : MonoBehaviour
         if (target > cur) inv.Add(type, target - cur);
         else if (cur > target) inv.Remove(type, cur - target);
     }
+
+#if UNITY_EDITOR
+    private static void FillAllResourcesForEditor(Inventory inv)
+    {
+        if (inv == null) return;
+        const int editorAmount = 999;
+        var allTypes = (ResourceType[])System.Enum.GetValues(typeof(ResourceType));
+        int requiredCapacity = Mathf.Max(50000, allTypes.Length * editorAmount + 5000);
+        if (inv.maxCapacity < requiredCapacity)
+        {
+            inv.maxCapacity = requiredCapacity;
+        }
+
+        for (int i = 0; i < allTypes.Length; i++)
+        {
+            SetAmount(inv, allTypes[i], editorAmount);
+        }
+    }
+#endif
 }

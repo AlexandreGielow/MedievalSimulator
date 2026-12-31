@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Fisherman's Hut
   category: 0
-  icon: {fileID: 2800000, guid: 6c34afcc52497744fb7d7940b95b775e, type: 3}
+  icon: {fileID: 2800000, guid: febc5a19b1fce8849bdf0df00263dae3, type: 3}
   description: Must be placed along a pond or river bank. Assigned Fishermen catch Fish (Food) for your village and unlock the 4th Food Variety bonus.
   woodCost: 8
   stoneCost: 4

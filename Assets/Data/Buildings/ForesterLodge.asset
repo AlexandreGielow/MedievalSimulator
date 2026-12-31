@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Forester's Lodge
   category: 0
-  icon: {fileID: 2800000, guid: a5dc9659d4d0ee849a3a30f0ac50c177, type: 3}
+  icon: {fileID: 2800000, guid: dd06e24c45d3d3448b70aa7491225e3f, type: 3}
   description: Assigned Foresters automatically plant Tree Saplings in open ground nearby so your village never runs out of timber.
   woodCost: 6
   stoneCost: 2

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Stonecutter
   category: 0
-  icon: {fileID: 2800000, guid: 0e435699b92786c41bad5351e45dfd38, type: 3}
+  icon: {fileID: 2800000, guid: 96d5d85bbd1642c478d8454c0712e3f0, type: 3}
   description: Dresses raw Stone into Cut Stone blocks (2 Stone -> 2 Cut Stone) for Stone Walls and Lv. 2+ building upgrades.
   woodCost: 6
   stoneCost: 4

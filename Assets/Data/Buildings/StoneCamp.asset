@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Mining Camp
   category: 0
-  icon: {fileID: 2800000, guid: 427e19267c2781d43ad7d73879f4b974, type: 3}
+  icon: {fileID: 2800000, guid: 02583b62a7cd70744845b8e9f73701d6, type: 3}
   description: Broad mining camp that extracts Stone, Iron Ore, and Gold Ore from nearby rocks and veins.
   woodCost: 5
   stoneCost: 0

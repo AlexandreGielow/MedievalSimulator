@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Livestock Pasture
   category: 0
-  icon: {fileID: 2800000, guid: b8cb452f13b5c1d42b849063564d60e7, type: 3}
+  icon: {fileID: 2800000, guid: b3d73d3919c81344e882fd0eb8a535cd, type: 3}
   description: Fenced grazing paddock steadily producing Meat for food variety.
   woodCost: 8
   stoneCost: 4

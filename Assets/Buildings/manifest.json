@@ -1,6 +1,6 @@
 {
   "created_at": "2026-12-31T01:06:35+00:00",
-  "updated_at": "2026-12-31T16:32:55.633429+00:00",
+  "updated_at": "2026-12-31T19:38:36.851514+00:00",
   "buildings": {
     "house_lv1": {
       "source_image": "BuildingReferences/house_lv1.jpg",
@@ -383,6 +383,193 @@
         "Assets/Buildings/trading_post/trading_post_normal.png"
       ],
       "completed_at": "2026-12-31T16:32:55.633409+00:00"
+    },
+    "granary": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T18:49:05.823229+00:00",
+      "source_image": "BuildingReferences/Processed/granary.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T18:49:25.795299+00:00",
+      "image_to_3d_task_id": "01a2cd6f-75d3-73a4-9619-511cae9ef2af",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cd70-b85d-7583-8c09-ff0eb0c016fd",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/granary/granary.fbx",
+        "Assets/Buildings/granary/granary_base_color.png",
+        "Assets/Buildings/granary/granary_normal.png"
+      ],
+      "completed_at": "2026-12-31T18:51:20.498133+00:00"
+    },
+    "bakery_mill": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T19:24:08.230665+00:00",
+      "source_image": "BuildingReferences/bakery_mill.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:24:46.162317+00:00",
+      "image_to_3d_task_id": "01a2cd8f-d019-76a5-b4d7-e707483aab5e",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cd91-1477-74b9-a1d1-c2279876311e",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/bakery_mill/bakery_mill.fbx",
+        "Assets/Buildings/bakery_mill/bakery_mill_base_color.png",
+        "Assets/Buildings/bakery_mill/bakery_mill_normal.png"
+      ],
+      "completed_at": "2026-12-31T19:26:48.808640+00:00"
+    },
+    "farm_field": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T19:24:08.258922+00:00"
+    },
+    "fishermans_hut": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T19:24:08.286791+00:00",
+      "source_image": "BuildingReferences/fishermans_hut.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:26:48.810238+00:00",
+      "image_to_3d_task_id": "01a2cd91-aef8-7013-9fad-6ae089c807d7",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cd93-1e21-77b0-ae89-02fb8ef13d19",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/fishermans_hut/fishermans_hut.fbx",
+        "Assets/Buildings/fishermans_hut/fishermans_hut_base_color.png",
+        "Assets/Buildings/fishermans_hut/fishermans_hut_normal.png"
+      ],
+      "completed_at": "2026-12-31T19:28:54.841396+00:00"
+    },
+    "foresters_lodge": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T19:24:08.302811+00:00",
+      "source_image": "BuildingReferences/foresters_lodge.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:28:54.843850+00:00",
+      "image_to_3d_task_id": "01a2cd93-9b21-758b-be49-19a053e0470f",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cd94-8eb5-7052-949e-1a42bbc0aef8",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/foresters_lodge/foresters_lodge.fbx",
+        "Assets/Buildings/foresters_lodge/foresters_lodge_base_color.png",
+        "Assets/Buildings/foresters_lodge/foresters_lodge_normal.png"
+      ],
+      "completed_at": "2026-12-31T19:30:29.237371+00:00"
+    },
+    "livestock_pasture": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T19:24:08.328086+00:00",
+      "source_image": "BuildingReferences/livestock_pasture.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:30:29.239433+00:00",
+      "image_to_3d_task_id": "01a2cd95-0bdd-71dc-a815-72cc14456d72",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cd95-ff76-717c-aeba-97d71e615699",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/livestock_pasture/livestock_pasture.fbx",
+        "Assets/Buildings/livestock_pasture/livestock_pasture_base_color.png",
+        "Assets/Buildings/livestock_pasture/livestock_pasture_normal.png"
+      ],
+      "completed_at": "2026-12-31T19:31:53.349654+00:00"
+    },
+    "mining_camp": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T19:24:08.347045+00:00",
+      "source_image": "BuildingReferences/mining_camp.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:31:53.351970+00:00",
+      "image_to_3d_task_id": "01a2cd96-544a-7545-b943-cb1a0852c9be",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cd97-bf63-7710-95bc-1859154446bc",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/mining_camp/mining_camp.fbx",
+        "Assets/Buildings/mining_camp/mining_camp_base_color.png",
+        "Assets/Buildings/mining_camp/mining_camp_normal.png"
+      ],
+      "completed_at": "2026-12-31T19:34:08.478845+00:00"
+    },
+    "mining_pit": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T19:24:08.370280+00:00",
+      "source_image": "BuildingReferences/mining_pit.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:34:08.479997+00:00",
+      "image_to_3d_task_id": "01a2cd98-6462-757f-bf48-830a6a43ee18",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cd99-592a-701f-a480-88e3c31fd45f",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/mining_pit/mining_pit.fbx",
+        "Assets/Buildings/mining_pit/mining_pit_base_color.png",
+        "Assets/Buildings/mining_pit/mining_pit_normal.png"
+      ],
+      "completed_at": "2026-12-31T19:35:43.172750+00:00"
+    },
+    "ore_smelter": {
+      "error": "<urlopen error [Errno 11001] getaddrinfo failed>",
+      "failed_at": "2026-12-31T19:24:08.404400+00:00",
+      "source_image": "BuildingReferences/ore_smelter.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:35:43.174849+00:00",
+      "image_to_3d_task_id": "01a2cd99-d60f-753d-8dfa-062e2e2b0f71",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2cd9a-cb82-7195-963d-8922d9a7080b",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/ore_smelter/ore_smelter.fbx",
+        "Assets/Buildings/ore_smelter/ore_smelter_base_color.png",
+        "Assets/Buildings/ore_smelter/ore_smelter_normal.png"
+      ],
+      "completed_at": "2026-12-31T19:37:07.716276+00:00"
+    },
+    "sawpit": {
+      "error": "HTTP 402 Payment Required on POST https://api.meshy.ai/openapi/v1/remesh: {\"message\":\"Insufficient funds. Upgrade your plan for more monthly credits, or buy a credit pack: https://www.meshy.ai/settings/subscription?utm_source=api\\u0026utm_medium=insufficient_credits\"}",
+      "failed_at": "2026-12-31T19:38:31.562785+00:00",
+      "source_image": "BuildingReferences/sawpit.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:37:07.718645+00:00",
+      "image_to_3d_task_id": "01a2cd9b-2051-74b2-91ae-982d925410db",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35
+    },
+    "stonecutter": {
+      "error": "HTTP 402 Payment Required on POST https://api.meshy.ai/openapi/v2/image-to-3d: {\"type\":\"insufficient_credits\",\"code\":\"insufficient_credits\",\"message\":\"Insufficient funds. Upgrade your plan for more monthly credits, or buy a credit pack: https://www.meshy.ai/settings/subscription?utm_source=api\\u0026utm_medium=insufficient_credits\",\"doc_url\":null}",
+      "failed_at": "2026-12-31T19:38:33.357749+00:00",
+      "source_image": "BuildingReferences/stonecutter.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:38:31.563786+00:00"
+    },
+    "tailor_tannery": {
+      "error": "HTTP 402 Payment Required on POST https://api.meshy.ai/openapi/v2/image-to-3d: {\"type\":\"insufficient_credits\",\"code\":\"insufficient_credits\",\"message\":\"Insufficient funds. Upgrade your plan for more monthly credits, or buy a credit pack: https://www.meshy.ai/settings/subscription?utm_source=api\\u0026utm_medium=insufficient_credits\",\"doc_url\":null}",
+      "failed_at": "2026-12-31T19:38:34.991559+00:00",
+      "source_image": "BuildingReferences/tailor_tannery.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:38:33.360908+00:00"
+    },
+    "woodcutter": {
+      "error": "HTTP 402 Payment Required on POST https://api.meshy.ai/openapi/v2/image-to-3d: {\"type\":\"insufficient_credits\",\"code\":\"insufficient_credits\",\"message\":\"Insufficient funds. Upgrade your plan for more monthly credits, or buy a credit pack: https://www.meshy.ai/settings/subscription?utm_source=api\\u0026utm_medium=insufficient_credits\",\"doc_url\":null}",
+      "failed_at": "2026-12-31T19:38:36.851492+00:00",
+      "source_image": "BuildingReferences/woodcutter.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T19:38:34.994250+00:00"
     }
   }
 }

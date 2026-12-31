@@ -108,6 +108,19 @@ public class LandmarkInfo : MonoBehaviour
     {
         ResolveStockpile();
         ApplyLevelEffects();
+
+        // Deterministically restore/generate procedural stone foundation skirt for placed/loaded buildings on sloped terrain.
+        if (isPlacedBuilding && GetComponent<BridgeStructure>() == null && GetComponent<MiningPitBuilding>() == null)
+        {
+            BuildingFoundation bf = GetComponent<BuildingFoundation>();
+            if (bf == null)
+            {
+                bf = gameObject.AddComponent<BuildingFoundation>();
+                BoxCollider box = GetComponent<BoxCollider>();
+                if (box != null) bf.footprintSize = box.size;
+                bf.RebuildFoundation(seatTransformToHighestCorner: false);
+            }
+        }
     }
 
     private void OnDisable()
