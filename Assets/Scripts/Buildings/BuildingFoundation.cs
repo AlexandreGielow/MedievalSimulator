@@ -138,16 +138,19 @@ public class BuildingFoundation : MonoBehaviour
 
         if (!_skirtGo.activeSelf) _skirtGo.SetActive(true);
 
+        // Measure actual visual footprint XZ when available so the stone skirt hugs the building's real stone base snugly.
+        Vector3 effectiveFootprint = ResolveVisualFootprint(footprintSize);
+
         // Compute skirt height relative to the building's actual transform.position.y so saved/seated heights always reach minHeight - 0.50m.
-        float actualHeight = Mathf.Max(0.45f, (transform.position.y + 0.06f) - (m.minHeight - DownhillExtraDepth));
-        float w = Mathf.Max(0.5f, footprintSize.x * FootprintInsetRatio);
-        float d = Mathf.Max(0.5f, footprintSize.z * FootprintInsetRatio);
+        float actualHeight = Mathf.Max(0.45f, (transform.position.y + 0.08f) - (m.minHeight - DownhillExtraDepth));
+        float w = Mathf.Max(0.5f, effectiveFootprint.x * FootprintInsetRatio);
+        float d = Mathf.Max(0.5f, effectiveFootprint.z * FootprintInsetRatio);
 
         Vector3 dims = new Vector3(w, actualHeight, d);
         if ((dims - _lastBuiltDims).sqrMagnitude > 0.0004f || _skirtMesh == null)
         {
             _lastBuiltDims = dims;
-            BuildAutoTiledBoxMesh(w, actualHeight, d, topLocalY: 0.06f);
+            BuildAutoTiledBoxMesh(w, actualHeight, d, topLocalY: 0.08f);
             _skirtMf.sharedMesh = _skirtMesh;
         }
 
@@ -184,8 +187,10 @@ public class BuildingFoundation : MonoBehaviour
             _skirtGo.transform.localScale = Vector3.one;
         }
 
-        _skirtMf = _skirtGo.GetComponent<MeshFilter>() ?? _skirtGo.AddComponent<MeshFilter>();
-        _skirtMr = _skirtGo.GetComponent<MeshRenderer>() ?? _skirtGo.AddComponent<MeshRenderer>();
+        _skirtMf = _skirtGo.GetComponent<MeshFilter>();
+        if (_skirtMf == null) _skirtMf = _skirtGo.AddComponent<MeshFilter>();
+        _skirtMr = _skirtGo.GetComponent<MeshRenderer>();
+        if (_skirtMr == null) _skirtMr = _skirtGo.AddComponent<MeshRenderer>();
         _skirtMr.shadowCastingMode = isGhostPreview ? ShadowCastingMode.Off : ShadowCastingMode.On;
         _skirtMr.receiveShadows = !isGhostPreview;
     }
@@ -246,13 +251,14 @@ public class BuildingFoundation : MonoBehaviour
             new Vector2(0f, 0f), new Vector2(uW, 0f), new Vector2(uW, uD), new Vector2(0f, uD)
         };
 
+        // Unity left-handed CW winding viewed from outside each face so all 4 side walls + top face outward!
         int[] tris =
         {
-            0, 2, 1, 0, 3, 2,       // Front
-            4, 6, 5, 4, 7, 6,       // Back
-            8, 10, 9, 8, 11, 10,    // Left
-            12, 14, 13, 12, 15, 14, // Right
-            16, 18, 17, 16, 19, 18  // Top
+            0, 1, 2, 0, 2, 3,       // Front (+Z)
+            4, 5, 6, 4, 6, 7,       // Back (-Z)
+            8, 9, 10, 8, 10, 11,    // Left (-X)
+            12, 13, 14, 12, 14, 15, // Right (+X)
+            16, 17, 18, 16, 18, 19  // Top (+Y)
         };
 
         _skirtMesh.vertices = verts;
@@ -260,6 +266,19 @@ public class BuildingFoundation : MonoBehaviour
         _skirtMesh.uv = uvs;
         _skirtMesh.triangles = tris;
         _skirtMesh.RecalculateBounds();
+    }
+
+    private Vector3 ResolveVisualFootprint(Vector3 fallback)
+    {
+        BoxCollider box = GetComponent<BoxCollider>();
+        if (box != null && box.size.x > 0.5f && box.size.z > 0.5f)
+        {
+            return new Vector3(
+                Mathf.Max(fallback.x, box.size.x),
+                Mathf.Max(fallback.y, box.size.y),
+                Mathf.Max(fallback.z, box.size.z));
+        }
+        return fallback;
     }
 
     public static Material GetOrCreateFoundationMaterial()

@@ -45,6 +45,11 @@ public class BuildingPlacer : MonoBehaviour
 
     private GameObject _ghostInstance;
     private BuildingFoundation _ghostFoundation;
+    private GameObject _ghostDirectionArrow;
+    private Renderer _ghostArrowRenderer;
+    private Material _arrowValidMat;
+    private Material _arrowInvalidMat;
+    private Mesh _arrowMesh;
     private Renderer[] _ghostRenderers;
     private Material _ghostValidMat;
     private Material _ghostInvalidMat;
@@ -85,6 +90,12 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         Instance = this;
+
+        // Upgrade legacy serialized scene slope limits so hillside building with stone foundation skirts works immediately.
+        if (maxNormalBuildSlopeDegrees < 34f) maxNormalBuildSlopeDegrees = 34f;
+        if (maxDefenseBuildSlopeDegrees < 36f) maxDefenseBuildSlopeDegrees = 36f;
+        if (maxFootprintHeightDelta < 3.5f) maxFootprintHeightDelta = 3.5f;
+        if (maxFoundationDrop < 3.5f) maxFoundationDrop = 3.5f;
         ResolveReferences();
         CreateGhostMaterials();
     }
@@ -673,6 +684,27 @@ public class BuildingPlacer : MonoBehaviour
             }
         }
 
+        // Auto-orient non-defense land buildings so their front door (+Z) faces the uphill/ground-touching side on slopes
+        // (until the player manually rotates with Q/E/R or Scroll).
+        if (!_hasManualBridgeRotation &&
+            BuildingFoundation.SupportsFoundation(ActiveBuilding) &&
+            ActiveBuilding.category != BuildingCategory.Defense &&
+            !ActiveBuilding.requiresWaterBank)
+        {
+            float sampleR = Mathf.Clamp(Mathf.Max(ActiveBuilding.footprintSize.x, ActiveBuilding.footprintSize.z) * 0.5f, 1.5f, 6f);
+            float hPx = TerrainUtility.SampleHeight(targetPos + Vector3.right * sampleR);
+            float hNx = TerrainUtility.SampleHeight(targetPos - Vector3.right * sampleR);
+            float hPz = TerrainUtility.SampleHeight(targetPos + Vector3.forward * sampleR);
+            float hNz = TerrainUtility.SampleHeight(targetPos - Vector3.forward * sampleR);
+            Vector2 uphill = new Vector2(hPx - hNx, hPz - hNz);
+            if (uphill.magnitude > 0.22f)
+            {
+                float uphillYaw = Mathf.Atan2(uphill.x, uphill.y) * Mathf.Rad2Deg;
+                targetYaw = Mathf.Repeat(Mathf.Round(uphillYaw / 15f) * 15f, 360f);
+                _currentYaw = targetYaw;
+            }
+        }
+
         Quaternion rotation = Quaternion.Euler(0f, targetYaw, 0f);
 
         // Seat land buildings on the highest footprint corner (minus snug 0.12m embed) and preview the procedural stone foundation skirt.
@@ -684,7 +716,8 @@ public class BuildingPlacer : MonoBehaviour
 
             if (_ghostFoundation == null)
             {
-                _ghostFoundation = _ghostInstance.GetComponent<BuildingFoundation>() ?? _ghostInstance.AddComponent<BuildingFoundation>();
+                _ghostFoundation = _ghostInstance.GetComponent<BuildingFoundation>();
+                if (_ghostFoundation == null) _ghostFoundation = _ghostInstance.AddComponent<BuildingFoundation>();
                 _ghostFoundation.isGhostPreview = true;
             }
             _ghostFoundation.ConfigureAndBuild(ActiveBuilding.footprintSize, seatTransformToHighestCorner: false,
@@ -709,6 +742,83 @@ public class BuildingPlacer : MonoBehaviour
         {
             _ghostFoundation.SetGhostMaterial(_isCurrentPlacementValid ? _ghostValidMat : _ghostInvalidMat);
         }
+        UpdateGhostDirectionArrow(targetPos, rotation, _isCurrentPlacementValid);
+    }
+
+    private void UpdateGhostDirectionArrow(Vector3 ghostPos, Quaternion ghostRot, bool valid)
+    {
+        if (ActiveBuilding == null || _ghostInstance == null)
+        {
+            if (_ghostDirectionArrow != null) _ghostDirectionArrow.SetActive(false);
+            return;
+        }
+
+        if (_ghostDirectionArrow == null)
+        {
+            _ghostDirectionArrow = new GameObject("__PlacementDirectionArrow");
+            MeshFilter mf = _ghostDirectionArrow.AddComponent<MeshFilter>();
+            if (_arrowMesh == null) _arrowMesh = BuildFlatArrowMesh();
+            mf.sharedMesh = _arrowMesh;
+
+            _ghostArrowRenderer = _ghostDirectionArrow.AddComponent<MeshRenderer>();
+            _ghostArrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _ghostArrowRenderer.receiveShadows = false;
+
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            if (_arrowValidMat == null)
+            {
+                _arrowValidMat = new Material(unlit);
+                _arrowValidMat.SetColor("_BaseColor", new Color(0.98f, 0.86f, 0.24f, 1f));
+                _arrowValidMat.SetColor("_Color", new Color(0.98f, 0.86f, 0.24f, 1f));
+            }
+            if (_arrowInvalidMat == null)
+            {
+                _arrowInvalidMat = new Material(unlit);
+                _arrowInvalidMat.SetColor("_BaseColor", new Color(0.94f, 0.26f, 0.22f, 1f));
+                _arrowInvalidMat.SetColor("_Color", new Color(0.94f, 0.26f, 0.22f, 1f));
+            }
+        }
+
+        _ghostDirectionArrow.SetActive(true);
+        // Position arrow just outside the front door (+Z) for buildings, or facing outside (+Z) for walls/defenses.
+        float forwardOffset = Mathf.Max(1.0f, ActiveBuilding.footprintSize.z * 0.5f + 0.85f);
+        Vector3 arrowWorld = ghostPos + (ghostRot * Vector3.forward) * forwardOffset;
+        arrowWorld.y = Mathf.Max(ghostPos.y, TerrainUtility.SampleHeight(arrowWorld)) + 0.22f;
+
+        _ghostDirectionArrow.transform.SetPositionAndRotation(arrowWorld, ghostRot);
+        if (_ghostArrowRenderer != null)
+        {
+            _ghostArrowRenderer.sharedMaterial = valid ? _arrowValidMat : _arrowInvalidMat;
+        }
+    }
+
+    private static Mesh BuildFlatArrowMesh()
+    {
+        Mesh m = new Mesh { name = "PlacementDirectionArrowMesh" };
+        // Flat horizontal arrow pointing along +Z (length ~1.4m, head width ~0.95m).
+        Vector3[] verts =
+        {
+            // Shaft (0..3)
+            new Vector3(-0.18f, 0f, -0.45f),
+            new Vector3( 0.18f, 0f, -0.45f),
+            new Vector3( 0.18f, 0f,  0.22f),
+            new Vector3(-0.18f, 0f,  0.22f),
+            // Arrowhead triangle (4..6)
+            new Vector3(-0.50f, 0f,  0.22f),
+            new Vector3( 0.50f, 0f,  0.22f),
+            new Vector3( 0.00f, 0f,  0.95f)
+        };
+        // CW winding viewed from +Y so both shaft and arrowhead face straight up toward the RTS camera.
+        int[] tris =
+        {
+            0, 3, 2, 0, 2, 1,
+            4, 6, 5
+        };
+        m.vertices = verts;
+        m.triangles = tris;
+        m.RecalculateNormals();
+        m.RecalculateBounds();
+        return m;
     }
 
     private bool TrySnapDefensivePiece(Vector3 cursorPoint, float userYaw, bool disableSnap, out Vector3 snappedPos, out float snappedYaw)
@@ -1497,11 +1607,18 @@ public class BuildingPlacer : MonoBehaviour
     {
         DestroyAllDragGhosts();
 
+        if (_ghostDirectionArrow != null)
+        {
+            Destroy(_ghostDirectionArrow);
+            _ghostDirectionArrow = null;
+            _ghostArrowRenderer = null;
+        }
         if (_ghostInstance != null)
         {
             Destroy(_ghostInstance);
             _ghostInstance = null;
         }
+        _ghostFoundation = null;
 
         _ghostRenderers = null;
     }
