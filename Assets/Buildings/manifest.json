@@ -1,0 +1,163 @@
+{
+  "created_at": "2026-12-31T01:06:35+00:00",
+  "updated_at": "2026-12-31T01:22:01.571393+00:00",
+  "buildings": {
+    "house_lv1": {
+      "source_image": "BuildingReferences/house_lv1.jpg",
+      "target_polycount": 5000,
+      "image_to_3d_task_id": "01a2c9a2-6a32-7269-af50-7d26df203604",
+      "image_to_3d_credits": 35,
+      "started_at": "2026-12-31T01:07:53.209407+00:00",
+      "error": "HTTP 404 Not Found on GET https://api.meshy.ai/openapi/v2/image-to-3d/01a2c9a2-6a32-7269-af50-7d26df203604: {\"type\":\"not_found\",\"code\":\"route_not_found\",\"message\":\"This route doesn't exist on v2. To read a task, use GET /openapi/v2/tasks/{id}.\",\"doc_url\":null}",
+      "failed_at": "2026-12-31T01:07:34.774743+00:00",
+      "image_to_3d_status": "SUCCEEDED",
+      "remesh_task_id": "01a2c9a3-9e4b-76a2-b37e-9a0585c8f544",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "BuildingModels3D/house_lv1/house_lv1.fbx",
+        "BuildingModels3D/house_lv1/house_lv1_base_color.png",
+        "BuildingModels3D/house_lv1/house_lv1_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:08:45.347220+00:00"
+    },
+    "well": {
+      "source_image": "BuildingReferences/well.jpg",
+      "target_polycount": 5000,
+      "image_to_3d_task_id": "01a2c9a2-704c-7162-92fb-d2c17efac261",
+      "image_to_3d_credits": 35,
+      "started_at": "2026-12-31T01:08:45.347868+00:00",
+      "error": "HTTP 404 Not Found on GET https://api.meshy.ai/openapi/v2/image-to-3d/01a2c9a2-704c-7162-92fb-d2c17efac261: {\"type\":\"not_found\",\"code\":\"route_not_found\",\"message\":\"This route doesn't exist on v2. To read a task, use GET /openapi/v2/tasks/{id}.\",\"doc_url\":null}",
+      "failed_at": "2026-12-31T01:07:34.891600+00:00",
+      "image_to_3d_status": "SUCCEEDED",
+      "remesh_task_id": "01a2c9a4-69f7-70c0-b28b-41c46e6236fd",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "BuildingModels3D/well/well.fbx",
+        "BuildingModels3D/well/well_base_color.png",
+        "BuildingModels3D/well/well_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:09:27.405123+00:00"
+    },
+    "blacksmith": {
+      "source_image": "BuildingReferences/blacksmith.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T01:10:07.263816+00:00",
+      "image_to_3d_task_id": "01a2c9a5-a9e5-71eb-84e3-f7424e5b4099",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2c9a6-9d8a-7604-91af-d4d084573fed",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/blacksmith/blacksmith.fbx",
+        "Assets/Buildings/blacksmith/blacksmith_base_color.png",
+        "Assets/Buildings/blacksmith/blacksmith_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:11:31.533198+00:00"
+    },
+    "house_lv2": {
+      "source_image": "BuildingReferences/house_lv2.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T01:11:31.535089+00:00",
+      "image_to_3d_task_id": "01a2c9a6-f2c4-705b-99ef-eb2877041dc3",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2c9a8-5cae-7069-a96c-715d67fe7c0e",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/house_lv2/house_lv2.fbx",
+        "Assets/Buildings/house_lv2/house_lv2_base_color.png",
+        "Assets/Buildings/house_lv2/house_lv2_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:13:26.336999+00:00"
+    },
+    "house_lv3": {
+      "source_image": "BuildingReferences/house_lv3.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T01:13:26.338986+00:00",
+      "image_to_3d_task_id": "01a2c9a8-b384-720e-9487-f45e29e30b1f",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2c9aa-1fe2-728f-af3f-8bad51e85c4f",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/house_lv3/house_lv3.fbx",
+        "Assets/Buildings/house_lv3/house_lv3_base_color.png",
+        "Assets/Buildings/house_lv3/house_lv3_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:15:31.768397+00:00"
+    },
+    "keep_lv2": {
+      "source_image": "BuildingReferences/keep_lv2.jpg",
+      "target_polycount": 10000,
+      "started_at": "2026-12-31T01:15:31.769478+00:00",
+      "image_to_3d_task_id": "01a2c9aa-9d2f-765d-bc6d-ba3846a045af",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2c9ab-b9f2-77ff-9fe2-8d751083c272",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/keep_lv2/keep_lv2.fbx",
+        "Assets/Buildings/keep_lv2/keep_lv2_base_color.png",
+        "Assets/Buildings/keep_lv2/keep_lv2_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:17:27.062259+00:00"
+    },
+    "keep_lv3": {
+      "source_image": "BuildingReferences/keep_lv3.jpg",
+      "target_polycount": 10000,
+      "started_at": "2026-12-31T01:17:27.063721+00:00",
+      "image_to_3d_task_id": "01a2c9ac-5f97-76f9-a8b6-b078cc3df6ef",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2c9ad-54f8-7708-a62a-7487105614f8",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/keep_lv3/keep_lv3.fbx",
+        "Assets/Buildings/keep_lv3/keep_lv3_base_color.png",
+        "Assets/Buildings/keep_lv3/keep_lv3_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:18:52.587149+00:00"
+    },
+    "storage_house_lv1": {
+      "source_image": "BuildingReferences/storage_house_lv1.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T01:18:52.588382+00:00",
+      "image_to_3d_task_id": "01a2c9ad-adb1-77bc-9e62-2fab2adee91a",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2c9ae-ca1f-755c-8a87-1f8d9e5028f2",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/storage_house_lv1/storage_house_lv1.fbx",
+        "Assets/Buildings/storage_house_lv1/storage_house_lv1_base_color.png",
+        "Assets/Buildings/storage_house_lv1/storage_house_lv1_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:20:27.235497+00:00"
+    },
+    "storage_house_lv2": {
+      "source_image": "BuildingReferences/storage_house_lv2.jpg",
+      "target_polycount": 5000,
+      "started_at": "2026-12-31T01:20:27.236698+00:00",
+      "image_to_3d_task_id": "01a2c9af-1f56-771e-a291-5fac3fb96a9f",
+      "image_to_3d_status": "SUCCEEDED",
+      "image_to_3d_credits": 35,
+      "remesh_task_id": "01a2c9b0-12d9-76c4-aee9-79bae5d1507c",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "Assets/Buildings/storage_house_lv2/storage_house_lv2.fbx",
+        "Assets/Buildings/storage_house_lv2/storage_house_lv2_base_color.png",
+        "Assets/Buildings/storage_house_lv2/storage_house_lv2_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:22:01.571376+00:00"
+    }
+  }
+}

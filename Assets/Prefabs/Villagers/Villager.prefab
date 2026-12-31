@@ -13735,7 +13735,7 @@ MonoBehaviour:
   armorTier: 0
   horseMountAnchor: {fileID: 3691593128299084866}
   shieldAnchor: {fileID: 1863237676847654448}
-  shieldVisualPrefab: {fileID: 8302023129695973477, guid: 996381655a13fc44786a42408b1bca3a, type: 3}
+  shieldVisualPrefab: {fileID: 4424153433992448428, guid: e0c290ee0bf10154b9134a9624716c13, type: 3}
   factionId: 0
   isDynamicallySpawned: 0
   assignedHouseId: 

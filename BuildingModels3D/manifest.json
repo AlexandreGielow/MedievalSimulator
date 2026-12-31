@@ -1,0 +1,44 @@
+{
+  "created_at": "2026-12-31T01:06:35+00:00",
+  "updated_at": "2026-12-31T01:09:27.405143+00:00",
+  "buildings": {
+    "house_lv1": {
+      "source_image": "BuildingReferences/house_lv1.jpg",
+      "target_polycount": 5000,
+      "image_to_3d_task_id": "01a2c9a2-6a32-7269-af50-7d26df203604",
+      "image_to_3d_credits": 35,
+      "started_at": "2026-12-31T01:07:53.209407+00:00",
+      "error": "HTTP 404 Not Found on GET https://api.meshy.ai/openapi/v2/image-to-3d/01a2c9a2-6a32-7269-af50-7d26df203604: {\"type\":\"not_found\",\"code\":\"route_not_found\",\"message\":\"This route doesn't exist on v2. To read a task, use GET /openapi/v2/tasks/{id}.\",\"doc_url\":null}",
+      "failed_at": "2026-12-31T01:07:34.774743+00:00",
+      "image_to_3d_status": "SUCCEEDED",
+      "remesh_task_id": "01a2c9a3-9e4b-76a2-b37e-9a0585c8f544",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "BuildingModels3D/house_lv1/house_lv1.fbx",
+        "BuildingModels3D/house_lv1/house_lv1_base_color.png",
+        "BuildingModels3D/house_lv1/house_lv1_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:08:45.347220+00:00"
+    },
+    "well": {
+      "source_image": "BuildingReferences/well.jpg",
+      "target_polycount": 5000,
+      "image_to_3d_task_id": "01a2c9a2-704c-7162-92fb-d2c17efac261",
+      "image_to_3d_credits": 35,
+      "started_at": "2026-12-31T01:08:45.347868+00:00",
+      "error": "HTTP 404 Not Found on GET https://api.meshy.ai/openapi/v2/image-to-3d/01a2c9a2-704c-7162-92fb-d2c17efac261: {\"type\":\"not_found\",\"code\":\"route_not_found\",\"message\":\"This route doesn't exist on v2. To read a task, use GET /openapi/v2/tasks/{id}.\",\"doc_url\":null}",
+      "failed_at": "2026-12-31T01:07:34.891600+00:00",
+      "image_to_3d_status": "SUCCEEDED",
+      "remesh_task_id": "01a2c9a4-69f7-70c0-b28b-41c46e6236fd",
+      "remesh_status": "SUCCEEDED",
+      "remesh_credits": 5,
+      "files": [
+        "BuildingModels3D/well/well.fbx",
+        "BuildingModels3D/well/well_base_color.png",
+        "BuildingModels3D/well/well_normal.png"
+      ],
+      "completed_at": "2026-12-31T01:09:27.405123+00:00"
+    }
+  }
+}

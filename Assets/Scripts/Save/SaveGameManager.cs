@@ -541,9 +541,18 @@ public class SaveGameManager : MonoBehaviour
             techMgr.RestoreTechState(data.unlockedTechIds, data.activeTechId, data.activeTechProgress);
         }
 
-        RestoreTrees(data.trees);
-        RestorePlantedTrees(data.plantedTrees);
-        RestoreBuildings(data.buildings);
+        StarterResources.SuppressAutoSeed = true;
+        try
+        {
+            RestoreTrees(data.trees);
+            RestorePlantedTrees(data.plantedTrees);
+            RestoreBuildings(data.buildings);
+        }
+        finally
+        {
+            StarterResources.SuppressAutoSeed = false;
+        }
+        stockpileInventory = VillageStockpile.ResolveMainInventory();
         RestoreVillagers(data.villagers, data.nextVillagerNumber);
         RestoreSiegeUnits(data.siegeUnits);
         RestoreActiveEnemies(data.enemies);
@@ -1333,11 +1342,7 @@ public class SaveGameManager : MonoBehaviour
     {
         if (stockpileInventory == null)
         {
-            GameObject wp = GameObject.Find("Woodpile");
-            if (wp != null)
-            {
-                stockpileInventory = wp.GetComponent<Inventory>();
-            }
+            stockpileInventory = VillageStockpile.ResolveMainInventory();
         }
 
         if (buildingDefinitions == null || buildingDefinitions.Count == 0)

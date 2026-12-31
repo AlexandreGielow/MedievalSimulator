@@ -7,17 +7,17 @@ TerrainLayer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: TL_RockyForestFloor
-  m_DiffuseTexture: {fileID: 2800000, guid: 38df840e9062f9543907232a2ab8d115, type: 3}
-  m_NormalMapTexture: {fileID: 2800000, guid: 059e1218734df0843b511081194fc6c0, type: 3}
-  m_MaskMapTexture: {fileID: 0}
+  m_DiffuseTexture: {fileID: 2800000, guid: d44cec25420524046b0137655ed7f307, type: 3}
+  m_NormalMapTexture: {fileID: 2800000, guid: 2114e87dbc5872042860b1588217688e, type: 3}
+  m_MaskMapTexture: {fileID: 2800000, guid: 2d41276a33f8bc949b93fed615e212c4, type: 3}
   m_TileSize: {x: 10, y: 10}
   m_TileOffset: {x: 0, y: 0}
   m_Specular: {r: 0, g: 0, b: 0, a: 1}
   m_Metallic: 0
-  m_Smoothness: 0.08
+  m_Smoothness: 0.12
   m_NormalScale: 0.85
   m_DiffuseRemapMin: {x: 0, y: 0, z: 0, w: 0}
-  m_DiffuseRemapMax: {x: 0.8536, y: 0.90639997, z: 0.81700003, w: 1}
+  m_DiffuseRemapMax: {x: 0.97, y: 1.03, z: 0.95, w: 1}
   m_MaskMapRemapMin: {x: 0, y: 0, z: 0, w: 0}
   m_MaskMapRemapMax: {x: 1, y: 1, z: 1, w: 1}
   m_SmoothnessSource: 1

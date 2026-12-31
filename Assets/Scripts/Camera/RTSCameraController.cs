@@ -103,6 +103,24 @@ public class RTSCameraController : MonoBehaviour
                 if (campfire != null) focus = campfire.transform;
             }
 
+            if (focus == null)
+            {
+                GameObject woodpile = GameObject.Find("Woodpile");
+                if (woodpile != null) focus = woodpile.transform;
+            }
+
+            if (focus == null)
+            {
+                GameObject well = GameObject.Find("Well");
+                if (well != null) focus = well.transform;
+            }
+
+            if (focus == null)
+            {
+                RTSVillager villager = FindAnyObjectByType<RTSVillager>();
+                if (villager != null) focus = villager.transform;
+            }
+
             if (focus != null)
             {
                 Vector3 pos = focus.position;

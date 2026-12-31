@@ -154,11 +154,7 @@ public class BuildBarHUD : MonoBehaviour
 
         if (stockpileInventory == null)
         {
-            GameObject wp = GameObject.Find("Woodpile");
-            if (wp != null)
-            {
-                stockpileInventory = wp.GetComponent<Inventory>();
-            }
+            stockpileInventory = VillageStockpile.ResolveMainInventory();
         }
     }
 
@@ -167,6 +163,11 @@ public class BuildBarHUD : MonoBehaviour
         if (buildings == null || buildings.Count == 0)
         {
             return;
+        }
+
+        if (stockpileInventory == null)
+        {
+            stockpileInventory = VillageStockpile.ResolveMainInventory();
         }
 
         EnsureStyles();

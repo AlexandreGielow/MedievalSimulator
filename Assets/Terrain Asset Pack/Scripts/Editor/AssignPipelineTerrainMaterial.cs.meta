@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: b77bac9e588584ecbabcb16eebf2ad52
+AssetOrigin:
+  serializedVersion: 1
+  productId: 145808
+  packageName: Terrain Asset Pack | Terrain Sample
+  packageVersion: 3.0.0
+  assetPath: Assets/Terrain Asset Pack/Scripts/Editor/AssignPipelineTerrainMaterial.cs
+  uploadId: 1095984

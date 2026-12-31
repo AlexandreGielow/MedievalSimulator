@@ -541,11 +541,7 @@ public class TechManager : MonoBehaviour
     {
         if (stockpileInventory == null)
         {
-            GameObject wp = GameObject.Find("Woodpile");
-            if (wp != null)
-            {
-                stockpileInventory = wp.GetComponent<Inventory>();
-            }
+            stockpileInventory = VillageStockpile.ResolveMainInventory();
         }
     }
 }

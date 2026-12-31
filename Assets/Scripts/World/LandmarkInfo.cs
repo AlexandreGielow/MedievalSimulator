@@ -430,16 +430,16 @@ public class LandmarkInfo : MonoBehaviour
 
         CaptureBaseVisuals();
 
-        // Scale storage capacity if this landmark has an Inventory (e.g., Woodpile: 20 -> 50 -> 100).
+        // Scale storage capacity if this landmark has an Inventory (e.g., Town Center: 600 -> 900 -> 1200).
         if (landmarkInventory != null && storageCapacityPerLevel != null && storageCapacityPerLevel.Length > 0)
         {
             int idx = Mathf.Clamp(entityLevel.level - 1, 0, storageCapacityPerLevel.Length - 1);
-            landmarkInventory.maxCapacity = storageCapacityPerLevel[idx];
+            landmarkInventory.maxCapacity = Mathf.Max(storageCapacityPerLevel[idx], landmarkInventory.TotalItems);
         }
 
-        // Woodpile acts as the village's starting Storehouse Deposit accepting all core resources & crafted weapons.
+        // Town Center (or legacy Woodpile) acts as the village's starting Storehouse Deposit accepting all core resources & crafted weapons.
         StorageNode storageNode = GetComponent<StorageNode>();
-        if (storageNode != null && gameObject.name == "Woodpile")
+        if (storageNode != null && (gameObject.name == "Woodpile" || GetComponent<KeepBuilding>() != null))
         {
             storageNode.acceptedResources = new ResourceType[]
             {
@@ -500,16 +500,12 @@ public class LandmarkInfo : MonoBehaviour
             return;
         }
 
-        if (landmarkInventory != null && gameObject.name == "Woodpile")
+        if (landmarkInventory != null && (gameObject.name == "Woodpile" || GetComponent<KeepBuilding>() != null))
         {
             stockpileInventory = landmarkInventory;
             return;
         }
 
-        GameObject wp = GameObject.Find("Woodpile");
-        if (wp != null)
-        {
-            stockpileInventory = wp.GetComponent<Inventory>();
-        }
+        stockpileInventory = VillageStockpile.ResolveMainInventory();
     }
 }

@@ -4,14 +4,33 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Manages medieval building construction via a reusable staged ConstructionRig
-/// (0-35% foundation pad + corner stakes + stone/log piles -> 35-99% wooden scaffolding
-/// frame + smooth Y-rise + periodic dust puffs -> 100% scaffolding pop-off + elastic
-/// settle bounce + dust burst), builder registration, and SkillType.Building XP awards.
+/// Manages medieval building construction via a bottom-to-top URP progressive
+/// build-reveal shader (0-20% floor & stone base -> 20-55% pillars -> 55-85% walls
+/// with perimeter dust puffs -> 85-100% roof & chimney -> 100% original URP/Lit
+/// material restoration + elastic settle bounce + dust burst).
+/// Cleanly falls back to legacy Y-rise scaling if a material lacks _BaseMap or
+/// Custom/BuildingBuildRevealURP is unavailable.
 /// Temporarily disables functional building components until construction reaches 100%.
 /// </summary>
 public class ConstructionSite : MonoBehaviour
 {
+    private const string BuildRevealShaderName = "Custom/BuildingBuildRevealURP";
+    private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int BumpMapId = Shader.PropertyToID("_BumpMap");
+    private static readonly int BumpScaleId = Shader.PropertyToID("_BumpScale");
+    private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
+    private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
+    private static readonly int BuildCutoffYId = Shader.PropertyToID("_BuildCutoffY");
+    private static readonly int EdgeBandHeightId = Shader.PropertyToID("_EdgeBandHeight");
+    private static readonly int EdgeColorId = Shader.PropertyToID("_EdgeColor");
+
+    private struct CachedRendererMaterials
+    {
+        public Renderer renderer;
+        public Material[] originalSharedMaterials;
+    }
+
     [Header("Construction Settings")]
     public float requiredWorkSeconds = 8f;
     public Vector3 footprintSize = new Vector3(4f, 3f, 4f);
@@ -19,10 +38,14 @@ public class ConstructionSite : MonoBehaviour
     public int completionBonusXp = 15;
     public float xpTickInterval = 2.5f;
 
-    [Header("Reusable Construction Rig")]
-    [Tooltip("Optional prefab with FoundationStage and FramingStage child roots (1x1x1 unit normalized). Falls back to procedural ConstructionRig if unassigned.")]
-    public GameObject constructionRigPrefab;
+    [Header("Construction FX")]
     public float dustPuffInterval = 1.35f;
+
+    [Header("Progressive Build Reveal Shader")]
+    [Tooltip("Optional shader override for Custom/BuildingBuildRevealURP. Auto-resolved via Shader.Find when unassigned.")]
+    public Shader buildRevealShader;
+    public float edgeBandHeight = 0.18f;
+    public Color edgeGlowColor = new Color(1.35f, 0.88f, 0.36f, 1f);
 
     [Header("Runtime State")]
     [SerializeField] private float progressSeconds;
@@ -33,21 +56,17 @@ public class ConstructionSite : MonoBehaviour
     private readonly List<Vector3> _origChildScales = new List<Vector3>();
     private readonly List<Vector3> _origChildPositions = new List<Vector3>();
     private readonly List<MonoBehaviour> _disabledBehaviours = new List<MonoBehaviour>();
+    private readonly List<CachedRendererMaterials> _cachedRendererMaterials = new List<CachedRendererMaterials>();
+    private readonly List<Material> _tempRevealMaterials = new List<Material>();
 
-    private GameObject _scaffoldingRoot;
-    private Transform _foundationStage;
-    private Transform _framingStage;
-    private Vector3 _framingOrigScale = Vector3.one;
     private float _xpTickAccumulator;
     private float _dustPuffAccumulator;
-    private bool _framingRevealed;
     private bool _initialized;
+    private bool _useShaderReveal;
+    private float _buildMinYOffset;
+    private float _buildMaxYOffset;
+    private float _currentBuildCutoffY;
 
-    private static Material _scaffoldTimberMat;
-    private static Material _scaffoldPlankMat;
-    private static Material _foundationPadMat;
-    private static Material _stakeRopeMat;
-    private static Material _stonePileMat;
     private static Material _dustParticleMat;
 
     public bool IsComplete => isComplete;
@@ -79,6 +98,11 @@ public class ConstructionSite : MonoBehaviour
         if (progressSeconds >= requiredWorkSeconds)
         {
             isComplete = true;
+            if (_initialized)
+            {
+                RestoreOriginalVisuals();
+                ReenableFunctionalComponents();
+            }
             return;
         }
 
@@ -86,11 +110,16 @@ public class ConstructionSite : MonoBehaviour
         {
             _initialized = true;
             CaptureOriginalVisuals();
+            SetupBuildRevealMaterials();
             DisableFunctionalComponents();
-            BuildScaffoldingVisual();
         }
 
         ApplyVisualProgress();
+    }
+
+    private void OnDestroy()
+    {
+        DestroyTemporaryRevealMaterialsOnly();
     }
 
     private void Update()
@@ -129,10 +158,21 @@ public class ConstructionSite : MonoBehaviour
             VillageAudioManager.PlaySfx(VillageSfx.BuildHammer, transform.position, 0.65f);
         }
 
-        if (_dustPuffAccumulator >= dustPuffInterval)
+        float effectiveDustInterval = (_useShaderReveal && NormalizedProgress >= 0.55f && NormalizedProgress < 0.85f)
+            ? dustPuffInterval * 0.72f
+            : dustPuffInterval;
+
+        if (_dustPuffAccumulator >= effectiveDustInterval)
         {
             _dustPuffAccumulator = 0f;
-            SpawnDustBurst(transform.position, footprintSize, isCompletionBurst: false);
+            if (_useShaderReveal && NormalizedProgress >= 0.55f && NormalizedProgress < 0.85f)
+            {
+                SpawnPerimeterWallDustPuff(transform.position, footprintSize, _currentBuildCutoffY);
+            }
+            else
+            {
+                SpawnDustBurst(transform.position, footprintSize, isCompletionBurst: false);
+            }
         }
 
         ApplyVisualProgress();
@@ -166,14 +206,6 @@ public class ConstructionSite : MonoBehaviour
         progressSeconds = requiredWorkSeconds;
 
         RestoreOriginalVisuals();
-
-        if (_scaffoldingRoot != null)
-        {
-            Destroy(_scaffoldingRoot);
-            _scaffoldingRoot = null;
-            _foundationStage = null;
-            _framingStage = null;
-        }
 
         SpawnDustBurst(transform.position, footprintSize, isCompletionBurst: true);
         if (gameObject.activeInHierarchy)
@@ -267,36 +299,207 @@ public class ConstructionSite : MonoBehaviour
         }
     }
 
+    private void SetupBuildRevealMaterials()
+    {
+        RestoreAndCleanupRevealMaterials();
+
+        Shader revealShader = buildRevealShader != null ? buildRevealShader : Shader.Find(BuildRevealShaderName);
+        if (revealShader == null)
+        {
+            _useShaderReveal = false;
+            return;
+        }
+
+        List<Renderer> eligibleRenderers = new List<Renderer>();
+        Renderer rootRenderer = GetComponent<Renderer>();
+        if (IsEligibleBuildingRenderer(rootRenderer))
+        {
+            eligibleRenderers.Add(rootRenderer);
+        }
+
+        for (int i = 0; i < _buildingVisualChildren.Count; i++)
+        {
+            Transform child = _buildingVisualChildren[i];
+            if (child == null) continue;
+
+            Renderer[] childRenderers = child.GetComponentsInChildren<Renderer>(includeInactive: false);
+            for (int r = 0; r < childRenderers.Length; r++)
+            {
+                if (IsEligibleBuildingRenderer(childRenderers[r]))
+                {
+                    eligibleRenderers.Add(childRenderers[r]);
+                }
+            }
+        }
+
+        if (eligibleRenderers.Count == 0)
+        {
+            _useShaderReveal = false;
+            return;
+        }
+
+        // Verify all building materials expose _BaseMap; otherwise cleanly fall back to Y-rise.
+        float minY = float.MaxValue;
+        float maxY = float.MinValue;
+        for (int i = 0; i < eligibleRenderers.Count; i++)
+        {
+            Renderer rend = eligibleRenderers[i];
+            Material[] sharedMats = rend.sharedMaterials;
+            if (sharedMats == null || sharedMats.Length == 0)
+            {
+                _useShaderReveal = false;
+                return;
+            }
+
+            for (int m = 0; m < sharedMats.Length; m++)
+            {
+                Material srcMat = sharedMats[m];
+                if (srcMat == null || !srcMat.HasProperty(BaseMapId))
+                {
+                    _useShaderReveal = false;
+                    return;
+                }
+            }
+
+            Bounds b = rend.bounds;
+            if (b.size.sqrMagnitude > 0.0001f)
+            {
+                if (b.min.y < minY) minY = b.min.y;
+                if (b.max.y > maxY) maxY = b.max.y;
+            }
+        }
+
+        if (minY == float.MaxValue || maxY <= minY + 0.05f)
+        {
+            minY = transform.position.y;
+            maxY = transform.position.y + Mathf.Max(1.2f, footprintSize.y);
+        }
+
+        _buildMinYOffset = minY - transform.position.y;
+        _buildMaxYOffset = maxY - transform.position.y;
+
+        for (int i = 0; i < eligibleRenderers.Count; i++)
+        {
+            Renderer rend = eligibleRenderers[i];
+            Material[] originalShared = rend.sharedMaterials;
+            Material[] originalCopy = new Material[originalShared.Length];
+            Material[] tempMats = new Material[originalShared.Length];
+
+            for (int m = 0; m < originalShared.Length; m++)
+            {
+                Material srcMat = originalShared[m];
+                originalCopy[m] = srcMat;
+
+                Material tempMat = new Material(revealShader);
+                tempMat.name = $"{srcMat.name}_BuildRevealTemp";
+                tempMat.enableInstancing = true;
+
+                Texture baseMap = srcMat.GetTexture(BaseMapId);
+                tempMat.SetTexture(BaseMapId, baseMap);
+                tempMat.SetTextureScale(BaseMapId, srcMat.GetTextureScale(BaseMapId));
+                tempMat.SetTextureOffset(BaseMapId, srcMat.GetTextureOffset(BaseMapId));
+
+                if (srcMat.HasProperty(BaseColorId))
+                {
+                    tempMat.SetColor(BaseColorId, srcMat.GetColor(BaseColorId));
+                }
+
+                if (srcMat.HasProperty(BumpMapId))
+                {
+                    Texture bumpMap = srcMat.GetTexture(BumpMapId);
+                    if (bumpMap != null)
+                    {
+                        tempMat.SetTexture(BumpMapId, bumpMap);
+                        tempMat.SetTextureScale(BumpMapId, srcMat.GetTextureScale(BumpMapId));
+                        tempMat.SetTextureOffset(BumpMapId, srcMat.GetTextureOffset(BumpMapId));
+                    }
+                }
+
+                if (srcMat.HasProperty(BumpScaleId))
+                {
+                    tempMat.SetFloat(BumpScaleId, srcMat.GetFloat(BumpScaleId));
+                }
+
+                if (srcMat.HasProperty(MetallicId))
+                {
+                    tempMat.SetFloat(MetallicId, srcMat.GetFloat(MetallicId));
+                }
+
+                float srcSmoothness = srcMat.HasProperty(SmoothnessId) ? srcMat.GetFloat(SmoothnessId) : 0.16f;
+                tempMat.SetFloat(SmoothnessId, Mathf.Clamp(srcSmoothness, 0.10f, 0.22f));
+
+                tempMat.SetFloat(EdgeBandHeightId, Mathf.Max(0.01f, edgeBandHeight));
+                tempMat.SetColor(EdgeColorId, edgeGlowColor);
+                tempMat.SetFloat(BuildCutoffYId, minY);
+
+                tempMats[m] = tempMat;
+                _tempRevealMaterials.Add(tempMat);
+            }
+
+            _cachedRendererMaterials.Add(new CachedRendererMaterials
+            {
+                renderer = rend,
+                originalSharedMaterials = originalCopy
+            });
+
+            rend.sharedMaterials = tempMats;
+        }
+
+        _useShaderReveal = _tempRevealMaterials.Count > 0;
+    }
+
+    private static bool IsEligibleBuildingRenderer(Renderer r)
+    {
+        return r is MeshRenderer || r is SkinnedMeshRenderer;
+    }
+
     private void ApplyVisualProgress()
     {
         float t = NormalizedProgress;
-        bool inFramingPhase = t >= 0.35f;
 
-        if (_foundationStage != null)
+        if (_useShaderReveal)
         {
-            _foundationStage.gameObject.SetActive(true);
-        }
-
-        if (_framingStage != null)
-        {
-            if (inFramingPhase && !_framingRevealed)
+            // Staged bottom-to-top height reveal:
+            //   0% - 20%  (Floor):   stone base emerges
+            //  20% - 55%  (Pillars): timber frame posts rise
+            //  55% - 85%  (Walls):   walls & windows sweep upward with perimeter dust puffs
+            //  85% - 100% (Roof):    roof shingles & chimney finish cleanly
+            float heightFraction;
+            if (t < 0.20f)
             {
-                _framingRevealed = true;
-                SpawnDustBurst(transform.position, footprintSize, isCompletionBurst: false);
+                heightFraction = Mathf.Lerp(0.02f, 0.18f, Mathf.InverseLerp(0f, 0.20f, t));
+            }
+            else if (t < 0.55f)
+            {
+                heightFraction = Mathf.Lerp(0.18f, 0.52f, Mathf.InverseLerp(0.20f, 0.55f, t));
+            }
+            else if (t < 0.85f)
+            {
+                heightFraction = Mathf.Lerp(0.52f, 0.82f, Mathf.InverseLerp(0.55f, 0.85f, t));
+            }
+            else
+            {
+                heightFraction = Mathf.Lerp(0.82f, 1.0f, Mathf.InverseLerp(0.85f, 1.0f, t));
             }
 
-            _framingStage.gameObject.SetActive(inFramingPhase);
-            if (inFramingPhase)
+            float minY = transform.position.y + _buildMinYOffset;
+            float maxY = transform.position.y + _buildMaxYOffset;
+            float topClearance = Mathf.Lerp(0f, Mathf.Max(0.05f, edgeBandHeight) + 0.08f, Mathf.InverseLerp(0.92f, 1.0f, t));
+            _currentBuildCutoffY = Mathf.Lerp(minY, maxY, heightFraction) + topClearance;
+
+            for (int i = 0; i < _tempRevealMaterials.Count; i++)
             {
-                float framePop = Mathf.Clamp01(Mathf.InverseLerp(0.35f, 0.46f, t));
-                float frameY = Mathf.Lerp(0.2f, 1.0f, framePop);
-                _framingStage.localScale = new Vector3(_framingOrigScale.x, _framingOrigScale.y * frameY, _framingOrigScale.z);
+                Material mat = _tempRevealMaterials[i];
+                if (mat != null)
+                {
+                    mat.SetFloat(BuildCutoffYId, _currentBuildCutoffY);
+                }
             }
+            return;
         }
 
-        // 0-35%: keep building tucked low inside the foundation pad while stakes & materials are laid.
-        // 35-100%: smoothly raise building from 0.14 -> 1.0 inside the scaffolding frame.
-        float yScale = inFramingPhase
+        // Legacy fallback: Y-rise scaling when shader is unavailable or a material lacks _BaseMap.
+        float yScale = t >= 0.35f
             ? Mathf.Lerp(0.14f, 1.0f, Mathf.InverseLerp(0.35f, 1.0f, t))
             : Mathf.Lerp(0.03f, 0.14f, Mathf.InverseLerp(0f, 0.35f, t));
 
@@ -342,6 +545,8 @@ public class ConstructionSite : MonoBehaviour
 
     private void RestoreOriginalVisuals()
     {
+        RestoreAndCleanupRevealMaterials();
+
         for (int i = 0; i < _buildingVisualChildren.Count; i++)
         {
             Transform child = _buildingVisualChildren[i];
@@ -349,6 +554,34 @@ public class ConstructionSite : MonoBehaviour
             child.localScale = _origChildScales[i];
             child.localPosition = _origChildPositions[i];
         }
+    }
+
+    private void RestoreAndCleanupRevealMaterials()
+    {
+        for (int i = 0; i < _cachedRendererMaterials.Count; i++)
+        {
+            CachedRendererMaterials cached = _cachedRendererMaterials[i];
+            if (cached.renderer != null && cached.originalSharedMaterials != null)
+            {
+                cached.renderer.sharedMaterials = cached.originalSharedMaterials;
+            }
+        }
+        _cachedRendererMaterials.Clear();
+
+        DestroyTemporaryRevealMaterialsOnly();
+        _useShaderReveal = false;
+    }
+
+    private void DestroyTemporaryRevealMaterialsOnly()
+    {
+        for (int i = 0; i < _tempRevealMaterials.Count; i++)
+        {
+            if (_tempRevealMaterials[i] != null)
+            {
+                Destroy(_tempRevealMaterials[i]);
+            }
+        }
+        _tempRevealMaterials.Clear();
     }
 
     private void DisableFunctionalComponents()
@@ -394,144 +627,28 @@ public class ConstructionSite : MonoBehaviour
         _disabledBehaviours.Clear();
     }
 
-    private void BuildScaffoldingVisual()
+    private static void SpawnPerimeterWallDustPuff(Vector3 center, Vector3 footprint, float cutoffY)
     {
-        EnsureScaffoldMaterials();
-
-        // Derive tight footprint from BoxCollider if available so the rig always hugs the building.
-        BoxCollider bc = GetComponent<BoxCollider>();
-        if (bc != null && bc.size.x > 0.5f && bc.size.z > 0.5f)
+        float hw = Mathf.Max(0.75f, footprint.x * 0.48f);
+        float hd = Mathf.Max(0.75f, footprint.z * 0.48f);
+        int side = UnityEngine.Random.Range(0, 4);
+        Vector3 offset;
+        switch (side)
         {
-            footprintSize = new Vector3(
-                Mathf.Max(footprintSize.x, bc.size.x),
-                Mathf.Max(footprintSize.y, bc.size.y),
-                Mathf.Max(footprintSize.z, bc.size.z));
+            case 0: offset = new Vector3(UnityEngine.Random.Range(-hw, hw), 0f,  hd); break;
+            case 1: offset = new Vector3(UnityEngine.Random.Range(-hw, hw), 0f, -hd); break;
+            case 2: offset = new Vector3( hw, 0f, UnityEngine.Random.Range(-hd, hd)); break;
+            default: offset = new Vector3(-hw, 0f, UnityEngine.Random.Range(-hd, hd)); break;
         }
 
-        if (constructionRigPrefab != null)
-        {
-            _scaffoldingRoot = Instantiate(constructionRigPrefab, transform);
-            _scaffoldingRoot.name = "ScaffoldingVisual";
-            _scaffoldingRoot.transform.localPosition = Vector3.zero;
-            _scaffoldingRoot.transform.localRotation = Quaternion.identity;
-            _scaffoldingRoot.transform.localScale = new Vector3(
-                Mathf.Max(1.5f, footprintSize.x),
-                Mathf.Clamp(footprintSize.y, 1.6f, 4.8f),
-                Mathf.Max(1.5f, footprintSize.z));
-
-            _foundationStage = _scaffoldingRoot.transform.Find("FoundationStage");
-            _framingStage = _scaffoldingRoot.transform.Find("FramingStage");
-            _framingOrigScale = _framingStage != null ? _framingStage.localScale : Vector3.one;
-            return;
-        }
-
-        _scaffoldingRoot = new GameObject("ScaffoldingVisual");
-        _scaffoldingRoot.transform.SetParent(transform, false);
-
-        GameObject foundationGo = new GameObject("FoundationStage");
-        foundationGo.transform.SetParent(_scaffoldingRoot.transform, false);
-        _foundationStage = foundationGo.transform;
-
-        GameObject framingGo = new GameObject("FramingStage");
-        framingGo.transform.SetParent(_scaffoldingRoot.transform, false);
-        _framingStage = framingGo.transform;
-        _framingOrigScale = Vector3.one;
-
-        float hw = Mathf.Max(0.8f, footprintSize.x * 0.5f + 0.16f);
-        float hd = Mathf.Max(0.8f, footprintSize.z * 0.5f + 0.16f);
-        float h = Mathf.Clamp(footprintSize.y * 0.92f, 1.6f, 4.6f);
-
-        // --- Stage 1: Foundation Pad + 4 Corner Stakes + Rope Lines + Stacked Logs & Stones ---
-        AddRigPart(_foundationStage, "FoundationPad", new Vector3(0f, 0.025f, 0f), Vector3.zero,
-            new Vector3(hw * 2.12f, 0.05f, hd * 2.12f), _foundationPadMat);
-
-        Vector3[] stakeCorners =
-        {
-            new Vector3(-hw - 0.14f, 0.34f, -hd - 0.14f),
-            new Vector3( hw + 0.14f, 0.34f, -hd - 0.14f),
-            new Vector3(-hw - 0.14f, 0.34f,  hd + 0.14f),
-            new Vector3( hw + 0.14f, 0.34f,  hd + 0.14f)
-        };
-        for (int i = 0; i < stakeCorners.Length; i++)
-        {
-            AddRigPart(_foundationStage, $"Stake_{i + 1}", stakeCorners[i], Vector3.zero,
-                new Vector3(0.11f, 0.68f, 0.11f), _scaffoldTimberMat);
-        }
-
-        // Perimeter layout rope connecting the 4 corner stakes.
-        float ropeY = 0.52f;
-        AddRigPart(_foundationStage, "RopeFront", new Vector3(0f, ropeY,  hd + 0.14f), Vector3.zero, new Vector3((hw + 0.14f) * 2f, 0.03f, 0.03f), _stakeRopeMat);
-        AddRigPart(_foundationStage, "RopeBack",  new Vector3(0f, ropeY, -hd - 0.14f), Vector3.zero, new Vector3((hw + 0.14f) * 2f, 0.03f, 0.03f), _stakeRopeMat);
-        AddRigPart(_foundationStage, "RopeLeft",  new Vector3(-hw - 0.14f, ropeY, 0f), Vector3.zero, new Vector3(0.03f, 0.03f, (hd + 0.14f) * 2f), _stakeRopeMat);
-        AddRigPart(_foundationStage, "RopeRight", new Vector3( hw + 0.14f, ropeY, 0f), Vector3.zero, new Vector3(0.03f, 0.03f, (hd + 0.14f) * 2f), _stakeRopeMat);
-
-        // Stacked timber logs near front-left corner of the foundation pad.
-        Vector3 logBase = new Vector3(-hw * 0.52f, 0.14f, hd * 0.55f);
-        AddRigPart(_foundationStage, "LogPile_1", logBase + new Vector3(0f, 0f, -0.14f), new Vector3(0f, 0f, 90f), new Vector3(0.16f, 0.72f, 0.16f), _scaffoldTimberMat, PrimitiveType.Cylinder);
-        AddRigPart(_foundationStage, "LogPile_2", logBase + new Vector3(0f, 0f,  0.14f), new Vector3(0f, 0f, 90f), new Vector3(0.16f, 0.72f, 0.16f), _scaffoldTimberMat, PrimitiveType.Cylinder);
-        AddRigPart(_foundationStage, "LogPile_3", logBase + new Vector3(0f, 0.14f, 0f),  new Vector3(0f, 0f, 90f), new Vector3(0.16f, 0.72f, 0.16f), _scaffoldPlankMat, PrimitiveType.Cylinder);
-
-        // Stacked foundation stones near front-right corner of the pad.
-        Vector3 stoneBase = new Vector3(hw * 0.52f, 0.16f, hd * 0.55f);
-        AddRigPart(_foundationStage, "StonePile_1", stoneBase + new Vector3(-0.18f, 0f, 0f), new Vector3(0f, 18f, 0f), new Vector3(0.36f, 0.24f, 0.30f), _stonePileMat);
-        AddRigPart(_foundationStage, "StonePile_2", stoneBase + new Vector3( 0.18f, -0.02f, 0.08f), new Vector3(0f, -24f, 0f), new Vector3(0.32f, 0.20f, 0.28f), _stonePileMat);
-        AddRigPart(_foundationStage, "StonePile_3", stoneBase + new Vector3(0f, 0.18f, 0.02f), new Vector3(0f, 35f, 0f), new Vector3(0.28f, 0.20f, 0.24f), _stonePileMat);
-
-        // --- Stage 2: Timber Framing & Scaffolding (35% - 99%) ---
-        Vector3[] corners =
-        {
-            new Vector3(-hw, h * 0.5f, -hd),
-            new Vector3( hw, h * 0.5f, -hd),
-            new Vector3(-hw, h * 0.5f,  hd),
-            new Vector3( hw, h * 0.5f,  hd)
-        };
-
-        for (int i = 0; i < corners.Length; i++)
-        {
-            AddRigPart(_framingStage, $"Pole_{i + 1}", corners[i], Vector3.zero, new Vector3(0.14f, h, 0.14f), _scaffoldTimberMat);
-        }
-
-        // Horizontal ledger rails at mid-height and top.
-        float[] railHeights = { h * 0.45f, h * 0.88f };
-        for (int r = 0; r < railHeights.Length; r++)
-        {
-            float ry = railHeights[r];
-            AddRigPart(_framingStage, $"RailFront_{r}", new Vector3(0f, ry,  hd), Vector3.zero, new Vector3(hw * 2f + 0.18f, 0.10f, 0.10f), _scaffoldTimberMat);
-            AddRigPart(_framingStage, $"RailBack_{r}",  new Vector3(0f, ry, -hd), Vector3.zero, new Vector3(hw * 2f + 0.18f, 0.10f, 0.10f), _scaffoldTimberMat);
-            AddRigPart(_framingStage, $"RailLeft_{r}",  new Vector3(-hw, ry, 0f), Vector3.zero, new Vector3(0.10f, 0.10f, hd * 2f + 0.18f), _scaffoldTimberMat);
-            AddRigPart(_framingStage, $"RailRight_{r}", new Vector3( hw, ry, 0f), Vector3.zero, new Vector3(0.10f, 0.10f, hd * 2f + 0.18f), _scaffoldTimberMat);
-        }
-
-        // Raised wooden walkway planks on front and back scaffolding tiers.
-        AddRigPart(_framingStage, "PlankFront", new Vector3(0f, h * 0.48f, hd + 0.18f), Vector3.zero, new Vector3(hw * 2.05f, 0.08f, 0.48f), _scaffoldPlankMat);
-        AddRigPart(_framingStage, "PlankBack",  new Vector3(0f, h * 0.48f, -hd - 0.18f), Vector3.zero, new Vector3(hw * 2.05f, 0.08f, 0.48f), _scaffoldPlankMat);
-
-        // Diagonal cross-braces on left & right sides.
-        float diagLen = Mathf.Sqrt((hd * 2f) * (hd * 2f) + (h * 0.82f) * (h * 0.82f));
-        float diagAngle = Mathf.Atan2(h * 0.82f, hd * 2f) * Mathf.Rad2Deg;
-        AddRigPart(_framingStage, "BraceL", new Vector3(-hw - 0.04f, h * 0.46f, 0f), new Vector3(diagAngle, 0f, 0f), new Vector3(0.08f, 0.08f, diagLen), _scaffoldTimberMat);
-        AddRigPart(_framingStage, "BraceR", new Vector3( hw + 0.04f, h * 0.46f, 0f), new Vector3(-diagAngle, 0f, 0f), new Vector3(0.08f, 0.08f, diagLen), _scaffoldTimberMat);
-    }
-
-    private static void AddRigPart(Transform parent, string partName, Vector3 localPos, Vector3 localEuler, Vector3 localScale, Material mat, PrimitiveType primitive = PrimitiveType.Cube)
-    {
-        GameObject part = GameObject.CreatePrimitive(primitive);
-        part.name = partName;
-        part.transform.SetParent(parent, false);
-        part.transform.localPosition = localPos;
-        part.transform.localEulerAngles = localEuler;
-        part.transform.localScale = localScale;
-
-        Collider c = part.GetComponent<Collider>();
-        if (c != null) Destroy(c);
-
-        Renderer r = part.GetComponent<Renderer>();
-        if (r != null && mat != null) r.sharedMaterial = mat;
+        float puffY = Mathf.Max(center.y + 0.25f, cutoffY - 0.1f);
+        Vector3 spawnPos = new Vector3(center.x + offset.x, puffY, center.z + offset.z);
+        SpawnDustBurst(spawnPos, new Vector3(1.1f, 0.4f, 1.1f), isCompletionBurst: false);
     }
 
     private static void SpawnDustBurst(Vector3 center, Vector3 footprint, bool isCompletionBurst)
     {
-        EnsureScaffoldMaterials();
+        EnsureDustMaterial();
 
         GameObject fx = new GameObject(isCompletionBurst ? "ConstructionCompleteDust" : "ConstructionDustPuff");
         fx.transform.position = center + Vector3.up * 0.25f;
@@ -601,56 +718,14 @@ public class ConstructionSite : MonoBehaviour
         }
     }
 
-    private static void EnsureScaffoldMaterials()
+    private static void EnsureDustMaterial()
     {
-        Shader lit = Shader.Find("Universal Render Pipeline/Lit");
-        if (lit == null) lit = Shader.Find("Standard");
-
-        if (_scaffoldTimberMat == null)
-        {
-            _scaffoldTimberMat = new Material(lit);
-            _scaffoldTimberMat.SetColor("_BaseColor", new Color(0.56f, 0.40f, 0.22f));
-            _scaffoldTimberMat.SetFloat("_Smoothness", 0.08f);
-            _scaffoldTimberMat.enableInstancing = true;
-        }
-
-        if (_scaffoldPlankMat == null)
-        {
-            _scaffoldPlankMat = new Material(lit);
-            _scaffoldPlankMat.SetColor("_BaseColor", new Color(0.70f, 0.55f, 0.34f));
-            _scaffoldPlankMat.SetFloat("_Smoothness", 0.10f);
-            _scaffoldPlankMat.enableInstancing = true;
-        }
-
-        if (_foundationPadMat == null)
-        {
-            _foundationPadMat = new Material(lit);
-            _foundationPadMat.SetColor("_BaseColor", new Color(0.42f, 0.35f, 0.25f));
-            _foundationPadMat.SetFloat("_Smoothness", 0.04f);
-            _foundationPadMat.enableInstancing = true;
-        }
-
-        if (_stakeRopeMat == null)
-        {
-            _stakeRopeMat = new Material(lit);
-            _stakeRopeMat.SetColor("_BaseColor", new Color(0.76f, 0.67f, 0.48f));
-            _stakeRopeMat.SetFloat("_Smoothness", 0.05f);
-            _stakeRopeMat.enableInstancing = true;
-        }
-
-        if (_stonePileMat == null)
-        {
-            _stonePileMat = new Material(lit);
-            _stonePileMat.SetColor("_BaseColor", new Color(0.55f, 0.54f, 0.52f));
-            _stonePileMat.SetFloat("_Smoothness", 0.12f);
-            _stonePileMat.enableInstancing = true;
-        }
-
         if (_dustParticleMat == null)
         {
             Shader psShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
             if (psShader == null) psShader = Shader.Find("Particles/Standard Unlit");
-            if (psShader == null) psShader = lit;
+            if (psShader == null) psShader = Shader.Find("Universal Render Pipeline/Lit");
+            if (psShader == null) psShader = Shader.Find("Standard");
             _dustParticleMat = new Material(psShader);
             _dustParticleMat.SetColor("_BaseColor", new Color(0.86f, 0.78f, 0.64f, 0.65f));
             if (_dustParticleMat.HasProperty("_Surface")) _dustParticleMat.SetFloat("_Surface", 1f); // Transparent

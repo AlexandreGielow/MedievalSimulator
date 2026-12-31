@@ -161,7 +161,6 @@ public class SiegeWorkshopBuilding : MonoBehaviour
     private void ResolveStockpile()
     {
         if (_stockpile != null) return;
-        GameObject wp = GameObject.Find("Woodpile");
-        if (wp != null) _stockpile = wp.GetComponent<Inventory>();
+        _stockpile = VillageStockpile.ResolveMainInventory();
     }
 }

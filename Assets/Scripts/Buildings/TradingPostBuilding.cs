@@ -597,7 +597,6 @@ public class TradingPostBuilding : MonoBehaviour
     private void ResolveStockpile()
     {
         if (_stockpileInventory != null) return;
-        GameObject wp = GameObject.Find("Woodpile");
-        if (wp != null) _stockpileInventory = wp.GetComponent<Inventory>();
+        _stockpileInventory = VillageStockpile.ResolveMainInventory();
     }
 }

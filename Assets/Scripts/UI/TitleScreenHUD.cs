@@ -327,17 +327,14 @@ public class TitleScreenHUD : MonoBehaviour
     {
         GamePacingProfile.SetActiveByName(_setupPacingIndex == 1 ? "PvP 1v1" : "Single-Player");
 
-        // Apply chosen initial resources (20, 50, or 100) to the Woodpile stockpile.
-        GameObject wp = GameObject.Find("Woodpile");
-        Inventory stockpile = wp != null ? wp.GetComponent<Inventory>() : null;
-        if (stockpile != null)
-        {
-            SetStockpileAmount(stockpile, ResourceType.Wood, _setupStartingRes);
-            SetStockpileAmount(stockpile, ResourceType.Stone, _setupStartingRes);
-            SetStockpileAmount(stockpile, ResourceType.Iron, _setupStartingRes);
-            SetStockpileAmount(stockpile, ResourceType.Food, _setupStartingRes);
-            SetStockpileAmount(stockpile, ResourceType.Gold, _setupStartingRes / 2);
-        }
+        // Apply chosen initial resources (20, 50, or 100) to the Town Center stockpile
+        // (either immediately if present, or as soon as the player places the Town Center).
+        StarterResources.SetNewGameAmounts(
+            wood: _setupStartingRes,
+            stone: _setupStartingRes,
+            iron: _setupStartingRes,
+            food: _setupStartingRes,
+            gold: _setupStartingRes / 2);
 
         FogOfWarManager fow = FogOfWarManager.Instance != null ? FogOfWarManager.Instance : FogOfWarManager.EnsureInstance();
         if (fow != null) fow.SetFogOfWarEnabled(_setupFogOfWar);

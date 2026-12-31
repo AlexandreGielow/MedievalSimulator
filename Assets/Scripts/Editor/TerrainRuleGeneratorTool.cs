@@ -272,13 +272,16 @@ public class TerrainRuleGeneratorTool : EditorWindow
                 float tx = (float)xIdx / (hRes - 1);
                 float wx = newOrigin.x + tx * newSize.x;
 
-                // Sample previous world height if within old terrain bounds; outside old bounds use full procedural generation.
-                bool insideOld = wx >= oldOrigin.x && wx <= oldOrigin.x + oldSize.x &&
-                                 wz >= oldOrigin.z && wz <= oldOrigin.z + oldSize.z;
-                float prevWorldY = insideOld
+                // Smoothly fade old-terrain blend across a 24m margin near old bounds so resizing never leaves a step seam.
+                float distToOldEdgeX = Mathf.Min(wx - oldOrigin.x, (oldOrigin.x + oldSize.x) - wx);
+                float distToOldEdgeZ = Mathf.Min(wz - oldOrigin.z, (oldOrigin.z + oldSize.z) - wz);
+                float oldEdgeMargin = Mathf.Min(distToOldEdgeX, distToOldEdgeZ);
+                float insideOldWeight = SmoothStep(-4f, 24f, oldEdgeMargin);
+                bool insideOld = oldEdgeMargin >= 0f;
+                float prevWorldY = insideOldWeight > 0.001f
                     ? SampleGridHeightWorld(oldHeights, hRes, oldOrigin, oldSize, wx, wz)
                     : _meadowBaseHeight;
-                float localBlend = insideOld ? blend : 1.0f;
+                float localBlend = Mathf.Lerp(1.0f, blend, insideOldWeight);
 
                 // --- Step 1: Distance from nearest water (main river + organic ponds + crossable tributaries) ---
                 float distToRiver = Mathf.Abs(wx - riverCenterX);
@@ -338,7 +341,8 @@ public class TerrainRuleGeneratorTool : EditorWindow
                 if (_protectCampsAndBuildings && protectedZones.Count > 0)
                 {
                     float maxProtect = 0f;
-                    float protectTargetY = 0f;
+                    float weightSum = 0f;
+                    float weightedTargetY = 0f;
                     for (int p = 0; p < protectedZones.Count; p++)
                     {
                         ProtectedZone pz = protectedZones[p];
@@ -349,16 +353,18 @@ public class TerrainRuleGeneratorTool : EditorWindow
 
                         float d = Mathf.Sqrt(distSq);
                         float w = 1f - SmoothStep(pz.flatRadius, pz.blendRadius, d);
-                        if (w > maxProtect)
+                        if (w > 0.0001f)
                         {
-                            maxProtect = w;
-                            protectTargetY = pz.targetY;
+                            if (w > maxProtect) maxProtect = w;
+                            weightSum += w;
+                            weightedTargetY += pz.targetY * w;
                         }
                     }
 
-                    if (maxProtect > 0.001f)
+                    if (maxProtect > 0.001f && weightSum > 0.0001f)
                     {
-                        blendedY = Mathf.Lerp(blendedY, protectTargetY, maxProtect);
+                        float smoothTargetY = weightedTargetY / weightSum;
+                        blendedY = Mathf.Lerp(blendedY, smoothTargetY, maxProtect);
                     }
                 }
 
@@ -416,6 +422,9 @@ public class TerrainRuleGeneratorTool : EditorWindow
                 newHeights[zIdx, xIdx] = Mathf.Clamp01((blendedY - newOrigin.y) / newSize.y);
             }
         }
+
+        // Run a light 2-pass smoothing filter on dry ground around camp transition rings to eliminate any harsh terrain creases.
+        SmoothCampTransitionSeams(newHeights, hRes, newOrigin, newSize);
 
         td.SetHeights(0, 0, newHeights);
         terrain.Flush();
@@ -660,7 +669,6 @@ public class TerrainRuleGeneratorTool : EditorWindow
         List<GameObject> rockPrefabs = LoadJermesaRockPrefabs();
         if (rockPrefabs.Count == 0)
         {
-            Debug.LogWarning("[TerrainRuleGeneratorTool] No Jermesa rock prefabs found under Assets/Mountain Terrain rocks and tree/Prefab.");
             return 0;
         }
 
@@ -1206,6 +1214,36 @@ public class TerrainRuleGeneratorTool : EditorWindow
         }
 
         return snapped;
+    }
+
+    private static void SmoothCampTransitionSeams(float[,] heights, int res, Vector3 origin, Vector3 size)
+    {
+        float[,] copy = new float[res, res];
+        for (int pass = 0; pass < 3; pass++)
+        {
+            System.Array.Copy(heights, copy, heights.Length);
+            for (int z = 1; z < res - 1; z++)
+            {
+                float wz = origin.z + ((float)z / (res - 1)) * size.z;
+                for (int x = 1; x < res - 1; x++)
+                {
+                    float wx = origin.x + ((float)x / (res - 1)) * size.x;
+                    Vector2 p = new Vector2(wx, wz);
+
+                    // Smooth generously in the 24m..95m ring around P1 & P2 bases (skipping carved water beds).
+                    float d1 = Vector2.Distance(p, Player1CampXZ);
+                    float d2 = Vector2.Distance(p, Player2CampXZ);
+                    float dCamp = Mathf.Min(d1, d2);
+                    if (dCamp < 22f || dCamp > 95f) continue;
+
+                    float worldY = origin.y + copy[z, x] * size.y;
+                    if (worldY < TerrainUtility.WaterSurfaceY + 0.10f) continue;
+
+                    float avg = (copy[z, x] * 4f + copy[z - 1, x] + copy[z + 1, x] + copy[z, x - 1] + copy[z, x + 1]) * 0.125f;
+                    heights[z, x] = avg;
+                }
+            }
+        }
     }
 
     private static float SmoothStep(float edge0, float edge1, float x)

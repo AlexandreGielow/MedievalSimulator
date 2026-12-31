@@ -21,9 +21,14 @@ public class ChimneySmokeController : MonoBehaviour
     public bool alwaysEmit = false;
     public bool requireActivelyProducing = false;
 
+    [Header("Optional Tier Anchors")]
+    [Tooltip("If populated, automatically snaps ChimneyAnchor to the matching EntityLevel tier (1-based).")]
+    public Vector3[] tierLocalPositions;
+
     private IProductionWorkshop _workshop;
     private HouseBuilding _house;
     private ConstructionSite _constructionSite;
+    private EntityLevel _entityLevel;
     private WindManager _wind;
     private float _nextPollTime;
 
@@ -52,12 +57,22 @@ public class ChimneySmokeController : MonoBehaviour
         if (_workshop == null) _workshop = GetComponentInParent<IProductionWorkshop>();
         if (_house == null) _house = GetComponentInParent<HouseBuilding>();
         if (_constructionSite == null) _constructionSite = GetComponentInParent<ConstructionSite>();
+        if (_entityLevel == null) _entityLevel = GetComponentInParent<EntityLevel>();
         if (_wind == null) _wind = FindAnyObjectByType<WindManager>();
     }
 
     private void EvaluateStateAndWind()
     {
         if (smokeParticles == null) return;
+
+        if (tierLocalPositions != null && tierLocalPositions.Length > 0 && _entityLevel != null)
+        {
+            int idx = Mathf.Clamp(_entityLevel.level - 1, 0, tierLocalPositions.Length - 1);
+            Transform anchor = transform.parent != null && transform.parent.name == "ChimneyAnchor"
+                ? transform.parent
+                : transform;
+            anchor.localPosition = tierLocalPositions[idx];
+        }
 
         bool isUnderConstruction = _constructionSite != null && !_constructionSite.IsComplete;
         bool shouldEmit = false;

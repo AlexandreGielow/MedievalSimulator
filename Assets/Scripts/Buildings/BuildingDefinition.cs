@@ -54,8 +54,26 @@ public class BuildingDefinition : ScriptableObject
     [Tooltip("Optional TechDefinition.techId required to unlock this building (empty = unlocked by default).")]
     public string requiredTechId = string.Empty;
 
+    public bool IsTownCenter => prefab != null && prefab.GetComponent<KeepBuilding>() != null;
+
+    public bool IsFree =>
+        woodCost <= 0 && stoneCost <= 0 && ironCost <= 0 &&
+        planksCost <= 0 && ironIngotCost <= 0 && cutStoneCost <= 0 && goldCost <= 0;
+
     public bool IsUnlocked()
     {
+        if (IsTownCenter)
+        {
+            // Only one Town Center can be built per village.
+            return KeepBuilding.Instance == null;
+        }
+
+        // The Town Center must be built first before any other structure.
+        if (KeepBuilding.Instance == null)
+        {
+            return false;
+        }
+
         if (requiredKeepLevel > 1 && KeepBuilding.CurrentKeepLevel < requiredKeepLevel)
         {
             return false;
@@ -81,6 +99,16 @@ public class BuildingDefinition : ScriptableObject
             return string.Empty;
         }
 
+        if (IsTownCenter && KeepBuilding.Instance != null)
+        {
+            return "Already Built (Max 1)";
+        }
+
+        if (!IsTownCenter && KeepBuilding.Instance == null)
+        {
+            return "Build Town Center First";
+        }
+
         if (requiredKeepLevel > 1 && KeepBuilding.CurrentKeepLevel < requiredKeepLevel)
         {
             string ageName = requiredKeepLevel >= 3 ? "Age III Stone Keep" : "Age II Wooden Hall";
@@ -93,37 +121,49 @@ public class BuildingDefinition : ScriptableObject
 
     public bool CanAfford(Inventory stockpile)
     {
-        if (stockpile == null)
+        if (IsFree)
+        {
+            return true;
+        }
+
+        Inventory resolved = VillageStockpile.ResolveMainInventory(stockpile);
+        if (resolved == null)
         {
             return false;
         }
 
-        // Village-wide pool: Woodpile + Woodcutter Lodge / Stone Camp / Granary / workshop buffers.
-        if (woodCost > 0 && !VillageStockpile.Has(ResourceType.Wood, woodCost, stockpile)) return false;
-        if (stoneCost > 0 && !VillageStockpile.Has(ResourceType.Stone, stoneCost, stockpile)) return false;
-        if (ironCost > 0 && !VillageStockpile.Has(ResourceType.Iron, ironCost, stockpile)) return false;
-        if (planksCost > 0 && !VillageStockpile.Has(ResourceType.Planks, planksCost, stockpile)) return false;
-        if (ironIngotCost > 0 && !VillageStockpile.Has(ResourceType.IronIngot, ironIngotCost, stockpile)) return false;
-        if (cutStoneCost > 0 && !VillageStockpile.Has(ResourceType.CutStone, cutStoneCost, stockpile)) return false;
-        if (goldCost > 0 && !VillageStockpile.Has(ResourceType.Gold, goldCost, stockpile)) return false;
+        // Village-wide pool: Town Center / stockpile + Woodcutter Lodge / Stone Camp / Granary / workshop buffers.
+        if (woodCost > 0 && !VillageStockpile.Has(ResourceType.Wood, woodCost, resolved)) return false;
+        if (stoneCost > 0 && !VillageStockpile.Has(ResourceType.Stone, stoneCost, resolved)) return false;
+        if (ironCost > 0 && !VillageStockpile.Has(ResourceType.Iron, ironCost, resolved)) return false;
+        if (planksCost > 0 && !VillageStockpile.Has(ResourceType.Planks, planksCost, resolved)) return false;
+        if (ironIngotCost > 0 && !VillageStockpile.Has(ResourceType.IronIngot, ironIngotCost, resolved)) return false;
+        if (cutStoneCost > 0 && !VillageStockpile.Has(ResourceType.CutStone, cutStoneCost, resolved)) return false;
+        if (goldCost > 0 && !VillageStockpile.Has(ResourceType.Gold, goldCost, resolved)) return false;
 
         return true;
     }
 
     public bool ConsumeCost(Inventory stockpile)
     {
+        if (IsFree)
+        {
+            return true;
+        }
+
         if (!CanAfford(stockpile))
         {
             return false;
         }
 
-        if (woodCost > 0) VillageStockpile.Remove(ResourceType.Wood, woodCost, stockpile);
-        if (stoneCost > 0) VillageStockpile.Remove(ResourceType.Stone, stoneCost, stockpile);
-        if (ironCost > 0) VillageStockpile.Remove(ResourceType.Iron, ironCost, stockpile);
-        if (planksCost > 0) VillageStockpile.Remove(ResourceType.Planks, planksCost, stockpile);
-        if (ironIngotCost > 0) VillageStockpile.Remove(ResourceType.IronIngot, ironIngotCost, stockpile);
-        if (cutStoneCost > 0) VillageStockpile.Remove(ResourceType.CutStone, cutStoneCost, stockpile);
-        if (goldCost > 0) VillageStockpile.Remove(ResourceType.Gold, goldCost, stockpile);
+        Inventory resolved = VillageStockpile.ResolveMainInventory(stockpile);
+        if (woodCost > 0) VillageStockpile.Remove(ResourceType.Wood, woodCost, resolved);
+        if (stoneCost > 0) VillageStockpile.Remove(ResourceType.Stone, stoneCost, resolved);
+        if (ironCost > 0) VillageStockpile.Remove(ResourceType.Iron, ironCost, resolved);
+        if (planksCost > 0) VillageStockpile.Remove(ResourceType.Planks, planksCost, resolved);
+        if (ironIngotCost > 0) VillageStockpile.Remove(ResourceType.IronIngot, ironIngotCost, resolved);
+        if (cutStoneCost > 0) VillageStockpile.Remove(ResourceType.CutStone, cutStoneCost, resolved);
+        if (goldCost > 0) VillageStockpile.Remove(ResourceType.Gold, goldCost, resolved);
 
         return true;
     }

@@ -93,16 +93,12 @@ public class VillageFoodManager : MonoBehaviour
             }
         }
 
-        GameObject wp = GameObject.Find("Woodpile");
-        if (wp != null)
+        Inventory wpInv = VillageStockpile.ResolveMainInventory();
+        if (wpInv != null && counted.Add(wpInv))
         {
-            Inventory wpInv = wp.GetComponent<Inventory>();
-            if (wpInv != null && counted.Add(wpInv))
-            {
-                total += wpInv.GetAmount(ResourceType.Food)
-                       + wpInv.GetAmount(ResourceType.Bread)
-                       + wpInv.GetAmount(ResourceType.Meat);
-            }
+            total += wpInv.GetAmount(ResourceType.Food)
+                   + wpInv.GetAmount(ResourceType.Bread)
+                   + wpInv.GetAmount(ResourceType.Meat);
         }
 
         return total;
@@ -245,14 +241,10 @@ public class VillageFoodManager : MonoBehaviour
             }
         }
 
-        GameObject wp = GameObject.Find("Woodpile");
-        if (wp != null)
+        Inventory wpInv = VillageStockpile.ResolveMainInventory();
+        if (wpInv != null && counted.Add(wpInv))
         {
-            Inventory wpInv = wp.GetComponent<Inventory>();
-            if (wpInv != null && counted.Add(wpInv))
-            {
-                total += wpInv.GetAmount(ResourceType.Wood);
-            }
+            total += wpInv.GetAmount(ResourceType.Wood);
         }
 
         return total;
@@ -347,8 +339,7 @@ public class VillageFoodManager : MonoBehaviour
         {
             if (woodpileInv == null)
             {
-                GameObject wp = GameObject.Find("Woodpile");
-                if (wp != null) woodpileInv = wp.GetComponent<Inventory>();
+                woodpileInv = VillageStockpile.ResolveMainInventory();
             }
 
             if (woodpileInv != null)

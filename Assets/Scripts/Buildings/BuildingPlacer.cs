@@ -126,6 +126,11 @@ public class BuildingPlacer : MonoBehaviour
         }
 
         ResolveReferences();
+        if (definition.prefab.GetComponent<KeepBuilding>() != null && KeepBuilding.Instance != null)
+        {
+            InventoryHUD.ShowStatusMessage("Village Camp / Keep is already built!", 2.4f);
+            return;
+        }
         ClearGhost();
 
         ActiveBuilding = definition;
@@ -792,6 +797,13 @@ public class BuildingPlacer : MonoBehaviour
             return;
         }
 
+        if (ActiveBuilding.prefab != null && ActiveBuilding.prefab.GetComponent<KeepBuilding>() != null && KeepBuilding.Instance != null)
+        {
+            InventoryHUD.ShowStatusMessage("Village Camp / Keep is already built!", 2.4f);
+            CancelPlacement();
+            return;
+        }
+
         if (!ActiveBuilding.ConsumeCost(stockpileInventory))
         {
             return;
@@ -1218,12 +1230,13 @@ public class BuildingPlacer : MonoBehaviour
             }
         }
 
-        // Dependency-safe 3-pass strip on temporary ghost so [RequireComponent] (e.g. StorageNode/RefineryProduction -> Inventory)
-        // never throws "Can't remove Inventory because ... depends on it".
+        // Dependency-safe multi-pass strip on temporary ghost so [RequireComponent]
+        // (e.g. StorageNode/RefineryProduction -> Inventory, KeepBuilding -> EntityLevel/Health)
+        // never throws "Can't remove ... because ... depends on it".
         foreach (MonoBehaviour mb in ghost.GetComponentsInChildren<MonoBehaviour>(true))
         {
             if (mb == null) continue;
-            if (mb is StorageNode || mb is Inventory || mb is EntityLevel) continue;
+            if (mb is StorageNode || mb is Inventory || mb is EntityLevel || mb is Health) continue;
             DestroyImmediate(mb);
         }
 
@@ -1235,6 +1248,11 @@ public class BuildingPlacer : MonoBehaviour
         foreach (Inventory inv in ghost.GetComponentsInChildren<Inventory>(true))
         {
             if (inv != null) DestroyImmediate(inv);
+        }
+
+        foreach (Health hp in ghost.GetComponentsInChildren<Health>(true))
+        {
+            if (hp != null) DestroyImmediate(hp);
         }
 
         foreach (EntityLevel lvl in ghost.GetComponentsInChildren<EntityLevel>(true))
@@ -1398,11 +1416,7 @@ public class BuildingPlacer : MonoBehaviour
 
         if (stockpileInventory == null)
         {
-            GameObject wp = GameObject.Find("Woodpile");
-            if (wp != null)
-            {
-                stockpileInventory = wp.GetComponent<Inventory>();
-            }
+            stockpileInventory = VillageStockpile.ResolveMainInventory();
         }
     }
 }

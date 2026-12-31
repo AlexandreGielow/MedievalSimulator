@@ -27,6 +27,7 @@ public class KeepBuilding : MonoBehaviour
     public int Level => entityLevel != null ? entityLevel.level : 1;
     public bool IsDestroyed => health != null && health.IsDead;
 
+    public static event Action<KeepBuilding> OnKeepSpawned;
     public event Action<int> OnKeepLevelChanged;
 
     private void Awake()
@@ -47,6 +48,28 @@ public class KeepBuilding : MonoBehaviour
             health.regenPerSecond = 2f;
         }
         SyncFromLevel(healDelta: false);
+    }
+
+    private void Start()
+    {
+        // Only register as main village stockpile & seed starter resources for the real placed Keep (not placement ghosts).
+        if (Instance != this) return;
+
+        Inventory inv = GetComponent<Inventory>();
+        if (inv != null)
+        {
+            VillageStockpile.SetMainInventory(inv);
+            StarterResources.TrySeedIfNeeded(inv);
+        }
+
+        LandmarkInfo lm = GetComponent<LandmarkInfo>();
+        if (lm != null && inv != null)
+        {
+            lm.landmarkInventory = inv;
+            lm.stockpileInventory = inv;
+        }
+
+        OnKeepSpawned?.Invoke(this);
     }
 
     private void OnEnable()
@@ -77,7 +100,7 @@ public class KeepBuilding : MonoBehaviour
         {
             case 2: return "Wooden Hall";
             case 3: return "Stone Keep";
-            default: return "Village Campfire";
+            default: return "Town Center";
         }
     }
 

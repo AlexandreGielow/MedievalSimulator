@@ -12,15 +12,61 @@ public static class VillageStockpile
     private static Inventory _mainInventory;
     private static readonly HashSet<Inventory> _visited = new HashSet<Inventory>();
 
-    private static Inventory ResolveMain(Inventory hint)
+    /// <summary>
+    /// Resolves the village's primary stockpile Inventory:
+    /// Town Center (KeepBuilding) first, then legacy Woodpile, then any registered Deposit StorageNode.
+    /// </summary>
+    public static Inventory ResolveMainInventory(Inventory hint = null)
     {
         if (hint != null) return hint;
-        if (_mainInventory == null)
+
+        if (KeepBuilding.Instance != null)
         {
-            GameObject wp = GameObject.Find("Woodpile");
-            if (wp != null) _mainInventory = wp.GetComponent<Inventory>();
+            Inventory keepInv = KeepBuilding.Instance.GetComponent<Inventory>();
+            if (keepInv != null)
+            {
+                _mainInventory = keepInv;
+                return _mainInventory;
+            }
         }
-        return _mainInventory;
+
+        if (_mainInventory != null)
+        {
+            return _mainInventory;
+        }
+
+        GameObject wp = GameObject.Find("Woodpile");
+        if (wp != null)
+        {
+            _mainInventory = wp.GetComponent<Inventory>();
+            if (_mainInventory != null) return _mainInventory;
+        }
+
+        LogisticsManager lm = LogisticsManager.Instance;
+        if (lm != null)
+        {
+            IReadOnlyList<StorageNode> nodes = lm.RegisteredNodes;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                StorageNode n = nodes[i];
+                if (n != null && n.isActiveAndEnabled && n.role == StorageRole.Deposit && n.inventory != null)
+                {
+                    return n.inventory;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public static void SetMainInventory(Inventory inv)
+    {
+        _mainInventory = inv;
+    }
+
+    private static Inventory ResolveMain(Inventory hint)
+    {
+        return ResolveMainInventory(hint);
     }
 
     public static int GetTotal(ResourceType type, Inventory mainHint = null)

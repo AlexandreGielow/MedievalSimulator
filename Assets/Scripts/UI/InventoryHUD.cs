@@ -169,6 +169,8 @@ public class InventoryHUD : MonoBehaviour
         BindStockpile();
         BindSelector();
         BindTimeAndImmigration();
+        KeepBuilding.OnKeepSpawned -= HandleKeepSpawned;
+        KeepBuilding.OnKeepSpawned += HandleKeepSpawned;
     }
 
     private void Start()
@@ -185,12 +187,23 @@ public class InventoryHUD : MonoBehaviour
 
     private void OnDisable()
     {
+        KeepBuilding.OnKeepSpawned -= HandleKeepSpawned;
         UnbindStockpile();
         UnbindSelector();
         UnbindTimeAndImmigration();
         UnbindSelectedVillager();
         UnbindSelectedLandmark();
         ActiveHudRects.Clear();
+    }
+
+    private void HandleKeepSpawned(KeepBuilding keep)
+    {
+        if (keep == null) return;
+        Inventory keepInv = keep.GetComponent<Inventory>();
+        if (keepInv == null) return;
+        UnbindStockpile();
+        stockpileInventory = keepInv;
+        BindStockpile();
     }
 
     private void OnDestroy()
@@ -213,11 +226,7 @@ public class InventoryHUD : MonoBehaviour
     {
         if (stockpileInventory == null)
         {
-            GameObject wp = GameObject.Find("Woodpile");
-            if (wp != null)
-            {
-                stockpileInventory = wp.GetComponent<Inventory>();
-            }
+            stockpileInventory = VillageStockpile.ResolveMainInventory();
         }
 
         if (unitSelector == null)

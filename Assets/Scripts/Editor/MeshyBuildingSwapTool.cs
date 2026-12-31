@@ -1908,6 +1908,147 @@ public static class MeshyBuildingSwapTool
             1.0f);
     }
 
+    [MenuItem("Tools/Buildings/Apply Meshy Keep Lv1")]
+    public static void ApplyMeshyKeepLv1()
+    {
+        const string meshyDir = "Assets/Buildings/Meshy_AI_Medieval_Wooden_Tent_with_Table_and_20261231_texture_fbx";
+        const string fbxName = "Meshy_AI_Medieval_Wooden_Tent_with_Table_and_20261231_texture.fbx";
+        string modelPath = $"{meshyDir}/{fbxName}";
+        GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+        if (modelAsset == null)
+        {
+            Debug.LogError($"[MeshyBuildingSwapTool] Could not load Keep Lv.1 FBX at {modelPath}.");
+            return;
+        }
+
+        ClampAndFixTexturesInDir(meshyDir);
+        string modelName = Path.GetFileNameWithoutExtension(modelPath);
+        Material urpMat = BuildOrUpdateUrpMaterialForModel(modelPath, modelName);
+
+        KeepBuilding[] keeps = Object.FindObjectsByType<KeepBuilding>();
+        if (keeps.Length == 0)
+        {
+            GameObject campfire = GameObject.Find("Campfire");
+            if (campfire != null)
+            {
+                KeepBuilding kb = campfire.GetComponent<KeepBuilding>() ?? campfire.AddComponent<KeepBuilding>();
+                keeps = new[] { kb };
+            }
+        }
+
+        if (keeps.Length == 0)
+        {
+            Debug.LogError("[MeshyBuildingSwapTool] No KeepBuilding or Campfire found in active scene.");
+            return;
+        }
+
+        Vector3 targetFootprint = GetBlacksmithReferenceFootprint() * 1.15f;
+        int updated = 0;
+
+        for (int i = 0; i < keeps.Length; i++)
+        {
+            KeepBuilding keep = keeps[i];
+            if (keep == null) continue;
+            Undo.RegisterCompleteObjectUndo(keep.gameObject, "Apply Meshy Keep Lv1");
+
+            // Remove old procedural StarterMedievalTent & previous KeepVisual_Lv1.
+            RemoveChildIfExists(keep.transform, "StarterMedievalTent");
+            RemoveChildIfExists(keep.transform, "KeepVisual_Lv1");
+
+            // Hide legacy campfire stones/flame children while keeping Lv2/Lv3 tier visuals & anchors intact.
+            for (int c = 0; c < keep.transform.childCount; c++)
+            {
+                Transform ch = keep.transform.GetChild(c);
+                string cn = ch.name.ToLowerInvariant();
+                if (cn.Contains("spot") || cn.Contains("anchor") || cn.Contains("pennant") || cn.Contains("banner") ||
+                    cn.Contains("accent") || cn.Contains("lv2") || cn.Contains("lv3") || cn.Contains("tier2") || cn.Contains("tier3") ||
+                    cn.Contains("hall") || cn.Contains("keep"))
+                {
+                    continue;
+                }
+                if (ch.GetComponentInChildren<Renderer>(true) != null)
+                {
+                    ch.gameObject.SetActive(false);
+                }
+            }
+
+            GameObject lv1Root = new GameObject("KeepVisual_Lv1");
+            lv1Root.transform.SetParent(keep.transform, false);
+            lv1Root.transform.localPosition = Vector3.zero;
+            lv1Root.transform.localRotation = Quaternion.identity;
+            lv1Root.transform.localScale = Vector3.one;
+
+            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset, lv1Root.transform);
+            if (inst == null) inst = Object.Instantiate(modelAsset, lv1Root.transform);
+            inst.name = "MeshyKeepLv1Tent";
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = modelAsset.transform.localRotation;
+            inst.transform.localScale = modelAsset.transform.localScale;
+
+            Collider[] cols = inst.GetComponentsInChildren<Collider>(true);
+            for (int c = 0; c < cols.Length; c++) Object.DestroyImmediate(cols[c]);
+
+            Renderer[] rends = inst.GetComponentsInChildren<Renderer>(true);
+            if (urpMat != null)
+            {
+                for (int r = 0; r < rends.Length; r++)
+                {
+                    rends[r].sharedMaterial = urpMat;
+                }
+            }
+
+            Bounds b = ComputeCombinedBounds(rends);
+            if (b.size.x > 0.0001f && b.size.z > 0.0001f)
+            {
+                float scaleXZ = Mathf.Min(targetFootprint.x / b.size.x, targetFootprint.z / b.size.z);
+                inst.transform.localScale *= scaleXZ;
+                b = ComputeCombinedBounds(rends);
+                float bottomLocalY = b.min.y - keep.transform.position.y;
+                Vector3 centerOffset = b.center - keep.transform.position;
+                inst.transform.localPosition = new Vector3(-centerOffset.x, -bottomLocalY, -centerOffset.z);
+                Debug.Log($"[MeshyBuildingSwapTool] Keep Lv1 fitted size={b.size}, scale={inst.transform.localScale}");
+            }
+
+            // Wire tierVisuals[0] so Keep Lv.1 -> Lv.2 -> Lv.3 upgrades switch cleanly!
+            if (keep.tierVisuals == null || keep.tierVisuals.Length < 1)
+            {
+                keep.tierVisuals = new GameObject[] { lv1Root };
+            }
+            else
+            {
+                keep.tierVisuals[0] = lv1Root;
+            }
+            lv1Root.SetActive(keep.Level <= 1);
+
+            BoxCollider rootCol = keep.GetComponent<BoxCollider>();
+            if (rootCol != null)
+            {
+                rootCol.size = new Vector3(targetFootprint.x * 0.88f, Mathf.Max(2.8f, targetFootprint.y), targetFootprint.z * 0.84f);
+                rootCol.center = new Vector3(0f, rootCol.size.y * 0.5f, 0f);
+            }
+
+            UnityEngine.AI.NavMeshObstacle navObs = keep.GetComponent<UnityEngine.AI.NavMeshObstacle>();
+            if (navObs != null)
+            {
+                navObs.size = new Vector3(targetFootprint.x * 0.84f, Mathf.Max(2.8f, targetFootprint.y), targetFootprint.z * 0.80f);
+                navObs.center = new Vector3(0f, navObs.size.y * 0.5f, 0f);
+            }
+
+            EditorUtility.SetDirty(keep);
+            EditorUtility.SetDirty(keep.gameObject);
+            updated++;
+        }
+
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        if (!Application.isPlaying)
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene());
+        }
+
+        Debug.Log($"[MeshyBuildingSwapTool] Applied Meshy Keep Lv1 ({fbxName}, URP/Lit + GPU Instancing, grounded Y=0) to {updated} Keep(s).");
+    }
+
     [MenuItem("Tools/Buildings/Apply Meshy Stone Camp")]
     public static void ApplyMeshyStoneCamp()
     {

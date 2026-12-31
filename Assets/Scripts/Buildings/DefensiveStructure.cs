@@ -107,15 +107,11 @@ public class DefensiveStructure : MonoBehaviour
             }
         }
 
-        GameObject wp = GameObject.Find("Woodpile");
-        if (wp != null)
+        Inventory wpInv = VillageStockpile.ResolveMainInventory();
+        if (wpInv != null && wpInv.HasAmount(type, amount))
         {
-            Inventory wpInv = wp.GetComponent<Inventory>();
-            if (wpInv != null && wpInv.HasAmount(type, amount))
-            {
-                wpInv.Remove(type, amount);
-                return true;
-            }
+            wpInv.Remove(type, amount);
+            return true;
         }
 
         return false;

@@ -9423,7 +9423,7 @@ MonoBehaviour:
   pickaxePrefab: {fileID: 0}
   swordPrefab: {fileID: 5575297083405437059, guid: 33c45f1f6107b0342b1a9c4800c20abc, type: 3}
   bowPrefab: {fileID: 0}
-  spearPrefab: {fileID: 0}
+  spearPrefab: {fileID: 8890525516835638031, guid: c16f2b7485bcba94c9ef7fa0fae4fe7d, type: 3}
   crossbowPrefab: {fileID: 0}
   ironAxeTechId: iron_axes
   steelSwordTechId: forged_blades

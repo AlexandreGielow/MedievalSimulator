@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d287001faaa4d474e9fe090d233c797d, type: 3}
+  m_Name: Well
+  m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
+  buildingName: Well
+  category: 8
+  icon: {fileID: 2800000, guid: 7c8272434307d6848af9f46e1d138783, type: 3}
+  description: Stone village well providing fresh water for your settlement.
+  woodCost: 4
+  stoneCost: 4
+  ironCost: 0
+  planksCost: 0
+  ironIngotCost: 0
+  cutStoneCost: 0
+  goldCost: 0
+  footprintSize: {x: 3, y: 2.8, z: 3}
+  prefab: {fileID: 3606539278344631004, guid: c514d9e8add73b247919a82b6d055d9f, type: 3}
+  requiresWaterCrossing: 0
+  requiresWaterBank: 0
+  requiresMineralNode: 0
+  hasInventory: 0
+  baseStorageCapacity: 20
+  maxLevel: 3
+  requiredKeepLevel: 1
+  requiredTechId: 

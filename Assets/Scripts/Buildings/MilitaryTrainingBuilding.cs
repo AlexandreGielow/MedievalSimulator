@@ -231,8 +231,7 @@ public class MilitaryTrainingBuilding : MonoBehaviour
 
     public static int GetTreasuryGoldCount()
     {
-        GameObject wp = GameObject.Find("Woodpile");
-        Inventory inv = wp != null ? wp.GetComponent<Inventory>() : null;
+        Inventory inv = VillageStockpile.ResolveMainInventory();
         return inv != null ? inv.GetAmount(ResourceType.Gold) : 0;
     }
 
@@ -244,8 +243,7 @@ public class MilitaryTrainingBuilding : MonoBehaviour
     public static bool TryConsumeTreasuryGold(int amount)
     {
         if (amount <= 0) return true;
-        GameObject wp = GameObject.Find("Woodpile");
-        Inventory inv = wp != null ? wp.GetComponent<Inventory>() : null;
+        Inventory inv = VillageStockpile.ResolveMainInventory();
         if (inv == null || !inv.HasAmount(ResourceType.Gold, amount))
         {
             return false;
