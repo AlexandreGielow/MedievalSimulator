@@ -35,6 +35,11 @@ public class UnitRoleVisualSwitcher : MonoBehaviour
     private static readonly int HashSwordSlash = Animator.StringToHash("SwordSlash");
     private static readonly int HashArcheryShot = Animator.StringToHash("ArcheryShot");
 
+    public bool HasActiveSkeletalAnimator =>
+        _activeAnimator != null &&
+        _activeAnimator.isActiveAndEnabled &&
+        _activeAnimator.runtimeAnimatorController != null;
+
     private void Awake()
     {
         _villager = GetComponent<RTSVillager>();

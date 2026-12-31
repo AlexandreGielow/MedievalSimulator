@@ -35,6 +35,7 @@ public class VillagerProceduralRig : MonoBehaviour
     private NavMeshAgent _agent;
     private RTSVillager _villager;
     private VillagerToolController _tools;
+    private UnitRoleVisualSwitcher _roleSwitcher;
 
     private BoneData _spineMid;
     private BoneData _spineUpper;
@@ -63,12 +64,20 @@ public class VillagerProceduralRig : MonoBehaviour
         _agent = GetComponent<NavMeshAgent>();
         _villager = GetComponent<RTSVillager>();
         _tools = GetComponent<VillagerToolController>();
+        _roleSwitcher = GetComponent<UnitRoleVisualSwitcher>();
         _idlePhase = Mathf.Abs(name.GetHashCode() * 0.137f) % (Mathf.PI * 2f);
         InitializeRig();
     }
 
     private void LateUpdate()
     {
+        // When a real Mixamo skeletal Animator is active on the unit, let it own all bones cleanly
+        // (do NOT overwrite Mixamo shoulder/arm bones with procedural SopaDopa angles!).
+        if (_roleSwitcher != null && _roleSwitcher.HasActiveSkeletalAnimator)
+        {
+            return;
+        }
+
         if (!_initialized)
         {
             InitializeRig();

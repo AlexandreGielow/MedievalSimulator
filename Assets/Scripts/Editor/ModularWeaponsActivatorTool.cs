@@ -46,18 +46,18 @@ public static class ModularWeaponsActivatorTool
         // 1. Convert all pack materials from Built-in Standard -> URP/Lit + GPU Instancing.
         int matsConverted = UpgradePackMaterialsToUrp();
 
-        // 2. Replace Tool_Sword, Tool_Spear, and Tool_Axe prefabs in-place (preserving prefab GUIDs!).
+        // 2. Replace Tool_Sword, Tool_Spear, and Tool_Axe prefabs in-place (scaled proportionally for 1.08m humans!).
         int weaponsSwapped = 0;
-        if (SwapWeaponPrefabInPlace(ToolSwordPath, LoadFirstPrefab(SrcSwordPath, SrcSwordFallbackPath), targetLength: 0.96f, gripFractionFromBottom: 0.16f))
+        if (SwapWeaponPrefabInPlace(ToolSwordPath, LoadFirstPrefab(SrcSwordPath, SrcSwordFallbackPath), targetLength: 0.56f, gripFractionFromBottom: 0.16f))
             weaponsSwapped++;
-        if (SwapWeaponPrefabInPlace(ToolSpearPath, LoadFirstPrefab(SrcSpearPath, SrcSpearFallbackPath), targetLength: 1.82f, gripFractionFromBottom: 0.36f))
+        if (SwapWeaponPrefabInPlace(ToolSpearPath, LoadFirstPrefab(SrcSpearPath, SrcSpearFallbackPath), targetLength: 1.18f, gripFractionFromBottom: 0.36f))
             weaponsSwapped++;
-        if (SwapWeaponPrefabInPlace(ToolAxePath, LoadFirstPrefab(SrcAxePath, SrcAxeFallbackPath), targetLength: 0.88f, gripFractionFromBottom: 0.18f))
+        if (SwapWeaponPrefabInPlace(ToolAxePath, LoadFirstPrefab(SrcAxePath, SrcAxeFallbackPath), targetLength: 0.50f, gripFractionFromBottom: 0.18f))
             weaponsSwapped++;
 
         // 3. Build/update stylized Tool_Shield.prefab and wire onto Villager.prefab & scene villagers.
         GameObject shieldSrc = LoadFirstPrefab(SrcShieldPath, SrcShieldFallbackPath);
-        GameObject shieldPrefab = BuildOrUpdateShieldPrefab(ToolShieldPath, shieldSrc, targetSize: 0.62f);
+        GameObject shieldPrefab = BuildOrUpdateShieldPrefab(ToolShieldPath, shieldSrc, targetSize: 0.38f);
 
         int villagersWired = 0;
         if (shieldPrefab != null)
@@ -76,11 +76,17 @@ public static class ModularWeaponsActivatorTool
         unitsRefreshed += RefreshUnitPrefabTools(RaiderPrefabPath, swordTool, spearTool, axeTool);
         unitsRefreshed += RefreshSceneUnitTools(swordTool, spearTool, axeTool);
 
+        // 5. Align ToolAnchor & ShieldAnchor to 1.08m human hand height (relative to -0.96m boot ground).
+        AlignToolAnchorsOnPrefab(VillagerPrefabPath);
+        AlignToolAnchorsOnPrefab(RaiderPrefabPath);
+        AlignToolAnchorsInScene();
+
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         if (!Application.isPlaying)
         {
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            EditorSceneManager.SaveOpenScenes();
         }
 
         Debug.Log(
@@ -393,6 +399,56 @@ public static class ModularWeaponsActivatorTool
         }
 
         return hasAny ? acc : new Bounds(Vector3.zero, Vector3.one * 0.5f);
+    }
+
+    private static void AlignToolAnchorsOnPrefab(string prefabPath)
+    {
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) == null) return;
+        GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+        try
+        {
+            AlignAnchorsOnRoot(root);
+            PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+    }
+
+    private static void AlignToolAnchorsInScene()
+    {
+        RTSVillager[] villagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < villagers.Length; i++)
+        {
+            if (villagers[i] == null) continue;
+            AlignAnchorsOnRoot(villagers[i].gameObject);
+            EditorUtility.SetDirty(villagers[i].gameObject);
+        }
+    }
+
+    private static void AlignAnchorsOnRoot(GameObject root)
+    {
+        if (root == null) return;
+        float bootY = -0.96f;
+        Transform ring = root.transform.Find("SelectionRing");
+        if (ring != null) bootY = ring.localPosition.y;
+
+        // Hand height for a 1.08m human is ~0.50m above boot soles.
+        float handY = bootY + 0.50f;
+        Transform toolAnchor = root.transform.Find("ToolAnchor");
+        if (toolAnchor != null)
+        {
+            toolAnchor.localPosition = new Vector3(0.24f, handY, 0.20f);
+            toolAnchor.localScale = Vector3.one;
+        }
+
+        Transform shieldAnchor = root.transform.Find("ShieldAnchor");
+        if (shieldAnchor != null)
+        {
+            shieldAnchor.localPosition = new Vector3(-0.24f, handY + 0.04f, 0.16f);
+            shieldAnchor.localScale = Vector3.one;
+        }
     }
 }
 #endif
