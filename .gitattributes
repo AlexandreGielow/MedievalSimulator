@@ -167,5 +167,7 @@ Packages/packages-lock.json linguist-generated
 # Spine export file for Unity
 *.skel.bytes            lfs
 
-# Exceptions for .asset files such as lightning pre-baking
-LightingData.asset     binary
+# Exceptions for binary .asset / .unity files (TerrainData & binary Unity 7 scenes must NEVER have eol=lf applied!)
+LightingData.asset              binary
+Assets/Terrain/*.asset          binary
+Assets/Scenes/*.unity           binary

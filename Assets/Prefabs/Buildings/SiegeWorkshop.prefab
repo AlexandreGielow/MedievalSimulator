@@ -68,7 +68,7 @@ Transform:
   m_Children:
   - {fileID: 1017472724422545781}
   - {fileID: 8723458659106669635}
-  - {fileID: 434050333598729199}
+  - {fileID: 635483611611746569}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &8642305760484743265
@@ -215,7 +215,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1697161216525347736}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &6773829458004424251
+--- !u!1 &8595935241141831742
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -223,7 +223,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 434050333598729199}
+  - component: {fileID: 635483611611746569}
   m_Layer: 0
   m_Name: BuildingVisual
   m_TagString: Untagged
@@ -231,29 +231,29 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &434050333598729199
+--- !u!4 &635483611611746569
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6773829458004424251}
+  m_GameObject: {fileID: 8595935241141831742}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 7561080280200768419}
+  - {fileID: 5758439151480542805}
   m_Father: {fileID: 1697161216525347736}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &8026790064299084872
+--- !u!1001 &5215358151994274238
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 434050333598729199}
+    m_TransformParent: {fileID: 635483611611746569}
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 08e5e914c964819498e36dcc3ef6225a, type: 3}
       propertyPath: m_LocalScale.x
@@ -320,8 +320,8 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 08e5e914c964819498e36dcc3ef6225a, type: 3}
---- !u!4 &7561080280200768419 stripped
+--- !u!4 &5758439151480542805 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 08e5e914c964819498e36dcc3ef6225a, type: 3}
-  m_PrefabInstance: {fileID: 8026790064299084872}
+  m_PrefabInstance: {fileID: 5215358151994274238}
   m_PrefabAsset: {fileID: 0}

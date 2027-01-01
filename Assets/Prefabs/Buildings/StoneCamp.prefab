@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &7382642038301298995
+--- !u!1 &2310261488173466271
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,7 +8,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 2217805233840276864}
+  - component: {fileID: 4781850197371148882}
   m_Layer: 0
   m_Name: BuildingVisual
   m_TagString: Untagged
@@ -16,20 +16,20 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &2217805233840276864
+--- !u!4 &4781850197371148882
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7382642038301298995}
+  m_GameObject: {fileID: 2310261488173466271}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 4680896614354592601}
+  - {fileID: 7759851273560255965}
   m_Father: {fileID: 7788214906383299574}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7986433925176207457
@@ -68,7 +68,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 2217805233840276864}
+  - {fileID: 4781850197371148882}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &6047513748517596426
@@ -200,13 +200,13 @@ MonoBehaviour:
   upgradeGoldCosts: 
   storageCapacityPerLevel: 19000000320000004b000000i
   scaleBoostPerLevel: 0.12
---- !u!1001 &5151937477280416946
+--- !u!1001 &7798614852927654454
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 2217805233840276864}
+    m_TransformParent: {fileID: 4781850197371148882}
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 382a4f31e16f57549a3afaf828046c1e, type: 3}
       propertyPath: m_LocalScale.x
@@ -273,8 +273,8 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 382a4f31e16f57549a3afaf828046c1e, type: 3}
---- !u!4 &4680896614354592601 stripped
+--- !u!4 &7759851273560255965 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 382a4f31e16f57549a3afaf828046c1e, type: 3}
-  m_PrefabInstance: {fileID: 5151937477280416946}
+  m_PrefabInstance: {fileID: 7798614852927654454}
   m_PrefabAsset: {fileID: 0}

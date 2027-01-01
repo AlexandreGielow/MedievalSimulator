@@ -68,7 +68,7 @@ public static class MeshyBatchPrefabSwapTool
         if (ApplySinglePrefab("foresters_lodge",   "Assets/Prefabs/Buildings/ForesterLodge.prefab",    new Vector3(5.8f, 4.2f, 5.4f))) applied++;
         if (ApplySinglePrefab("livestock_pasture", "Assets/Prefabs/Buildings/LivestockPasture.prefab", new Vector3(11.5f, 4.0f, 10.5f))) applied++;
         if (ApplySinglePrefab("mining_camp",       "Assets/Prefabs/Buildings/StoneCamp.prefab",        new Vector3(6.4f, 4.4f, 5.8f))) applied++;
-        if (ApplySinglePrefab("mining_pit",        "Assets/Prefabs/Buildings/MiningPit.prefab",        new Vector3(7.4f, 4.8f, 6.8f))) applied++;
+        if (ApplySinglePrefab("mining_pit",        "Assets/Prefabs/Buildings/MiningPit.prefab",        new Vector3(2.4f, 2.1f, 2.2f))) applied++;
         if (ApplySinglePrefab("ore_smelter",       "Assets/Prefabs/Buildings/Smelter.prefab",          new Vector3(6.4f, 4.8f, 5.8f))) applied++;
         if (ApplySinglePrefab("sawpit",            "Assets/Prefabs/Buildings/Sawpit.prefab",           new Vector3(6.2f, 4.2f, 5.4f))) applied++;
         if (ApplySinglePrefab("stonecutter",       "Assets/Prefabs/Buildings/Stonecutter.prefab",      new Vector3(6.0f, 4.4f, 5.4f))) applied++;

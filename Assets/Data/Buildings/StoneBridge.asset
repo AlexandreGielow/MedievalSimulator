@@ -24,7 +24,7 @@ MonoBehaviour:
   cutStoneCost: 6
   goldCost: 0
   footprintSize: {x: 13, y: 3.4, z: 5.2}
-  prefab: {fileID: 1813599999822040961, guid: feec563a0b055424ba5a2b89355adc0a, type: 3}
+  prefab: {fileID: 1813599999822040961, guid: cb4b8e3e06e414648abd498289cbf194, type: 3}
   requiresWaterCrossing: 1
   requiresWaterBank: 0
   requiresMineralNode: 0
