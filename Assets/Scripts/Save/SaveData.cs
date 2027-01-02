@@ -5,7 +5,11 @@ using UnityEngine;
 [Serializable]
 public class SaveData
 {
-    public string saveVersion = "1.2";
+    public string saveVersion = "1.3";
+    public string saveName = string.Empty;
+    public string mapId = "river_valley";
+    public string mapSceneName = "SampleScene";
+    public string mapDisplayName = "River Valley (480x480)";
     public string savedAtUtc;
     public int currentMonth = 1;
     public int currentDay = 1;
@@ -35,6 +39,7 @@ public class SaveData
     public List<RoadStrokeSaveData> roadStrokes = new List<RoadStrokeSaveData>();
     public List<SiegeUnitSaveData> siegeUnits = new List<SiegeUnitSaveData>();
     public List<EnemyUnitSaveData> enemies = new List<EnemyUnitSaveData>();
+    public List<DroppedLootPileSaveData> droppedLootPiles = new List<DroppedLootPileSaveData>();
     public string fogExploredBase64 = string.Empty;
     public string pacingProfileName = "Single-Player";
 }
@@ -58,11 +63,23 @@ public class EnemyUnitSaveData
     public int raiderRole;
     public int unitTier = 1;
     public bool isSiegeRam;
+    public bool isLootCarrier;
+    public int carriedLootType;
+    public int carriedLootAmount;
+    public Vector3 extractionPoint;
     public int factionId = FactionUtility.RaiderFactionId;
     public Vector3 position;
     public Quaternion rotation;
     public int currentHealth;
     public int maxHealth;
+}
+
+[Serializable]
+public class DroppedLootPileSaveData
+{
+    public Vector3 position;
+    public int resourceType;
+    public int amount;
 }
 
 [Serializable]
@@ -160,6 +177,8 @@ public class BuildingSaveData
     public bool isUnderConstruction;
     public float constructionProgress;
     public float constructionRequiredSeconds;
+    public bool isUpgrading;
+    public float upgradeProgress;
 }
 
 [Serializable]

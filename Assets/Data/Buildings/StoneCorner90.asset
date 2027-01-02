@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: "Stone Corner 90\xB0"
   category: 4
-  icon: {fileID: 2800000, guid: 0dce2c8103f17fe43be89ea6e16fec53, type: 3}
+  icon: {fileID: 2800000, guid: 7cb4bd2562f1bfd4ba9cc9c9db55bec0, type: 3}
   description: "90\xB0 stone battlement corner bastion (4CS). Snaps flush to Stone Walls at mandatory 45\xB0/90\xB0 angles."
   woodCost: 0
   stoneCost: 0

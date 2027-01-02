@@ -20,7 +20,7 @@ MonoBehaviour:
   researchTimeMultiplier: 1
   researchCostMultiplier: 1
   trainingTimeMultiplier: 1
-  immigrationIntervalDays: 7
+  immigrationIntervalDays: 5
   maxImmigrantsPerWave: 5
   enableScheduledRaids: 1
   strictHousingNeeds: 1

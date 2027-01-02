@@ -84,6 +84,41 @@ public static class SceneRecoveryTool
         Debug.Log("[SceneRecoveryTool] Restored RiverWater, RiverNavBlocker, NavMesh, and Player 1 Starter Base (VillageCamp)!");
     }
 
+    [MenuItem("Tools/World/Carve Deep River & Fix Water (Backlog #1)")]
+    public static void CarveDeepRiverAndFixWater()
+    {
+        if (Application.isPlaying)
+        {
+            Debug.LogError("[SceneRecoveryTool] Exit Play Mode first!");
+            return;
+        }
+
+        Terrain terrain = Terrain.activeTerrain ?? Object.FindAnyObjectByType<Terrain>();
+        if (terrain == null || terrain.terrainData == null)
+        {
+            Debug.LogError("[SceneRecoveryTool] No active Terrain found!");
+            return;
+        }
+
+        // Ensure Terrain Y origin sits below the carved riverbed (-4.0m) so negative river/pond depths are never clamped to 0.
+        Vector3 pos = terrain.transform.position;
+        if (pos.y > -4.0f)
+        {
+            terrain.transform.position = new Vector3(pos.x, -4.0f, pos.z);
+            EditorUtility.SetDirty(terrain);
+        }
+
+        // Re-sculpt river (-2.60m), tributaries (-1.15m), ponds, and water meshes, then ensure WaterWorks URP materials.
+        TerrainRuleGeneratorTool.QuickApplyDefault();
+        EnsureRiverAndStarterBase();
+        WaterWorksIntegratorTool.ApplyWaterWorks();
+
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        Debug.Log("[SceneRecoveryTool] Backlog #1 complete: Carved deep river (-2.60m) & tributaries (-1.15m) with Terrain Y=-4.0m, applied WaterWorks URP river/pond materials, rebaked NavMesh, and saved SampleScene.unity!");
+    }
+
     [MenuItem("Tools/World/Spawn Missing Gold Veins")]
     public static void SpawnMissingGoldVeins()
     {
@@ -331,7 +366,7 @@ public static class SceneRecoveryTool
             if (tc != null) tc.terrainData = td;
         }
 
-        terrain.transform.position = new Vector3(-240f, 0f, -240f);
+        terrain.transform.position = new Vector3(-240f, -4.0f, -240f);
         terrain.detailObjectDistance = 70f;
         terrain.detailObjectDensity = 0.5f;
         EditorUtility.SetDirty(terrain);

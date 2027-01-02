@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: "Palisade Corner 90\xB0"
   category: 4
-  icon: {fileID: 2800000, guid: 2e3854278fa496747821e4362589d6af, type: 3}
+  icon: {fileID: 2800000, guid: 6eb090f8bcf20dd4aadb4045b0a745f7, type: 3}
   description: "90\xB0 wooden palisade corner bastion (2W 1P). Snaps flush to Palisade walls at mandatory 45\xB0/90\xB0 angles."
   woodCost: 2
   stoneCost: 0

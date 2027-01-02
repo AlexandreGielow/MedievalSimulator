@@ -95,6 +95,17 @@ public static class WeaverWorkshopSetupTool
             {
                 foreach (Collider c in inst.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
                 Renderer[] rends = inst.GetComponentsInChildren<Renderer>(true);
+                Material workshopMat = AssetDatabase.LoadAssetAtPath<Material>(
+                    "Assets/Buildings/Meshy_AI_Thatchwood_Workshop_20261101_texture_fbx/M_Meshy_AI_Thatchwood_Workshop_20261101_texture_URP.mat");
+                if (workshopMat != null)
+                {
+                    workshopMat.SetFloat("_Smoothness", Mathf.Clamp(workshopMat.GetFloat("_Smoothness"), 0.10f, 0.22f));
+                    workshopMat.enableInstancing = true;
+                    for (int r = 0; r < rends.Length; r++)
+                    {
+                        rends[r].sharedMaterial = workshopMat;
+                    }
+                }
                 if (rends.Length > 0)
                 {
                     Bounds b = rends[0].bounds;

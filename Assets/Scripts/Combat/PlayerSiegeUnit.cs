@@ -5,7 +5,9 @@ using UnityEngine.AI;
 public enum SiegeEngineType
 {
     BatteringRam = 0,
-    Mangonel = 1
+    Mangonel = 1,
+    Trebuchet = 2,
+    Ballista = 3
 }
 
 /// <summary>
@@ -28,14 +30,17 @@ public class PlayerSiegeUnit : MonoBehaviour
     [Header("References")]
     public Health health;
     public GameObject selectionRing;
-    public Transform animatedPart; // Swinging ram beam or catapult throwing arm
+    public Transform animatedPart; // Legacy swinging ram beam or catapult arm
+    public SiegeAnimator siegeAnimator;
 
     [Header("Combat Stats")]
     public int siegeDamage = 45;
     public float attackRange = 3.2f;
     public float attackCooldown = 2.6f;
-    public float splashRadius = 0f; // > 0 for Mangonel AoE boulder splash
+    public float splashRadius = 0f; // > 0 for Mangonel / Trebuchet AoE boulder splash
+    public float structuralDamageMultiplier = 1.0f; // 3.0x Ram, 2.5x Trebuchet vs walls/buildings
     public float autoAggroRadius = 18f;
+    public bool isStationaryEmplacement = false; // True for wall/tower/cliff-mounted Ballista
 
     private NavMeshAgent _agent;
     private GameObject _attackTarget;
@@ -52,7 +57,19 @@ public class PlayerSiegeUnit : MonoBehaviour
     public bool IsSelected => _isSelected;
     public bool IsHoldingPosition => _isHoldingPosition;
     public bool IsAttackMoving => _isAttackMoving;
-    public string DisplayName => engineType == SiegeEngineType.Mangonel ? "Catapult" : "Battering Ram";
+    public string DisplayName
+    {
+        get
+        {
+            switch (engineType)
+            {
+                case SiegeEngineType.Mangonel:  return "Mangonel";
+                case SiegeEngineType.Trebuchet: return "Trebuchet";
+                case SiegeEngineType.Ballista:  return "Ballista";
+                default:                        return "Battering Ram";
+            }
+        }
+    }
     public string GetTierRoman() => unitTier >= 3 ? "III" : (unitTier == 2 ? "II" : "I");
     public string GetTierBadgeHex() => unitTier >= 3 ? "#FF5E45" : (unitTier == 2 ? "#FFD966" : "#D0D4DA");
     public string GetTieredDisplayName(bool includeBadge = true) => includeBadge ? $"{DisplayName} [{GetTierRoman()}]" : DisplayName;
@@ -78,6 +95,7 @@ public class PlayerSiegeUnit : MonoBehaviour
     {
         _agent = GetComponent<NavMeshAgent>();
         if (health == null) health = GetComponent<Health>();
+        if (siegeAnimator == null) siegeAnimator = GetComponent<SiegeAnimator>();
 
         if (animatedPart != null)
         {
@@ -118,30 +136,66 @@ public class PlayerSiegeUnit : MonoBehaviour
 
         if (engineType == SiegeEngineType.Mangonel)
         {
-            siegeDamage = Mathf.RoundToInt(38 * dmgMult);
-            attackRange = 24f;
+            siegeDamage = Mathf.RoundToInt(40 * dmgMult);
+            attackRange = 25f;
             attackCooldown = 3.8f;
-            splashRadius = 3.8f;
-            autoAggroRadius = 26f;
-            if (_agent != null) _agent.speed = 2.1f;
+            splashRadius = 4.5f;
+            structuralDamageMultiplier = 1.35f;
+            autoAggroRadius = 27f;
+            isStationaryEmplacement = false;
+            if (_agent != null) { _agent.enabled = true; _agent.speed = 2.1f; }
             if (health != null)
             {
-                health.SetMaxHealth(Mathf.RoundToInt(240 * hpMult), healDelta: false);
+                health.SetMaxHealth(Mathf.RoundToInt(250 * hpMult), healDelta: false);
                 health.SetArmor(2 + armBonus, 4 + armBonus);
+            }
+        }
+        else if (engineType == SiegeEngineType.Trebuchet)
+        {
+            siegeDamage = Mathf.RoundToInt(55 * dmgMult);
+            attackRange = 38f;
+            attackCooldown = 5.6f;
+            splashRadius = 3.2f;
+            structuralDamageMultiplier = 2.5f;
+            autoAggroRadius = 40f;
+            isStationaryEmplacement = false;
+            if (_agent != null) { _agent.enabled = true; _agent.speed = 1.45f; }
+            if (health != null)
+            {
+                health.SetMaxHealth(Mathf.RoundToInt(280 * hpMult), healDelta: false);
+                health.SetArmor(2 + armBonus, 5 + armBonus);
+            }
+        }
+        else if (engineType == SiegeEngineType.Ballista)
+        {
+            siegeDamage = Mathf.RoundToInt(42 * dmgMult);
+            attackRange = 28f;
+            attackCooldown = 2.2f;
+            splashRadius = 0f;
+            structuralDamageMultiplier = 1.25f;
+            autoAggroRadius = 32f;
+            isStationaryEmplacement = false; // Mobile on ground until placed on wall/tower, where agent is disabled
+            if (_agent != null) _agent.speed = 1.75f;
+            if (health != null)
+            {
+                health.SetMaxHealth(Mathf.RoundToInt(220 * hpMult), healDelta: false);
+                health.SetArmor(3 + armBonus, 6 + armBonus);
             }
         }
         else
         {
-            siegeDamage = Mathf.RoundToInt(48 * dmgMult);
-            attackRange = 3.2f;
+            siegeDamage = Mathf.RoundToInt(50 * dmgMult);
+            attackRange = 3.4f;
             attackCooldown = 2.4f;
             splashRadius = 0f;
+            structuralDamageMultiplier = 3.0f;
             autoAggroRadius = 16f;
-            if (_agent != null) _agent.speed = 2.4f;
+            isStationaryEmplacement = false;
+            if (_agent != null) { _agent.enabled = true; _agent.speed = 2.3f; }
             if (health != null)
             {
-                health.SetMaxHealth(Mathf.RoundToInt(450 * hpMult), healDelta: false);
-                health.SetArmor(6 + armBonus, 12 + armBonus); // Heavy arrow-resistant roof canopy
+                health.SetMaxHealth(Mathf.RoundToInt(480 * hpMult), healDelta: false);
+                health.SetArmor(6 + armBonus, 14 + armBonus); // Heavy arrow-resistant roof canopy
             }
         }
     }
@@ -252,9 +306,13 @@ public class PlayerSiegeUnit : MonoBehaviour
         Vector3 targetPos = GetTargetHitPoint(_attackTarget);
         float dist = HorizontalDist(transform.position, targetPos);
 
-        if (dist <= attackRange + 0.5f)
+        // High-Ground Combat Bonus for Ballista (+20% range when firing down >= 2m from walls, towers, or cliff plateaus).
+        bool hasBallistaHighGround = engineType == SiegeEngineType.Ballista && (transform.position.y - targetPos.y) >= 2.0f;
+        float effectiveRange = hasBallistaHighGround ? attackRange * 1.20f : attackRange;
+
+        if (dist <= effectiveRange + 0.5f)
         {
-            if (_agent != null && _agent.isOnNavMesh) _agent.isStopped = true;
+            if (_agent != null && _agent.enabled && _agent.isOnNavMesh) _agent.isStopped = true;
 
             Vector3 look = targetPos - transform.position;
             look.y = 0f;
@@ -267,28 +325,36 @@ public class PlayerSiegeUnit : MonoBehaviour
             {
                 _nextAttackTime = Time.time + attackCooldown;
                 _animTimer = 0.65f;
-                FireSiegeStrike(_attackTarget, targetPos);
+                if (siegeAnimator != null) siegeAnimator.TriggerFire(engineType);
+                FireSiegeStrike(_attackTarget, targetPos, hasBallistaHighGround);
             }
         }
-        else if (_isHoldingPosition)
+        else if (_isHoldingPosition || isStationaryEmplacement)
         {
-            // Hold Position: do not chase targets outside attack range.
+            // Hold Position / Stationary Emplacement: do not chase targets outside attack range.
             _attackTarget = null;
         }
-        else if (_agent != null && _agent.isOnNavMesh)
+        else if (_agent != null && _agent.enabled && _agent.isOnNavMesh)
         {
             _agent.isStopped = false;
             _agent.SetDestination(targetPos);
         }
     }
 
-    private void FireSiegeStrike(GameObject target, Vector3 targetPos)
+    private void FireSiegeStrike(GameObject target, Vector3 targetPos, bool hasBallistaHighGround)
     {
-        if (engineType == SiegeEngineType.Mangonel)
+        if (engineType == SiegeEngineType.Mangonel || engineType == SiegeEngineType.Trebuchet)
         {
             // Launch a visible high-arcing stone boulder that triggers AoE splash damage on impact!
-            StartCoroutine(FlyCatapultBoulder(targetPos));
+            StartCoroutine(FlyCatapultBoulder(targetPos, isTrebuchet: engineType == SiegeEngineType.Trebuchet));
             VillageAudioManager.PlaySfx(VillageSfx.RamImpact, transform.position, 0.75f);
+        }
+        else if (engineType == SiegeEngineType.Ballista)
+        {
+            // Fast heavy piercing bolt with +25% high-ground bonus when firing down from walls/cliffs.
+            int boltDmg = hasBallistaHighGround ? Mathf.RoundToInt(siegeDamage * 1.25f) : siegeDamage;
+            StartCoroutine(FlyBallistaBolt(target, targetPos, boltDmg));
+            VillageAudioManager.PlaySfx(VillageSfx.CrossbowSnap, transform.position, 0.95f);
         }
         else
         {
@@ -297,19 +363,64 @@ public class PlayerSiegeUnit : MonoBehaviour
         }
     }
 
-    private System.Collections.IEnumerator FlyCatapultBoulder(Vector3 impactPos)
+    private System.Collections.IEnumerator FlyBallistaBolt(GameObject target, Vector3 fallbackPos, int damage)
     {
-        Vector3 startPos = animatedPart != null ? animatedPart.position + Vector3.up * 1.8f : transform.position + Vector3.up * 2.2f;
+        Vector3 startPos = siegeAnimator != null
+            ? siegeAnimator.FirePointWorldPosition
+            : transform.position + Vector3.up * 1.55f + transform.forward * 1.1f;
+
+        GameObject bolt = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        bolt.name = "BallistaBolt";
+        bolt.transform.position = startPos;
+        bolt.transform.localScale = new Vector3(0.10f, 0.10f, 1.35f);
+        Collider c = bolt.GetComponent<Collider>();
+        if (c != null) Destroy(c);
+
+        float dist = HorizontalDist(startPos, fallbackPos);
+        float flightTime = Mathf.Clamp(dist / 36f, 0.14f, 0.85f);
+        float elapsed = 0f;
+
+        while (elapsed < flightTime)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / flightTime);
+            Vector3 dest = (target != null && IsTargetAlive(target)) ? GetTargetHitPoint(target) : fallbackPos;
+            Vector3 p = Vector3.Lerp(startPos, dest, t);
+            p.y += Mathf.Sin(t * Mathf.PI) * Mathf.Clamp(dist * 0.04f, 0.2f, 1.4f);
+            if (bolt != null)
+            {
+                Vector3 fwd = dest - p;
+                if (fwd.sqrMagnitude > 0.001f) bolt.transform.rotation = Quaternion.LookRotation(fwd.normalized);
+                bolt.transform.position = p;
+            }
+            yield return null;
+        }
+
+        if (bolt != null) Destroy(bolt);
+        if (this == null || !IsAlive) yield break;
+
+        if (target != null && IsTargetAlive(target))
+        {
+            ApplyDirectSiegeDamage(target, damage);
+            VillageAudioManager.PlaySfx(VillageSfx.SwordClash, GetTargetHitPoint(target), 0.90f);
+        }
+    }
+
+    private System.Collections.IEnumerator FlyCatapultBoulder(Vector3 impactPos, bool isTrebuchet)
+    {
+        Vector3 startPos = siegeAnimator != null
+            ? siegeAnimator.FirePointWorldPosition
+            : (animatedPart != null ? animatedPart.position + Vector3.up * 1.8f : transform.position + Vector3.up * 2.2f);
         GameObject rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        rock.name = "CatapultBoulder";
+        rock.name = isTrebuchet ? "TrebuchetBoulder" : "CatapultBoulder";
         rock.transform.position = startPos;
-        rock.transform.localScale = Vector3.one * 0.52f;
+        rock.transform.localScale = Vector3.one * (isTrebuchet ? 0.72f : 0.52f);
         Collider c = rock.GetComponent<Collider>();
         if (c != null) Destroy(c);
 
         float dist = HorizontalDist(startPos, impactPos);
-        float flightTime = Mathf.Clamp(dist / 16f, 0.55f, 1.45f);
-        float arcHeight = Mathf.Clamp(dist * 0.30f, 3.2f, 8.5f);
+        float flightTime = Mathf.Clamp(dist / (isTrebuchet ? 18f : 16f), 0.55f, isTrebuchet ? 2.1f : 1.45f);
+        float arcHeight = Mathf.Clamp(dist * (isTrebuchet ? 0.36f : 0.30f), 3.4f, isTrebuchet ? 13.5f : 8.5f);
 
         float elapsed = 0f;
         while (elapsed < flightTime)
@@ -376,15 +487,21 @@ public class PlayerSiegeUnit : MonoBehaviour
     {
         if (target == null) return;
 
+        bool isStructure = target.GetComponentInParent<DefensiveStructure>() != null
+                        || target.GetComponentInParent<LandmarkInfo>() != null
+                        || target.GetComponentInParent<KeepBuilding>() != null;
+        int scaledDmg = isStructure ? Mathf.RoundToInt(rawDmg * Mathf.Max(1f, structuralDamageMultiplier)) : rawDmg;
+        int flatPen = engineType == SiegeEngineType.Ballista ? 8 : 4;
+
         int finalDmg = CombatMath.CalculateDamage(
-            gameObject, target, rawDmg, DamageType.Siege, SkillType.Combat,
+            gameObject, target, scaledDmg, DamageType.Siege, SkillType.Combat,
             transform.position, target.transform.position, applyTechBonus: false,
             out float armorIgnore, out _);
 
         Health h = target.GetComponentInParent<Health>();
         if (h != null && h.IsAlive)
         {
-            h.TakeDamage(finalDmg, gameObject, DamageType.Siege, armorIgnore, flatArmorPenetration: 4);
+            h.TakeDamage(finalDmg, gameObject, DamageType.Siege, armorIgnore, flatArmorPenetration: flatPen);
             return;
         }
 

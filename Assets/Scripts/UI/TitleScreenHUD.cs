@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -18,18 +19,29 @@ public class TitleScreenHUD : MonoBehaviour
     private bool _isOpen;
     private bool _dismissed;
     private bool _showNewGameSetup;
+    private bool _showLoadGameBrowser;
+    private int _setupMapIndex;
+    private bool _mapDropdownOpen;
     private int _setupPacingIndex; // 0 = Single-Player (~4h), 1 = Fast Skirmish (~30m)
     private int _setupStartingRes = 20; // 20, 50, or 100
     private bool _setupFogOfWar = true;
     private bool _setupScheduledRaids = true;
+
+    private List<SaveGameManager.SaveSlotInfo> _cachedSaveSlots = new List<SaveGameManager.SaveSlotInfo>();
+    private Vector2 _loadScrollPos;
+    private string _confirmDeletePath;
 
     private GUIStyle _cardStyle;
     private GUIStyle _titleStyle;
     private GUIStyle _subtitleStyle;
     private GUIStyle _buttonStyle;
     private GUIStyle _smallLabelStyle;
+    private GUIStyle _slotTitleStyle;
+    private GUIStyle _slotMetaStyle;
     private Texture2D _vignetteTex;
     private Texture2D _cardBgTex;
+    private Texture2D _dropdownBgTex;
+    private Texture2D _slotBgTex;
     private Texture2D _goldBorderTex;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -67,6 +79,13 @@ public class TitleScreenHUD : MonoBehaviour
 
         Instance = this;
 
+        if (MapCatalog.ConsumeSkipTitleFlag())
+        {
+            _isOpen = false;
+            _dismissed = true;
+            return;
+        }
+
 #if UNITY_EDITOR
         if (PlayerPrefs.GetInt(PrefEditorSkipTitle, 0) != 0)
         {
@@ -100,15 +119,20 @@ public class TitleScreenHUD : MonoBehaviour
     {
         DestroyTex(ref _vignetteTex);
         DestroyTex(ref _cardBgTex);
+        DestroyTex(ref _dropdownBgTex);
+        DestroyTex(ref _slotBgTex);
         DestroyTex(ref _goldBorderTex);
         if (Instance == this) Instance = null;
     }
 
-    public void DismissAndStartGame(bool loadSaved)
+    public void DismissAndStartGame(bool loadSaved, string specificSavePath = null)
     {
         if (_dismissed) return;
         _isOpen = false;
         _dismissed = true;
+        _showNewGameSetup = false;
+        _showLoadGameBrowser = false;
+        _mapDropdownOpen = false;
 
         TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
         if (tm != null)
@@ -119,14 +143,21 @@ public class TitleScreenHUD : MonoBehaviour
         if (loadSaved)
         {
             SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
-            if (saveMgr != null && saveMgr.HasSaveFile())
+            if (saveMgr != null)
             {
-                saveMgr.LoadGame();
+                if (!string.IsNullOrEmpty(specificSavePath))
+                {
+                    saveMgr.LoadFromPath(specificSavePath);
+                }
+                else if (saveMgr.HasSaveFile())
+                {
+                    saveMgr.LoadGame();
+                }
             }
         }
         else
         {
-            InventoryHUD.ShowStatusMessage("A new medieval settlement begins! Assign villagers and build defenses.", 3.5f);
+            InventoryHUD.ShowStatusMessage("A new medieval settlement begins! Place your Town Center and assign villagers.", 3.5f);
         }
     }
 
@@ -143,6 +174,12 @@ public class TitleScreenHUD : MonoBehaviour
         if (_showNewGameSetup)
         {
             DrawNewGameSetupCard();
+            return;
+        }
+
+        if (_showLoadGameBrowser)
+        {
+            DrawLoadGameBrowserCard();
             return;
         }
 
@@ -175,22 +212,27 @@ public class TitleScreenHUD : MonoBehaviour
         {
             GUI.backgroundColor = prevBg;
             _showNewGameSetup = true;
+            _mapDropdownOpen = false;
+            _setupMapIndex = Mathf.Clamp(_setupMapIndex, 0, Mathf.Max(0, MapCatalog.Maps.Count - 1));
             _setupFogOfWar = FogOfWarManager.Instance != null ? FogOfWarManager.Instance.fogOfWarEnabled : true;
             return;
         }
         y += 46f;
 
-        // 2. Load Saved Village
+        // 2. Load Saved Village (opens multi-save browser)
         SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
         bool hasSave = saveMgr != null && saveMgr.HasSaveFile();
         bool prevEnabled = GUI.enabled;
         GUI.enabled = hasSave;
         GUI.backgroundColor = hasSave ? new Color(0.86f, 0.70f, 0.30f) : new Color(0.45f, 0.45f, 0.48f);
-        if (GUI.Button(new Rect(bx, y, btnW, 36f), hasSave ? "Load Saved Village" : "Load Saved Village (No Save)", _buttonStyle))
+        if (GUI.Button(new Rect(bx, y, btnW, 36f), hasSave ? "Load Saved Game" : "Load Saved Game (No Saves)", _buttonStyle))
         {
             GUI.enabled = prevEnabled;
             GUI.backgroundColor = prevBg;
-            DismissAndStartGame(loadSaved: true);
+            _cachedSaveSlots = saveMgr.ListSaveSlots();
+            _loadScrollPos = Vector2.zero;
+            _confirmDeletePath = null;
+            _showLoadGameBrowser = true;
             return;
         }
         GUI.enabled = prevEnabled;
@@ -244,8 +286,12 @@ public class TitleScreenHUD : MonoBehaviour
 
     private void DrawNewGameSetupCard()
     {
-        const float cardW = 420f;
-        const float cardH = 386f;
+        IReadOnlyList<MapCatalog.MapEntry> maps = MapCatalog.Maps;
+        _setupMapIndex = Mathf.Clamp(_setupMapIndex, 0, Mathf.Max(0, maps.Count - 1));
+        MapCatalog.MapEntry selectedMap = maps[_setupMapIndex];
+
+        const float cardW = 440f;
+        const float cardH = 466f;
         float cx = (Screen.width - cardW) * 0.5f;
         float cy = (Screen.height - cardH) * 0.5f;
 
@@ -257,9 +303,28 @@ public class TitleScreenHUD : MonoBehaviour
         float contentW = cardW - 44f;
 
         GUI.Label(new Rect(cx + 16f, y, cardW - 32f, 30f), "NEW SETTLEMENT SETUP", _titleStyle);
-        y += 38f;
+        y += 36f;
 
         Color prevBg = GUI.backgroundColor;
+
+        // 0. Map Dropdown Selector
+        GUI.Label(new Rect(bx, y, contentW, 20f), "Map:", _subtitleStyle);
+        y += 22f;
+        Rect dropdownBtnRect = new Rect(bx, y, contentW, 30f);
+        GUI.backgroundColor = _mapDropdownOpen ? new Color(0.92f, 0.76f, 0.32f) : new Color(0.28f, 0.30f, 0.34f);
+        string arrow = _mapDropdownOpen ? "^" : "v";
+        if (GUI.Button(dropdownBtnRect, $"{selectedMap.displayName}   [{arrow}]", _buttonStyle))
+        {
+            _mapDropdownOpen = !_mapDropdownOpen;
+        }
+        y += 32f;
+        GUI.backgroundColor = prevBg;
+        GUI.Label(new Rect(bx, y, contentW, 18f), selectedMap.description, _smallLabelStyle);
+        y += 24f;
+
+        // Disable underlying controls while the map dropdown popup is open so clicks don't bleed through.
+        bool prevEnabled = GUI.enabled;
+        if (_mapDropdownOpen) GUI.enabled = false;
 
         // 1. Game Pacing selector
         GUI.Label(new Rect(bx, y, contentW, 20f), "Game Pacing:", _subtitleStyle);
@@ -307,6 +372,7 @@ public class TitleScreenHUD : MonoBehaviour
         GUI.backgroundColor = new Color(0.34f, 0.68f, 0.38f);
         if (GUI.Button(new Rect(bx, y, contentW, 38f), "Start Settlement", _buttonStyle))
         {
+            GUI.enabled = prevEnabled;
             GUI.backgroundColor = prevBg;
             ApplyNewGameSetupAndLaunch();
             return;
@@ -316,8 +382,128 @@ public class TitleScreenHUD : MonoBehaviour
         GUI.backgroundColor = new Color(0.50f, 0.52f, 0.56f);
         if (GUI.Button(new Rect(bx, y, contentW, 30f), "Back", _buttonStyle))
         {
+            GUI.enabled = prevEnabled;
             GUI.backgroundColor = prevBg;
             _showNewGameSetup = false;
+            _mapDropdownOpen = false;
+            return;
+        }
+        GUI.enabled = prevEnabled;
+        GUI.backgroundColor = prevBg;
+
+        // Render expanded Map Dropdown overlay last so it sits cleanly on top of controls below.
+        if (_mapDropdownOpen)
+        {
+            float itemH = 30f;
+            float popupH = maps.Count * itemH + 8f;
+            Rect popupRect = new Rect(dropdownBtnRect.x, dropdownBtnRect.yMax + 2f, dropdownBtnRect.width, popupH);
+            GUI.DrawTexture(new Rect(popupRect.x - 1f, popupRect.y - 1f, popupRect.width + 2f, popupRect.height + 2f), _goldBorderTex);
+            GUI.DrawTexture(popupRect, _dropdownBgTex);
+
+            for (int i = 0; i < maps.Count; i++)
+            {
+                Rect itemRect = new Rect(popupRect.x + 4f, popupRect.y + 4f + i * itemH, popupRect.width - 8f, itemH - 2f);
+                GUI.backgroundColor = i == _setupMapIndex ? new Color(0.92f, 0.76f, 0.32f) : new Color(0.22f, 0.22f, 0.24f);
+                if (GUI.Button(itemRect, maps[i].displayName, _buttonStyle))
+                {
+                    _setupMapIndex = i;
+                    _mapDropdownOpen = false;
+                }
+            }
+            GUI.backgroundColor = prevBg;
+        }
+    }
+
+    private void DrawLoadGameBrowserCard()
+    {
+        const float cardW = 520f;
+        const float cardH = 460f;
+        float cx = (Screen.width - cardW) * 0.5f;
+        float cy = (Screen.height - cardH) * 0.5f;
+
+        GUI.DrawTexture(new Rect(cx - 2f, cy - 2f, cardW + 4f, cardH + 4f), _goldBorderTex);
+        GUI.Box(new Rect(cx, cy, cardW, cardH), GUIContent.none, _cardStyle);
+
+        float bx = cx + 20f;
+        float contentW = cardW - 40f;
+        float y = cy + 16f;
+
+        GUI.Label(new Rect(cx + 16f, y, cardW - 32f, 30f), "LOAD SAVED GAME", _titleStyle);
+        y += 32f;
+        GUI.Label(new Rect(bx, y, contentW, 20f), $"{_cachedSaveSlots.Count} saved settlement(s) found", _subtitleStyle);
+        y += 28f;
+
+        float listH = cardH - 134f;
+        Rect scrollViewRect = new Rect(bx, y, contentW, listH);
+        const float rowH = 56f;
+        float innerH = Mathf.Max(listH - 4f, _cachedSaveSlots.Count * (rowH + 6f));
+
+        Color prevBg = GUI.backgroundColor;
+        _loadScrollPos = GUI.BeginScrollView(scrollViewRect, _loadScrollPos, new Rect(0f, 0f, contentW - 20f, innerH));
+
+        if (_cachedSaveSlots.Count == 0)
+        {
+            GUI.Label(new Rect(0f, 24f, contentW - 20f, 26f), "No saved games available.", _subtitleStyle);
+        }
+        else
+        {
+            SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
+            float rowW = contentW - 24f;
+
+            for (int i = 0; i < _cachedSaveSlots.Count; i++)
+            {
+                SaveGameManager.SaveSlotInfo slot = _cachedSaveSlots[i];
+                float ry = i * (rowH + 6f);
+                Rect rowRect = new Rect(0f, ry, rowW, rowH);
+                GUI.DrawTexture(rowRect, _slotBgTex);
+
+                string badge = slot.isQuickSave ? " [Quick]" : (slot.isAutoSave ? " [Auto]" : string.Empty);
+                GUI.Label(new Rect(10f, ry + 6f, rowW - 158f, 22f), slot.saveName + badge, _slotTitleStyle);
+                string meta = $"{slot.mapDisplayName}  |  M{slot.currentMonth} D{slot.currentDay}  |  {slot.villagerCount} Pop  |  {slot.savedAtDisplay}";
+                GUI.Label(new Rect(10f, ry + 28f, rowW - 158f, 20f), meta, _slotMetaStyle);
+
+                GUI.backgroundColor = new Color(0.34f, 0.68f, 0.38f);
+                if (GUI.Button(new Rect(rowW - 144f, ry + 12f, 68f, 32f), "Load", _buttonStyle))
+                {
+                    GUI.backgroundColor = prevBg;
+                    GUI.EndScrollView();
+                    DismissAndStartGame(loadSaved: true, specificSavePath: slot.filePath);
+                    return;
+                }
+
+                bool confirming = string.Equals(_confirmDeletePath, slot.filePath, System.StringComparison.OrdinalIgnoreCase);
+                GUI.backgroundColor = confirming ? new Color(0.92f, 0.22f, 0.18f) : new Color(0.58f, 0.26f, 0.24f);
+                if (GUI.Button(new Rect(rowW - 72f, ry + 12f, 64f, 32f), confirming ? "Sure?" : "Del", _buttonStyle))
+                {
+                    if (confirming)
+                    {
+                        if (saveMgr != null && saveMgr.DeleteSaveSlot(slot.filePath))
+                        {
+                            _cachedSaveSlots = saveMgr.ListSaveSlots();
+                        }
+                        _confirmDeletePath = null;
+                        GUI.backgroundColor = prevBg;
+                        GUI.EndScrollView();
+                        return;
+                    }
+                    else
+                    {
+                        _confirmDeletePath = slot.filePath;
+                    }
+                }
+                GUI.backgroundColor = prevBg;
+            }
+        }
+
+        GUI.EndScrollView();
+
+        y = cy + cardH - 46f;
+        GUI.backgroundColor = new Color(0.50f, 0.52f, 0.56f);
+        if (GUI.Button(new Rect(bx, y, contentW, 32f), "Back", _buttonStyle))
+        {
+            GUI.backgroundColor = prevBg;
+            _showLoadGameBrowser = false;
+            _confirmDeletePath = null;
             return;
         }
         GUI.backgroundColor = prevBg;
@@ -325,7 +511,26 @@ public class TitleScreenHUD : MonoBehaviour
 
     private void ApplyNewGameSetupAndLaunch()
     {
-        GamePacingProfile.SetActiveByName(_setupPacingIndex == 1 ? "PvP 1v1" : "Single-Player");
+        IReadOnlyList<MapCatalog.MapEntry> maps = MapCatalog.Maps;
+        MapCatalog.MapEntry selectedMap = maps[Mathf.Clamp(_setupMapIndex, 0, Mathf.Max(0, maps.Count - 1))];
+        string pacingName = _setupPacingIndex == 1 ? "PvP 1v1" : "Single-Player";
+
+        MapCatalog.PendingNewGameLaunch pending = new MapCatalog.PendingNewGameLaunch
+        {
+            pacingProfileName = pacingName,
+            startingResources = _setupStartingRes,
+            fogOfWarEnabled = _setupFogOfWar,
+            scheduledRaidsEnabled = _setupScheduledRaids
+        };
+
+        if (MapCatalog.LaunchNewGameOnMap(selectedMap, pending))
+        {
+            _showNewGameSetup = false;
+            _mapDropdownOpen = false;
+            return;
+        }
+
+        GamePacingProfile.SetActiveByName(pacingName);
 
         // Apply chosen initial resources (20, 50, or 100) to the Town Center stockpile
         // (either immediately if present, or as soon as the player places the Town Center).
@@ -343,6 +548,7 @@ public class TitleScreenHUD : MonoBehaviour
         if (raidMgr != null) raidMgr.enableScheduledRaids = _setupScheduledRaids;
 
         _showNewGameSetup = false;
+        _mapDropdownOpen = false;
         DismissAndStartGame(loadSaved: false);
     }
 
@@ -357,6 +563,8 @@ public class TitleScreenHUD : MonoBehaviour
     {
         if (_vignetteTex == null) _vignetteTex = MakeTex(new Color(0.05f, 0.05f, 0.07f, 0.42f));
         if (_cardBgTex == null) _cardBgTex = MakeTex(new Color(0.11f, 0.10f, 0.09f, 0.94f));
+        if (_dropdownBgTex == null) _dropdownBgTex = MakeTex(new Color(0.08f, 0.08f, 0.09f, 0.98f));
+        if (_slotBgTex == null) _slotBgTex = MakeTex(new Color(0.18f, 0.17f, 0.15f, 0.92f));
         if (_goldBorderTex == null) _goldBorderTex = MakeTex(new Color(0.78f, 0.62f, 0.26f, 0.95f));
 
         if (_cardStyle == null)
@@ -404,6 +612,27 @@ public class TitleScreenHUD : MonoBehaviour
                 alignment = TextAnchor.MiddleCenter
             };
             _smallLabelStyle.normal.textColor = new Color(0.78f, 0.78f, 0.78f, 1f);
+        }
+
+        if (_slotTitleStyle == null)
+        {
+            _slotTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _slotTitleStyle.normal.textColor = new Color(0.96f, 0.88f, 0.62f, 1f);
+        }
+
+        if (_slotMetaStyle == null)
+        {
+            _slotMetaStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 10,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _slotMetaStyle.normal.textColor = new Color(0.80f, 0.79f, 0.76f, 1f);
         }
     }
 

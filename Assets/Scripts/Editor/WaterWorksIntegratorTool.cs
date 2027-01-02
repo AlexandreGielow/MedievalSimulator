@@ -117,7 +117,10 @@ public static class WaterWorksIntegratorTool
         SetFloatIfExists(mat, "_WaveSpeed",            0.01f);
         SetFloatIfExists(mat, "_Wave_Speed",           0.15f);
         SetFloatIfExists(mat, "_CutoffSpeed",          0.0f);
-        SetFloatIfExists(mat, "_Foam_Cutoff",          0.98f);
+        SetFloatIfExists(mat, "_Foam_Cutoff",          0.0f);
+        SetFloatIfExists(mat, "_Cutoff",               0.0f);
+        SetFloatIfExists(mat, "_MaxCutoff",            0.0f);
+        SetFloatIfExists(mat, "_Offset",               0.0f);
 
         // Smooth directional river current & fine surface ripples (no choppy ocean swells).
         SetFloatIfExists(mat, "_Tiling",               isRiver ? 0.22f : 0.20f);
@@ -127,7 +130,7 @@ public static class WaterWorksIntegratorTool
         SetFloatIfExists(mat, "_Normal_Strength",      isRiver ? 0.16f : 0.08f);
         SetFloatIfExists(mat, "_Displacement_Amount",  0.0f); // Keep flat so bridges/shorelines never clip.
         SetFloatIfExists(mat, "_Transparency",         isRiver ? 0.92f : 0.90f);
-        SetFloatIfExists(mat, "_Edge_Offset",          isRiver ? 8.0f  : 10.0f);
+        SetFloatIfExists(mat, "_Edge_Offset",          0.0f);
         SetFloatIfExists(mat, "_Caustic_Strength",     1.0f);
         SetFloatIfExists(mat, "_ScreenSpaceReflections", 1f);
         SetFloatIfExists(mat, "_ScreenSpaceReflectionsContributeTransparent", 1f);

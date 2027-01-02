@@ -99,6 +99,7 @@ public class InventoryHUD : MonoBehaviour
     private float _groupNextRefreshTime;
 
     private LandmarkInfo _selectedLandmark;
+    private LandmarkInfo _demolishConfirmLandmark;
     private EntityLevel _selectedLandmarkLevel;
     private Inventory _selectedLandmarkInventory;
     private StorageNode _selectedLandmarkStorage;
@@ -892,6 +893,54 @@ public class InventoryHUD : MonoBehaviour
             return _sb.ToString();
         }
 
+        bool isLargeMultiStorage = node != null && node.acceptedResources != null && node.acceptedResources.Length > 4;
+        if (isLargeMultiStorage)
+        {
+            int total = inv.TotalItems;
+            if (maxCap > 0)
+            {
+                _sb.Append("Stored: ").Append(total).Append('/').Append(maxCap);
+            }
+            else
+            {
+                _sb.Append("Stored: ").Append(total);
+            }
+
+            int shown = 0;
+            int hiddenTypes = 0;
+            foreach (ResourceType res in Enum.GetValues(typeof(ResourceType)))
+            {
+                int count = inv.GetAmount(res);
+                if (count <= 0) continue;
+
+                if (shown < 4)
+                {
+                    _sb.Append(shown == 0 ? " (" : ", ");
+                    _sb.Append(res).Append(' ').Append(count);
+                    shown++;
+                }
+                else
+                {
+                    hiddenTypes++;
+                }
+            }
+
+            if (shown > 0)
+            {
+                if (hiddenTypes > 0)
+                {
+                    _sb.Append(", +").Append(hiddenTypes).Append(" more");
+                }
+                _sb.Append(')');
+            }
+            else
+            {
+                _sb.Append(" (Empty)");
+            }
+
+            return _sb.ToString();
+        }
+
         bool any = false;
         foreach (ResourceType res in Enum.GetValues(typeof(ResourceType)))
         {
@@ -949,6 +998,25 @@ public class InventoryHUD : MonoBehaviour
 
         Rect topBarRect = new Rect(0f, 0f, Screen.width, 36f);
         ActiveHudRects.Add(topBarRect);
+
+        // Compact active research progress indicator below the top HUD bar.
+        TechManager topTech = TechManager.Instance;
+        if (topTech != null && topTech.ActiveTech != null)
+        {
+            float pillW = 280f;
+            float pillH = 26f;
+            Rect resRect = new Rect((Screen.width - pillW) * 0.5f, topBarRect.yMax + 6f, pillW, pillH);
+            ActiveHudRects.Add(resRect);
+            GUI.Box(resRect, GUIContent.none, _boxStyle);
+            float fillW = Mathf.Clamp01(topTech.NormalizedProgress) * (pillW - 8f);
+            if (_hpAmberTexture != null && fillW > 1f)
+            {
+                GUI.DrawTexture(new Rect(resRect.x + 4f, resRect.yMax - 5f, fillW, 3f), _hpAmberTexture);
+            }
+            int pct = Mathf.RoundToInt(topTech.NormalizedProgress * 100f);
+            GUI.Label(new Rect(resRect.x + 8f, resRect.y + 2f, pillW - 16f, 20f),
+                $"Research: {topTech.ActiveTech.displayName}  {pct}% ({topTech.GetFormattedRemainingTime()})", _skillsLabelStyle);
+        }
         GUI.Box(topBarRect, GUIContent.none, _boxStyle);
 
         EnsureResourceIcons();
@@ -1255,12 +1323,15 @@ public class InventoryHUD : MonoBehaviour
             }
 
             float groupW = Mathf.Min(Screen.width - 32f, 520f);
-            Rect groupRect = new Rect(16f, 84f, groupW, 56f);
+            float groupH = 56f;
+            float gx = Mathf.Round((Screen.width - groupW) * 0.5f);
+            float gy = Mathf.Max(88f, Screen.height - groupH - 58f);
+            Rect groupRect = new Rect(gx, gy, groupW, groupH);
             ActiveHudRects.Add(groupRect);
             GUI.Box(groupRect, GUIContent.none, _boxStyle);
-            GUI.Label(new Rect(28f, 88f, groupW - 24f, 22f), _groupHeaderLine, _subLabelStyle);
-            DrawHealthBarRect(new Rect(28f, 114f, 110f, 12f), _groupAvgHealth);
-            GUI.Label(new Rect(146f, 110f, groupW - 158f, 22f), _groupBreakdownLine, _skillsLabelStyle);
+            GUI.Label(new Rect(gx + 12f, gy + 4f, groupW - 24f, 22f), _groupHeaderLine, _subLabelStyle);
+            DrawHealthBarRect(new Rect(gx + 12f, gy + 30f, 110f, 12f), _groupAvgHealth);
+            GUI.Label(new Rect(gx + 130f, gy + 26f, groupW - 142f, 22f), _groupBreakdownLine, _skillsLabelStyle);
         }
 
         // Selected single villager info panel (clean 3-tab layout: Overview | Skills | Loadout).
@@ -1300,10 +1371,29 @@ public class InventoryHUD : MonoBehaviour
                 : string.Empty;
             bool hasUpgradeBenefits = !string.IsNullOrEmpty(upgradeBenefits);
 
+            bool canDemolish = _selectedLandmark.CanDemolish();
+            if (_demolishConfirmLandmark != null &&
+                (_demolishConfirmLandmark != _selectedLandmark ||
+                 (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame)))
+            {
+                _demolishConfirmLandmark = null;
+            }
+
             float panelHeight = isUnderConstruction ? 136f : 108f;
+            if (canDemolish)
+            {
+                panelHeight += 38f;
+            }
+            float upgradeBenefitsHeight = 0f;
+            string upgradeBenefitsText = string.Empty;
             if (hasUpgradeBenefits)
             {
-                panelHeight += 36f;
+                upgradeBenefitsText = $"Lv.{_selectedLandmarkLevel.level + 1} Gain: {upgradeBenefits}";
+                bool prevWrap = _skillsLabelStyle.wordWrap;
+                _skillsLabelStyle.wordWrap = true;
+                upgradeBenefitsHeight = Mathf.Max(22f, _skillsLabelStyle.CalcHeight(new GUIContent(upgradeBenefitsText), 288f) + 4f);
+                _skillsLabelStyle.wordWrap = prevWrap;
+                panelHeight += upgradeBenefitsHeight + 6f;
             }
             if (hasUpgradeTechLock)
             {
@@ -1321,7 +1411,7 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasResearchHall)
             {
-                panelHeight += 80f;
+                panelHeight += 116f;
             }
 
             if (hasBlacksmith)
@@ -1368,7 +1458,7 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasSiegeWorkshop)
             {
-                panelHeight += 116f;
+                panelHeight += 182f;
             }
 
             if (hasMiningPit)
@@ -1405,7 +1495,7 @@ public class InventoryHUD : MonoBehaviour
 
             if (hasStorageNode)
             {
-                panelHeight += _selectedLandmarkStorage.role == StorageRole.Deposit ? 114f : 68f;
+                panelHeight += _selectedLandmarkStorage.role == StorageRole.Deposit ? 132f : 84f;
             }
             else if (hasInventory)
             {
@@ -1434,7 +1524,7 @@ public class InventoryHUD : MonoBehaviour
             // Add any extra height beyond the baseline 48px reserved for header + role description.
             float extraTopH = Mathf.Max(0f, (headerH + roleH + 10f) - 48f);
 
-            const float panelW = 344f;
+            const float panelW = 410f;
             float panelH = Mathf.Max(panelHeight + extraTopH + 22f, 136f);
             float centerX = Mathf.Round((Screen.width - panelW) * 0.5f);
             float centerY = Mathf.Clamp(Mathf.Round((Screen.height - panelH) * 0.5f), 64f, Mathf.Max(64f, Screen.height - panelH - 96f));
@@ -1545,7 +1635,13 @@ public class InventoryHUD : MonoBehaviour
                         GUI.enabled = _selectedLandmarkHouse.CanBuildExtension(choices[c]);
                         if (GUI.Button(new Rect(28f + c * (cBtnW + 5f), y, cBtnW, 38f), labels[c], _buttonStyle))
                         {
-                            _selectedLandmarkHouse.TryBuildExtension(choices[c]);
+                            GameCommandDispatcher.Dispatch(new SetHouseBackyardCmd
+                            {
+                                senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                                houseEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmarkHouse),
+                                extensionType = (int)choices[c],
+                                localHouse = _selectedLandmarkHouse
+                            });
                         }
                     }
                     GUI.enabled = prevEnabled;
@@ -1933,19 +2029,51 @@ public class InventoryHUD : MonoBehaviour
                 GUI.Label(new Rect(28f, y, 296f, 20f), $"Scholars: {_selectedLandmarkResearchHall.ActiveScholarCount} / {_selectedLandmarkResearchHall.maxScholars}  (Speed: {speed:0.0}x)", _subLabelStyle);
                 y += 22f;
 
-                string researchLine = techMgr != null && techMgr.ActiveTech != null
-                    ? $"Active: {techMgr.ActiveTech.displayName} ({Mathf.RoundToInt(techMgr.NormalizedProgress * 100f)}%)"
-                    : "Active: Idle (Right-click to assign Scholars)";
-                GUI.Label(new Rect(28f, y, 296f, 20f), researchLine, _skillsLabelStyle);
-                y += 24f;
-
-                bool techOpen = TechTreeHUD.Instance != null && TechTreeHUD.Instance.IsOpen;
-                string techBtnLabel = techOpen ? "Close Tech Tree [T]" : "Open Tech Tree [T]";
-                if (GUI.Button(new Rect(28f, y, 185f, 28f), techBtnLabel, _buttonStyle))
+                if (techMgr != null && techMgr.ActiveTech != null)
                 {
-                    TechTreeHUD.EnsureInstance().TogglePanel();
+                    int pct = Mathf.RoundToInt(techMgr.NormalizedProgress * 100f);
+                    GUI.Label(new Rect(28f, y, 296f, 18f),
+                        $"Researching: {techMgr.ActiveTech.displayName} — {pct}% ({techMgr.GetFormattedRemainingTime()})", _skillsLabelStyle);
+                    y += 20f;
+
+                    Rect barBg = new Rect(28f, y, 286f, 10f);
+                    if (_hpBgTexture != null) GUI.DrawTexture(barBg, _hpBgTexture);
+                    if (_hpAmberTexture != null) GUI.DrawTexture(new Rect(barBg.x + 1f, barBg.y + 1f, (barBg.width - 2f) * techMgr.NormalizedProgress, barBg.height - 2f), _hpAmberTexture);
+                    y += 16f;
+
+                    bool techOpen = TechTreeHUD.Instance != null && TechTreeHUD.Instance.IsOpen;
+                    string techBtnLabel = techOpen ? "Close Tech [T]" : "Tech Tree [T]";
+                    if (GUI.Button(new Rect(28f, y, 140f, 28f), techBtnLabel, _buttonStyle))
+                    {
+                        TechTreeHUD.EnsureInstance().TogglePanel();
+                    }
+
+                    Color prevBg = GUI.backgroundColor;
+                    GUI.backgroundColor = new Color(0.72f, 0.28f, 0.22f);
+                    if (GUI.Button(new Rect(174f, y, 140f, 28f), "Cancel Research", _buttonStyle))
+                    {
+                        GameCommandDispatcher.Dispatch(new CancelResearchCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            refundFraction = techMgr.cancelRefundFraction
+                        });
+                    }
+                    GUI.backgroundColor = prevBg;
+                    y += 34f;
                 }
-                y += 34f;
+                else
+                {
+                    GUI.Label(new Rect(28f, y, 296f, 20f), "Active: Idle (Right-click to assign Scholars)", _skillsLabelStyle);
+                    y += 24f;
+
+                    bool techOpen = TechTreeHUD.Instance != null && TechTreeHUD.Instance.IsOpen;
+                    string techBtnLabel = techOpen ? "Close Tech Tree [T]" : "Open Tech Tree [T]";
+                    if (GUI.Button(new Rect(28f, y, 185f, 28f), techBtnLabel, _buttonStyle))
+                    {
+                        TechTreeHUD.EnsureInstance().TogglePanel();
+                    }
+                    y += 34f;
+                }
             }
 
             if (hasRefinery)
@@ -2233,16 +2361,30 @@ public class InventoryHUD : MonoBehaviour
 
                 bool prevEn = GUI.enabled;
                 GUI.enabled = !_selectedLandmarkSiegeWorkshop.IsBuilding && _selectedLandmarkSiegeWorkshop.CanAfford(SiegeEngineType.BatteringRam);
-                if (GUI.Button(new Rect(28f, y, 286f, 26f), $"Build Battering Ram ({SiegeWorkshopBuilding.RamPlanksCost}P {SiegeWorkshopBuilding.RamIngotsCost}I {SiegeWorkshopBuilding.RamGoldCost}G)", _buttonStyle))
+                if (GUI.Button(new Rect(28f, y, 344f, 26f), $"Build Battering Ram ({SiegeWorkshopBuilding.RamPlanksCost}P {SiegeWorkshopBuilding.RamIngotsCost}I {SiegeWorkshopBuilding.RamGoldCost}G)", _buttonStyle))
                 {
                     _selectedLandmarkSiegeWorkshop.TryStartBuild(SiegeEngineType.BatteringRam);
                 }
                 y += 30f;
 
                 GUI.enabled = !_selectedLandmarkSiegeWorkshop.IsBuilding && _selectedLandmarkSiegeWorkshop.CanAfford(SiegeEngineType.Mangonel);
-                if (GUI.Button(new Rect(28f, y, 286f, 26f), $"Build Catapult ({SiegeWorkshopBuilding.MangonelPlanksCost}P {SiegeWorkshopBuilding.MangonelCutStoneCost}CS {SiegeWorkshopBuilding.MangonelGoldCost}G)", _buttonStyle))
+                if (GUI.Button(new Rect(28f, y, 344f, 26f), $"Build Mangonel ({SiegeWorkshopBuilding.MangonelPlanksCost}P {SiegeWorkshopBuilding.MangonelCutStoneCost}CS {SiegeWorkshopBuilding.MangonelGoldCost}G)", _buttonStyle))
                 {
                     _selectedLandmarkSiegeWorkshop.TryStartBuild(SiegeEngineType.Mangonel);
+                }
+                y += 30f;
+
+                GUI.enabled = !_selectedLandmarkSiegeWorkshop.IsBuilding && _selectedLandmarkSiegeWorkshop.CanAfford(SiegeEngineType.Trebuchet);
+                if (GUI.Button(new Rect(28f, y, 344f, 26f), $"Build Trebuchet ({SiegeWorkshopBuilding.TrebuchetPlanksCost}P {SiegeWorkshopBuilding.TrebuchetCutStoneCost}CS {SiegeWorkshopBuilding.TrebuchetGoldCost}G)", _buttonStyle))
+                {
+                    _selectedLandmarkSiegeWorkshop.TryStartBuild(SiegeEngineType.Trebuchet);
+                }
+                y += 30f;
+
+                GUI.enabled = !_selectedLandmarkSiegeWorkshop.IsBuilding && _selectedLandmarkSiegeWorkshop.CanAfford(SiegeEngineType.Ballista);
+                if (GUI.Button(new Rect(28f, y, 344f, 26f), $"Build Ballista ({SiegeWorkshopBuilding.BallistaPlanksCost}P {SiegeWorkshopBuilding.BallistaIngotsCost}I {SiegeWorkshopBuilding.BallistaGoldCost}G)", _buttonStyle))
+                {
+                    _selectedLandmarkSiegeWorkshop.TryStartBuild(SiegeEngineType.Ballista);
                 }
                 GUI.enabled = prevEn;
                 y += 32f;
@@ -2363,10 +2505,14 @@ public class InventoryHUD : MonoBehaviour
                 y += 21f;
 
                 string stockLine = BuildStorageStockSummary(_selectedLandmarkInventory, _selectedLandmarkStorage);
-                GUI.Label(new Rect(28f, y, 276f, 20f), stockLine, _subLabelStyle);
-                y += 21f;
+                bool prevStockWrap = _subLabelStyle.wordWrap;
+                _subLabelStyle.wordWrap = true;
+                float stockH = Mathf.Max(20f, _subLabelStyle.CalcHeight(new GUIContent(stockLine), 288f));
+                GUI.Label(new Rect(28f, y, 288f, stockH), stockLine, _subLabelStyle);
+                _subLabelStyle.wordWrap = prevStockWrap;
+                y += stockH + 3f;
 
-                GUI.Label(new Rect(28f, y, 276f, 20f), $"Accepts: {_selectedLandmarkStorage.GetAcceptedResourcesLabel()}", _skillsLabelStyle);
+                GUI.Label(new Rect(28f, y, 288f, 20f), $"Accepts: {_selectedLandmarkStorage.GetAcceptedResourcesLabel()}", _skillsLabelStyle);
                 y += 24f;
 
                 if (_selectedLandmarkStorage.role == StorageRole.Deposit)
@@ -2424,9 +2570,9 @@ public class InventoryHUD : MonoBehaviour
                 {
                     bool prevBenefitWrap = _skillsLabelStyle.wordWrap;
                     _skillsLabelStyle.wordWrap = true;
-                    GUI.Label(new Rect(28f, y, 288f, 34f), $"Lv.{_selectedLandmarkLevel.level + 1} Gain: {upgradeBenefits}", _skillsLabelStyle);
+                    GUI.Label(new Rect(28f, y, 288f, upgradeBenefitsHeight), upgradeBenefitsText, _skillsLabelStyle);
                     _skillsLabelStyle.wordWrap = prevBenefitWrap;
-                    y += 36f;
+                    y += upgradeBenefitsHeight + 4f;
                 }
 
                 if (hasUpgradeTechLock)
@@ -2442,6 +2588,17 @@ public class InventoryHUD : MonoBehaviour
                     GUI.Label(new Rect(28f, y, 286f, 20f), upgradeTechLock, _skillsLabelStyle);
                     GUI.contentColor = prevColor;
                 }
+                else if (_selectedLandmark.IsUpgrading)
+                {
+                    int upgPct = Mathf.RoundToInt(_selectedLandmark.NormalizedUpgradeProgress * 100f);
+                    GUI.Label(new Rect(28f, y, 286f, 18f),
+                        $"Upgrading to Lv.{_selectedLandmarkLevel.level + 1}: {upgPct}% ({_selectedLandmark.GetFormattedUpgradeRemainingTime()})", _skillsLabelStyle);
+                    y += 20f;
+                    Rect upgBar = new Rect(28f, y, 286f, 10f);
+                    if (_hpBgTexture != null) GUI.DrawTexture(upgBar, _hpBgTexture);
+                    if (_hpGreenTexture != null) GUI.DrawTexture(new Rect(upgBar.x + 1f, upgBar.y + 1f, (upgBar.width - 2f) * _selectedLandmark.NormalizedUpgradeProgress, upgBar.height - 2f), _hpGreenTexture);
+                    y += 16f;
+                }
                 else
                 {
                     string upgradeCostLabel = _selectedLandmark.GetNextUpgradeCostLabel();
@@ -2450,11 +2607,60 @@ public class InventoryHUD : MonoBehaviour
 
                     if (GUI.Button(new Rect(28f, y, 224f, 28f), $"Upgrade ({upgradeCostLabel})", _buttonStyle))
                     {
-                        _selectedLandmark.UpgradeLandmark();
+                        GameCommandDispatcher.Dispatch(new UpgradeBuildingCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            buildingEntityId = GameCommandDispatcher.GetEntityId(_selectedLandmark),
+                            localLandmark = _selectedLandmark
+                        });
                     }
 
                     GUI.enabled = prevEnabled;
+                    y += 34f;
                 }
+            }
+
+            if (canDemolish)
+            {
+                if (hasUpgradeTechLock)
+                {
+                    y += 24f;
+                }
+
+                Color prevBg = GUI.backgroundColor;
+                if (_demolishConfirmLandmark == _selectedLandmark)
+                {
+                    GUI.backgroundColor = new Color(0.82f, 0.22f, 0.18f);
+                    if (GUI.Button(new Rect(28f, y, 166f, 26f), "Confirm Demolish", _buttonStyle))
+                    {
+                        LandmarkInfo target = _selectedLandmark;
+                        _demolishConfirmLandmark = null;
+                        GameCommandDispatcher.Dispatch(new DemolishBuildingCmd
+                        {
+                            senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
+                            buildingEntityId = GameCommandDispatcher.GetEntityId(target),
+                            refundFraction = LandmarkInfo.DemolishRefundFraction,
+                            localLandmark = target
+                        });
+                    }
+
+                    GUI.backgroundColor = new Color(0.45f, 0.45f, 0.48f);
+                    if (GUI.Button(new Rect(200f, y, 82f, 26f), "Cancel", _buttonStyle))
+                    {
+                        _demolishConfirmLandmark = null;
+                    }
+                }
+                else
+                {
+                    int refundPct = Mathf.RoundToInt(Mathf.Clamp01(LandmarkInfo.DemolishRefundFraction) * 100f);
+                    string demolishLabel = refundPct > 0 ? $"Demolish ({refundPct}% Refund)" : "Demolish Building";
+                    GUI.backgroundColor = new Color(0.62f, 0.24f, 0.20f);
+                    if (GUI.Button(new Rect(28f, y, 224f, 26f), demolishLabel, _buttonStyle))
+                    {
+                        _demolishConfirmLandmark = _selectedLandmark;
+                    }
+                }
+                GUI.backgroundColor = prevBg;
             }
             }
             finally
@@ -2813,10 +3019,12 @@ public class InventoryHUD : MonoBehaviour
     {
         if (_selectedVillager == null) return;
 
-        // Responsive width that fits 16:9, 16:10, and narrow Editor Game Views cleanly without clipping.
-        float panelW = Mathf.Clamp(Screen.width - 32f, 360f, 520f);
-        float panelH = _selectedUnitTab == 1 ? 236f : 206f;
-        Rect panelRect = new Rect(16f, 166f, panelW, panelH);
+        // Responsive width centered at bottom-middle of the screen (clear of top-left resource dropdown & minimap).
+        float panelW = Mathf.Clamp(Screen.width - 32f, 380f, 540f);
+        float panelH = _selectedUnitTab == 1 ? 254f : 224f;
+        float panelX = Mathf.Round((Screen.width - panelW) * 0.5f);
+        float panelY = Mathf.Max(88f, Screen.height - panelH - 58f);
+        Rect panelRect = new Rect(panelX, panelY, panelW, panelH);
         ActiveHudRects.Add(panelRect);
         GUI.Box(panelRect, GUIContent.none, _boxStyle);
 
@@ -2825,18 +3033,18 @@ public class InventoryHUD : MonoBehaviour
         float x = panelRect.x + pad;
         float y = panelRect.y + 8f;
 
-        // --- MINI UNIT PORTRAIT / ROLE ICON (44x44 top-left of header) ---
-        const float portraitSize = 44f;
+        // --- MINI UNIT PORTRAIT / ROLE ICON (48x48 top-left of header) ---
+        const float portraitSize = 48f;
         Texture2D portraitTex = ResolveUnitRolePortrait(_selectedVillager);
         if (portraitTex != null)
         {
-            GUI.DrawTexture(new Rect(x, y, portraitSize, portraitSize), portraitTex, ScaleMode.ScaleToFit);
+            GUI.DrawTexture(new Rect(x, y + 4f, portraitSize, portraitSize), portraitTex, ScaleMode.ScaleToFit);
         }
 
         float headerX = x + portraitSize + 10f;
         float headerW = innerW - (portraitSize + 10f);
 
-        // --- FIXED HEADER LINE 1: Unit Name, [Branch/Rank], Status, Carrying ---
+        // --- FIXED HEADER LINE 1: Unit Name, [Branch/Rank], Stance ---
         string branchTag = _selectedVillager.CommittedBranch != MilitaryBranch.None
             ? _selectedVillager.CommittedBranch.ToString()
             : _selectedVillager.GetCombatRank();
@@ -2849,22 +3057,25 @@ public class InventoryHUD : MonoBehaviour
         bool prevSubRich = _subLabelStyle.richText;
         bool prevSubWrap = _subLabelStyle.wordWrap;
         _subLabelStyle.richText = true;
-        _subLabelStyle.wordWrap = true;
+        _subLabelStyle.wordWrap = false;
 
-        string headerLine1 = $"<b>{_selectedVillager.name}</b> [{branchTag}]{stanceBadge}  |  {statusText}  |  Carry: {carryText}";
-        GUI.Label(new Rect(headerX, y, headerW, 22f), headerLine1, _subLabelStyle);
+        string headerLine1 = $"<b>{_selectedVillager.name}</b> [{branchTag}]{stanceBadge}";
+        GUI.Label(new Rect(headerX, y, headerW, 20f), headerLine1, _subLabelStyle);
         _subLabelStyle.richText = prevSubRich;
         _subLabelStyle.wordWrap = prevSubWrap;
 
-        // --- FIXED HEADER LINE 2: HP Bar + Stamina Bar side by side ---
-        float barRowY = y + 24f;
-        float halfW = (headerW - 8f) * 0.5f;
-        float barW = Mathf.Clamp(halfW * 0.38f, 52f, 88f);
-
+        // --- FIXED HEADER LINE 2: Status & Carrying ---
         bool prevSkillsRich = _skillsLabelStyle.richText;
         bool prevSkillsWrap = _skillsLabelStyle.wordWrap;
         _skillsLabelStyle.richText = true;
         _skillsLabelStyle.wordWrap = false;
+
+        GUI.Label(new Rect(headerX, y + 19f, headerW, 18f), $"{statusText}  |  Carry: {carryText}", _skillsLabelStyle);
+
+        // --- FIXED HEADER LINE 3: HP Bar + Stamina Bar side by side ---
+        float barRowY = y + 38f;
+        float halfW = (headerW - 8f) * 0.5f;
+        float barW = Mathf.Clamp(halfW * 0.38f, 52f, 88f);
 
         // Left half: HP
         if (_selectedVillagerHealth != null)
@@ -2886,7 +3097,7 @@ public class InventoryHUD : MonoBehaviour
                 : $"Stam: {stamPct}%";
             GUI.Label(new Rect(rx + barW + 6f, barRowY, halfW - barW - 6f, 20f), stamLbl, _skillsLabelStyle);
         }
-        y += portraitSize + 8f;
+        y += 64f;
 
         // --- 3-TAB BAR: Overview | Skills | Loadout (persisted across unit selection switches) ---
         string[] tabs = { "Overview", "Skills", "Loadout" };
@@ -3609,18 +3820,18 @@ public class InventoryHUD : MonoBehaviour
 
         Color prevCol = GUI.contentColor;
         if (belowReserve) GUI.contentColor = new Color(0.85f, 0.32f, 0.14f);
-        GUI.Label(new Rect(28f, y + 2f, 184f, 20f), text, _skillsLabelStyle);
+        GUI.Label(new Rect(28f, y + 2f, 250f, 22f), text, _skillsLabelStyle);
         GUI.contentColor = prevCol;
 
-        if (GUI.Button(new Rect(214f, y, 32f, 22f), "-5", _buttonStyle))
+        if (GUI.Button(new Rect(282f, y, 32f, 22f), "-5", _buttonStyle))
         {
             minSource = Mathf.Max(0, minSource - 5);
         }
-        if (GUI.Button(new Rect(250f, y, 32f, 22f), "+5", _buttonStyle))
+        if (GUI.Button(new Rect(318f, y, 32f, 22f), "+5", _buttonStyle))
         {
             minSource += 5;
         }
-        if (GUI.Button(new Rect(286f, y, 28f, 22f), "0", _buttonStyle))
+        if (GUI.Button(new Rect(354f, y, 34f, 22f), "0", _buttonStyle))
         {
             minSource = 0;
         }
@@ -3634,19 +3845,19 @@ public class InventoryHUD : MonoBehaviour
             : (atLimit ? $"Limit: {limit} (PAUSED {currentStock}/{limit})" : $"Limit: {limit} (Stock: {currentStock})");
 
         Color prevCol = GUI.contentColor;
-        if (atLimit) GUI.contentColor = new Color(1f, 0.78f, 0.32f);
-        GUI.Label(new Rect(28f, y + 2f, 184f, 20f), limitText, _skillsLabelStyle);
+        if (atLimit) GUI.contentColor = new Color(0.75f, 0.42f, 0.08f);
+        GUI.Label(new Rect(28f, y + 2f, 250f, 22f), limitText, _skillsLabelStyle);
         GUI.contentColor = prevCol;
 
-        if (GUI.Button(new Rect(214f, y, 32f, 22f), "-5", _buttonStyle))
+        if (GUI.Button(new Rect(282f, y, 32f, 22f), "-5", _buttonStyle))
         {
             limit = Mathf.Max(0, limit - 5);
         }
-        if (GUI.Button(new Rect(250f, y, 32f, 22f), "+5", _buttonStyle))
+        if (GUI.Button(new Rect(318f, y, 32f, 22f), "+5", _buttonStyle))
         {
             limit += 5;
         }
-        if (GUI.Button(new Rect(286f, y, 28f, 22f), "Ã¢Ë†Å¾", _buttonStyle))
+        if (GUI.Button(new Rect(354f, y, 34f, 22f), "Inf", _buttonStyle))
         {
             limit = 0;
         }

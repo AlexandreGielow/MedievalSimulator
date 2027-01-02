@@ -21,8 +21,8 @@ public class RTSCameraController : MonoBehaviour
     [SerializeField] private float zoomSpeed = 8f;
     [SerializeField] private float zoomSmoothing = 10f;
     [SerializeField] private float minZoom = 7.5f;
-    [SerializeField] private float maxZoom = 160f;
-    [SerializeField] private float hardMaxZoomCeiling = 175f;
+    [SerializeField] private float maxZoom = 145f;
+    [SerializeField] private float hardMaxZoomCeiling = 160f;
 
     [Header("Dynamic Pitch (Manor Lords Close-Up Tilt)")]
     [SerializeField] private float closePitchDegrees = 20f;
@@ -99,11 +99,9 @@ public class RTSCameraController : MonoBehaviour
         Terrain t = Terrain.activeTerrain ?? FindAnyObjectByType<Terrain>();
         if (t != null && t.terrainData != null)
         {
-            float half = Mathf.Min(t.terrainData.size.x, t.terrainData.size.z) * 0.44f;
-            if (half > panBoundsHalfExtent)
-            {
-                panBoundsHalfExtent = half;
-            }
+            // Keep pan bounds ~22m inside the terrain edge (218m on 480m map) so all 4 corner bases
+            // and veins remain reachable without panning off the corner into empty sky.
+            panBoundsHalfExtent = Mathf.Min(t.terrainData.size.x, t.terrainData.size.z) * 0.455f;
         }
 
         if (autoFocusPlayerVillageOnStart)

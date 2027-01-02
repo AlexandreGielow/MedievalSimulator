@@ -10,7 +10,8 @@ public enum RaiderRole
     RaiderCaptain = 3,
     RaiderSpearman = 4,
     RaiderCrossbowman = 5,
-    RaiderCavalry = 6
+    RaiderCavalry = 6,
+    LootCarrier = 7
 }
 
 /// <summary>
@@ -30,6 +31,8 @@ public class EnemyUnit : MonoBehaviour
         ChasingVillager,
         AttackingVillager,
         AttackingDefense,
+        LootingStorage,
+        RetreatingWithLoot,
         Dead
     }
 
@@ -51,6 +54,21 @@ public class EnemyUnit : MonoBehaviour
     public bool hasShield = false;
     public int meleeArmor = 2;
     public int pierceArmor = 2;
+
+    [Header("Slow Loot Carrier Extraction")]
+    public bool isLootCarrier = false;
+    public int lootCarryCapacity = 30;
+    public float lootLoadDuration = 3.0f;
+    [Range(0.35f, 0.85f)] public float loadedSpeedMultiplier = 0.58f;
+    public Vector3 extractionPoint;
+    public ResourceType carriedLootType = ResourceType.Food;
+    public int carriedLootAmount = 0;
+
+    private IResourceStorage _targetLootStorage;
+    private float _lootLoadTimer;
+    private float _baseCarrierMoveSpeed = 3.4f;
+    private GameObject _lootSackProp;
+    private static Material _lootSackMat;
 
     private bool _tierBonusApplied;
 
@@ -105,6 +123,9 @@ public class EnemyUnit : MonoBehaviour
                     break;
                 case RaiderRole.RaiderCavalry:
                     baseName = unitTier >= 3 ? "Dark Knight" : (unitTier == 2 ? "Raider Cavalry" : "Raider Outrider");
+                    break;
+                case RaiderRole.LootCarrier:
+                    baseName = carriedLootAmount > 0 ? $"Loot Carrier ({carriedLootAmount} {carriedLootType})" : "Loot Carrier";
                     break;
                 default:
                     baseName = unitTier >= 3 ? "Elite Raider" : (unitTier == 2 ? "Veteran Raider" : "Raider");
@@ -436,7 +457,217 @@ public class EnemyUnit : MonoBehaviour
             case EnemyState.AttackingDefense:
                 UpdateAttackingDefense();
                 break;
+
+            case EnemyState.LootingStorage:
+                UpdateLootingStorage();
+                break;
+
+            case EnemyState.RetreatingWithLoot:
+                UpdateRetreatingWithLoot();
+                break;
         }
+    }
+
+    public void ConfigureAsLootCarrier(Vector3 extractWorldPos, int capacity = 30)
+    {
+        raiderRole = RaiderRole.LootCarrier;
+        isLootCarrier = true;
+        lootCarryCapacity = Mathf.Clamp(capacity, 25, 40);
+        extractionPoint = extractWorldPos;
+        carriedLootAmount = 0;
+        aggroRadius = 0f; // Cannot attack; dedicated slow loot carrier.
+
+        if (_agent == null) _agent = GetComponent<NavMeshAgent>();
+        if (_agent != null)
+        {
+            _baseCarrierMoveSpeed = Mathf.Max(2.6f, _agent.speed);
+            _agent.speed = _baseCarrierMoveSpeed * 0.85f;
+        }
+
+        if (health != null)
+        {
+            health.SetMaxHealth(Mathf.Max(110, health.maxHealth), healDelta: true);
+        }
+
+        currentState = EnemyState.LootingStorage;
+    }
+
+    public void RestoreLootPayload(ResourceType type, int amount, Vector3 extractWorldPos)
+    {
+        isLootCarrier = true;
+        raiderRole = RaiderRole.LootCarrier;
+        extractionPoint = extractWorldPos;
+        carriedLootType = type;
+        carriedLootAmount = Mathf.Max(0, amount);
+        aggroRadius = 0f;
+
+        if (_agent == null) _agent = GetComponent<NavMeshAgent>();
+        if (_agent != null) _baseCarrierMoveSpeed = Mathf.Max(2.6f, _agent.speed);
+
+        if (carriedLootAmount > 0)
+        {
+            EnsureLootSackProp();
+            currentState = EnemyState.RetreatingWithLoot;
+        }
+        else
+        {
+            currentState = EnemyState.LootingStorage;
+        }
+    }
+
+    private void UpdateLootingStorage()
+    {
+        if (toolController != null) toolController.SetSwinging(false);
+
+        if (_targetLootStorage == null || _targetLootStorage.StorageTransform == null || !_targetLootStorage.HasStealableResources)
+        {
+            _lootLoadTimer = 0f;
+            _targetLootStorage = FindBestStealableStorage();
+            if (_targetLootStorage == null)
+            {
+                // Nothing left to steal — retreat empty-handed.
+                currentState = EnemyState.RetreatingWithLoot;
+                return;
+            }
+        }
+
+        Transform st = _targetLootStorage.StorageTransform;
+        float dist = HorizontalDistance(transform.position, st.position);
+        if (dist > 3.6f)
+        {
+            if (_repathTimer <= 0f)
+            {
+                _repathTimer = 0.6f;
+                _agent.SetDestination(st.position);
+            }
+            return;
+        }
+
+        // Loading stolen goods from the storage building (~3.0s).
+        if (_agent.hasPath) _agent.ResetPath();
+        Vector3 lookDir = st.position - transform.position;
+        lookDir.y = 0f;
+        if (lookDir.sqrMagnitude > 0.001f)
+        {
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(lookDir.normalized), Time.deltaTime * 8f);
+        }
+
+        _lootLoadTimer += Time.deltaTime;
+        if (_lootLoadTimer >= Mathf.Max(0.5f, lootLoadDuration))
+        {
+            _lootLoadTimer = 0f;
+            if (_targetLootStorage.TryStealBestResource(lootCarryCapacity, out ResourceType stolenType, out int stolenAmt) && stolenAmt > 0)
+            {
+                carriedLootType = stolenType;
+                carriedLootAmount = stolenAmt;
+                EnsureLootSackProp();
+
+                string alert = $"-{stolenAmt} {stolenType} Raided from {_targetLootStorage.StorageName}!";
+                InventoryHUD.ShowStatusMessage(alert, 4.0f);
+                VillageToastHUD.Push("Storage Raided!", $"{alert} Intercept the slow Loot Carrier!", ToastCategory.Alert, st.position, duration: 8f);
+                VillageAudioManager.PlaySfx(VillageSfx.BuildHammer, st.position, 0.8f);
+            }
+
+            currentState = EnemyState.RetreatingWithLoot;
+        }
+    }
+
+    private void UpdateRetreatingWithLoot()
+    {
+        if (toolController != null) toolController.SetSwinging(false);
+
+        // Deliberately slow while loaded (~55-60% speed), slowing further if wounded (<50% HP).
+        float woundedPenalty = (health != null && health.NormalizedHealth < 0.5f) ? 0.78f : 1.0f;
+        float speedMult = carriedLootAmount > 0 ? loadedSpeedMultiplier * woundedPenalty : 0.85f;
+        _agent.speed = _baseCarrierMoveSpeed * speedMult;
+
+        if (_repathTimer <= 0f)
+        {
+            _repathTimer = 0.75f;
+            _agent.SetDestination(extractionPoint);
+        }
+
+        if (HorizontalDistance(transform.position, extractionPoint) <= 4.0f)
+        {
+            if (carriedLootAmount > 0)
+            {
+                VillageToastHUD.Push("Loot Stolen!", $"Raiders escaped with {carriedLootAmount} {carriedLootType}!", ToastCategory.Alert, extractionPoint, duration: 7f);
+                InventoryHUD.ShowStatusMessage($"Raiders escaped with {carriedLootAmount} {carriedLootType}!", 3.5f);
+            }
+            ActiveEnemies.Remove(this);
+            Destroy(gameObject);
+        }
+    }
+
+    private IResourceStorage FindBestStealableStorage()
+    {
+        LogisticsManager lm = LogisticsManager.Instance;
+        if (lm == null) return null;
+
+        IReadOnlyList<StorageNode> nodes = lm.RegisteredNodes;
+        IResourceStorage best = null;
+        float bestScore = float.MinValue;
+
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            StorageNode n = nodes[i];
+            if (n == null || !n.isActiveAndEnabled || !n.HasStealableResources) continue;
+            if (!FactionUtility.IsHostile(factionId, n.factionId)) continue;
+            if (n.GetComponent<DroppedLootPile>() != null) continue;
+
+            float dist = HorizontalDistance(transform.position, n.transform.position);
+            int items = n.inventory != null ? n.inventory.TotalItems : 0;
+            float score = items * 2.5f - dist * 0.6f;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = n;
+            }
+        }
+        return best;
+    }
+
+    private EnemyUnit FindAlliedRetreatingCarrier()
+    {
+        for (int i = 0; i < ActiveEnemies.Count; i++)
+        {
+            EnemyUnit e = ActiveEnemies[i];
+            if (e != null && e != this && e.IsAlive && e.isLootCarrier &&
+                e.currentState == EnemyState.RetreatingWithLoot && e.carriedLootAmount > 0 &&
+                e.factionId == factionId)
+            {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    private void EnsureLootSackProp()
+    {
+        if (_lootSackProp != null)
+        {
+            _lootSackProp.SetActive(true);
+            return;
+        }
+
+        if (_lootSackMat == null)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            _lootSackMat = new Material(lit);
+            _lootSackMat.SetColor("_BaseColor", new Color(0.76f, 0.64f, 0.36f));
+            _lootSackMat.SetFloat("_Smoothness", 0.14f);
+            _lootSackMat.enableInstancing = true;
+        }
+
+        _lootSackProp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        _lootSackProp.name = "LootSackProp";
+        _lootSackProp.transform.SetParent(transform, false);
+        _lootSackProp.transform.localPosition = new Vector3(0f, 1.15f, -0.38f);
+        _lootSackProp.transform.localScale = new Vector3(0.55f, 0.62f, 0.42f);
+        Collider c = _lootSackProp.GetComponent<Collider>();
+        if (c != null) Destroy(c);
+        Renderer r = _lootSackProp.GetComponent<Renderer>();
+        if (r != null) r.sharedMaterial = _lootSackMat;
     }
 
     private void UpdateAdvancing()
@@ -464,6 +695,22 @@ public class EnemyUnit : MonoBehaviour
             {
                 EngageVillager(nearest);
                 return;
+            }
+
+            // 1a. Escort AI: if an allied LootCarrier is retreating with stolen goods, guard & escort it back to base!
+            if (!isSiegeRam && !isLootCarrier)
+            {
+                EnemyUnit carrier = FindAlliedRetreatingCarrier();
+                if (carrier != null)
+                {
+                    if (_repathTimer <= 0f)
+                    {
+                        _repathTimer = 0.6f;
+                        Vector3 escortPos = carrier.transform.position - carrier.transform.forward * 2.2f;
+                        _agent.SetDestination(escortPos);
+                    }
+                    return;
+                }
             }
 
             // 1b. Ranged raiders also spot occupied Watchtowers / Stone Wall battlements when no closer threat exists.
@@ -949,7 +1196,7 @@ public class EnemyUnit : MonoBehaviour
 
     private void HandleDamaged(int effectiveDamage, GameObject attacker)
     {
-        if (!IsAlive || attacker == null || isSiegeRam)
+        if (!IsAlive || attacker == null || isSiegeRam || isLootCarrier)
         {
             return;
         }
@@ -985,6 +1232,15 @@ public class EnemyUnit : MonoBehaviour
         currentState = EnemyState.Dead;
         ActiveEnemies.Remove(this);
         GameStateManager.NotifyRaiderDefeated();
+
+        if (isLootCarrier && carriedLootAmount > 0)
+        {
+            DroppedLootPile.Spawn(transform.position, carriedLootType, carriedLootAmount);
+            string msg = $"Loot Carrier intercepted! Recover {carriedLootAmount} {carriedLootType}!";
+            InventoryHUD.ShowStatusMessage(msg, 3.8f);
+            VillageToastHUD.Push("Loot Dropped!", msg, ToastCategory.Success, transform.position, duration: 7f);
+            carriedLootAmount = 0;
+        }
 
         if (toolController != null)
         {

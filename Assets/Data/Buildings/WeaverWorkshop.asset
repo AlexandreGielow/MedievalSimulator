@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BuildingDefinition
   buildingName: Weaver Workshop
   category: 7
-  icon: {fileID: 2800000, guid: 7a4f2e2fb394f9440b3e92c78a5d4687, type: 3}
+  icon: {fileID: 2800000, guid: 95b0fb02492f88f4586dc36ce4d8b7d6, type: 3}
   description: Weaves 2 Wool into 1 Clothing (required for House Lv. 2+ upgrades & winter warmth).
   woodCost: 8
   stoneCost: 4

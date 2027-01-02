@@ -156,6 +156,21 @@ public class BuildBarHUD : MonoBehaviour
         {
             stockpileInventory = VillageStockpile.ResolveMainInventory();
         }
+
+        // Remove legacy Farm Field from the Build Menu (replaced by House backyards, Bakery Mill, Pastures & Fishing).
+        if (buildings != null)
+        {
+            for (int i = buildings.Count - 1; i >= 0; i--)
+            {
+                BuildingDefinition d = buildings[i];
+                if (d == null) continue;
+                string n = (d.buildingName ?? string.Empty).ToLowerInvariant();
+                if (n.Contains("farm field") || d.name == "FarmField")
+                {
+                    buildings.RemoveAt(i);
+                }
+            }
+        }
     }
 
     private void OnGUI()
@@ -616,7 +631,7 @@ public class BuildBarHUD : MonoBehaviour
         {
             case MenuTab.HousingCivic: return "Civic";
             case MenuTab.Harvesting:   return "Harvest";
-            case MenuTab.FoodStorage:  return "Food/Store";
+            case MenuTab.FoodStorage:  return "Food";
             case MenuTab.Industry:     return "Industry";
             case MenuTab.Military:     return "Military";
             case MenuTab.Defense:      return "Defense";

@@ -109,6 +109,15 @@ public class ConstructionSite : MonoBehaviour
         if (!_initialized)
         {
             _initialized = true;
+
+            // Ensure any sloped-terrain stone foundation skirt is built BEFORE capturing visuals & reveal bounds,
+            // so the skirt is included in the bottom-to-top shader reveal from ground level.
+            BuildingFoundation foundation = GetComponent<BuildingFoundation>();
+            if (foundation != null && !foundation.isGhostPreview)
+            {
+                foundation.ConfigureAndBuild(footprintSize, seatTransformToHighestCorner: false);
+            }
+
             CaptureOriginalVisuals();
             SetupBuildRevealMaterials();
             DisableFunctionalComponents();
@@ -197,6 +206,24 @@ public class ConstructionSite : MonoBehaviour
     {
         if (villager == null) return;
         _activeBuilders.Remove(villager);
+    }
+
+    /// <summary>
+    /// Cleanly releases all active builders and destroys temporary reveal materials when this site is demolished.
+    /// </summary>
+    public void ReleaseBuildersOnDemolish()
+    {
+        isComplete = true;
+        for (int i = _activeBuilders.Count - 1; i >= 0; i--)
+        {
+            RTSVillager v = _activeBuilders[i];
+            if (v != null)
+            {
+                v.NotifyConstructionComplete(this);
+            }
+        }
+        _activeBuilders.Clear();
+        DestroyTemporaryRevealMaterialsOnly();
     }
 
     public void CompleteConstruction()
@@ -375,6 +402,18 @@ public class ConstructionSite : MonoBehaviour
             maxY = transform.position.y + Mathf.Max(1.2f, footprintSize.y);
         }
 
+        // If a BuildingFoundation skirt extends underground below the downhill terrain edge,
+        // start the reveal at the visible ground level so construction begins visibly at 0% instead of buried underground.
+        BuildingFoundation foundationComp = GetComponent<BuildingFoundation>();
+        if (foundationComp != null && foundationComp.LastMetrics.needsSkirt)
+        {
+            float visibleGroundMinY = foundationComp.LastMetrics.minHeight - 0.04f;
+            if (minY < visibleGroundMinY && visibleGroundMinY < maxY - 0.25f)
+            {
+                minY = visibleGroundMinY;
+            }
+        }
+
         _buildMinYOffset = minY - transform.position.y;
         _buildMaxYOffset = maxY - transform.position.y;
 
@@ -459,15 +498,15 @@ public class ConstructionSite : MonoBehaviour
 
         if (_useShaderReveal)
         {
-            // Staged bottom-to-top height reveal:
-            //   0% - 20%  (Floor):   stone base emerges
+            // Staged bottom-to-top height reveal starting flush from ground level (0% -> 100% roof):
+            //   0% - 20%  (Foundation / Floor): skirt & stone base emerge from ground
             //  20% - 55%  (Pillars): timber frame posts rise
             //  55% - 85%  (Walls):   walls & windows sweep upward with perimeter dust puffs
             //  85% - 100% (Roof):    roof shingles & chimney finish cleanly
             float heightFraction;
             if (t < 0.20f)
             {
-                heightFraction = Mathf.Lerp(0.02f, 0.18f, Mathf.InverseLerp(0f, 0.20f, t));
+                heightFraction = Mathf.Lerp(0.0f, 0.18f, Mathf.InverseLerp(0f, 0.20f, t));
             }
             else if (t < 0.55f)
             {

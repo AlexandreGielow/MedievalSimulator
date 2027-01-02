@@ -19,11 +19,23 @@ public class SiegeWorkshopBuilding : MonoBehaviour
     public const int MangonelGoldCost = 30;
     public const float MangonelBuildSeconds = 55f;
 
+    public const int TrebuchetPlanksCost = 18;
+    public const int TrebuchetCutStoneCost = 10;
+    public const int TrebuchetGoldCost = 45;
+    public const float TrebuchetBuildSeconds = 65f;
+
+    public const int BallistaPlanksCost = 8;
+    public const int BallistaIngotsCost = 4;
+    public const int BallistaGoldCost = 20;
+    public const float BallistaBuildSeconds = 32f;
+
     [Header("References")]
     public EntityLevel entityLevel;
     public Transform spawnPoint;
     public GameObject batteringRamPrefab;
     public GameObject mangonelPrefab;
+    public GameObject trebuchetPrefab;
+    public GameObject ballistaPrefab;
 
     [Header("Runtime Queue State")]
     [SerializeField] private bool isBuilding;
@@ -63,16 +75,25 @@ public class SiegeWorkshopBuilding : MonoBehaviour
     public bool CanAfford(SiegeEngineType type)
     {
         ResolveStockpile();
-        if (type == SiegeEngineType.Mangonel)
+        switch (type)
         {
-            return VillageStockpile.Has(ResourceType.Planks, MangonelPlanksCost, _stockpile)
-                && VillageStockpile.Has(ResourceType.CutStone, MangonelCutStoneCost, _stockpile)
-                && VillageStockpile.Has(ResourceType.Gold, MangonelGoldCost, _stockpile);
+            case SiegeEngineType.Mangonel:
+                return VillageStockpile.Has(ResourceType.Planks, MangonelPlanksCost, _stockpile)
+                    && VillageStockpile.Has(ResourceType.CutStone, MangonelCutStoneCost, _stockpile)
+                    && VillageStockpile.Has(ResourceType.Gold, MangonelGoldCost, _stockpile);
+            case SiegeEngineType.Trebuchet:
+                return VillageStockpile.Has(ResourceType.Planks, TrebuchetPlanksCost, _stockpile)
+                    && VillageStockpile.Has(ResourceType.CutStone, TrebuchetCutStoneCost, _stockpile)
+                    && VillageStockpile.Has(ResourceType.Gold, TrebuchetGoldCost, _stockpile);
+            case SiegeEngineType.Ballista:
+                return VillageStockpile.Has(ResourceType.Planks, BallistaPlanksCost, _stockpile)
+                    && VillageStockpile.Has(ResourceType.IronIngot, BallistaIngotsCost, _stockpile)
+                    && VillageStockpile.Has(ResourceType.Gold, BallistaGoldCost, _stockpile);
+            default:
+                return VillageStockpile.Has(ResourceType.Planks, RamPlanksCost, _stockpile)
+                    && VillageStockpile.Has(ResourceType.IronIngot, RamIngotsCost, _stockpile)
+                    && VillageStockpile.Has(ResourceType.Gold, RamGoldCost, _stockpile);
         }
-
-        return VillageStockpile.Has(ResourceType.Planks, RamPlanksCost, _stockpile)
-            && VillageStockpile.Has(ResourceType.IronIngot, RamIngotsCost, _stockpile)
-            && VillageStockpile.Has(ResourceType.Gold, RamGoldCost, _stockpile);
     }
 
     public bool TryStartBuild(SiegeEngineType type)
@@ -85,27 +106,45 @@ public class SiegeWorkshopBuilding : MonoBehaviour
 
         if (!CanAfford(type))
         {
-            string need = type == SiegeEngineType.Mangonel
-                ? $"{MangonelPlanksCost} Planks, {MangonelCutStoneCost} Cut Stone, {MangonelGoldCost} Gold"
-                : $"{RamPlanksCost} Planks, {RamIngotsCost} Iron Ingots, {RamGoldCost} Gold";
+            string need;
+            switch (type)
+            {
+                case SiegeEngineType.Mangonel:  need = $"{MangonelPlanksCost} Planks, {MangonelCutStoneCost} Cut Stone, {MangonelGoldCost} Gold"; break;
+                case SiegeEngineType.Trebuchet: need = $"{TrebuchetPlanksCost} Planks, {TrebuchetCutStoneCost} Cut Stone, {TrebuchetGoldCost} Gold"; break;
+                case SiegeEngineType.Ballista:  need = $"{BallistaPlanksCost} Planks, {BallistaIngotsCost} Iron Ingots, {BallistaGoldCost} Gold"; break;
+                default:                        need = $"{RamPlanksCost} Planks, {RamIngotsCost} Iron Ingots, {RamGoldCost} Gold"; break;
+            }
             InventoryHUD.ShowStatusMessage($"Need {need} to build {type}!", 2.6f);
             return false;
         }
 
         ResolveStockpile();
-        if (type == SiegeEngineType.Mangonel)
+        switch (type)
         {
-            VillageStockpile.Remove(ResourceType.Planks, MangonelPlanksCost, _stockpile);
-            VillageStockpile.Remove(ResourceType.CutStone, MangonelCutStoneCost, _stockpile);
-            VillageStockpile.Remove(ResourceType.Gold, MangonelGoldCost, _stockpile);
-            buildDuration = MangonelBuildSeconds;
-        }
-        else
-        {
-            VillageStockpile.Remove(ResourceType.Planks, RamPlanksCost, _stockpile);
-            VillageStockpile.Remove(ResourceType.IronIngot, RamIngotsCost, _stockpile);
-            VillageStockpile.Remove(ResourceType.Gold, RamGoldCost, _stockpile);
-            buildDuration = RamBuildSeconds;
+            case SiegeEngineType.Mangonel:
+                VillageStockpile.Remove(ResourceType.Planks, MangonelPlanksCost, _stockpile);
+                VillageStockpile.Remove(ResourceType.CutStone, MangonelCutStoneCost, _stockpile);
+                VillageStockpile.Remove(ResourceType.Gold, MangonelGoldCost, _stockpile);
+                buildDuration = MangonelBuildSeconds;
+                break;
+            case SiegeEngineType.Trebuchet:
+                VillageStockpile.Remove(ResourceType.Planks, TrebuchetPlanksCost, _stockpile);
+                VillageStockpile.Remove(ResourceType.CutStone, TrebuchetCutStoneCost, _stockpile);
+                VillageStockpile.Remove(ResourceType.Gold, TrebuchetGoldCost, _stockpile);
+                buildDuration = TrebuchetBuildSeconds;
+                break;
+            case SiegeEngineType.Ballista:
+                VillageStockpile.Remove(ResourceType.Planks, BallistaPlanksCost, _stockpile);
+                VillageStockpile.Remove(ResourceType.IronIngot, BallistaIngotsCost, _stockpile);
+                VillageStockpile.Remove(ResourceType.Gold, BallistaGoldCost, _stockpile);
+                buildDuration = BallistaBuildSeconds;
+                break;
+            default:
+                VillageStockpile.Remove(ResourceType.Planks, RamPlanksCost, _stockpile);
+                VillageStockpile.Remove(ResourceType.IronIngot, RamIngotsCost, _stockpile);
+                VillageStockpile.Remove(ResourceType.Gold, RamGoldCost, _stockpile);
+                buildDuration = RamBuildSeconds;
+                break;
         }
 
         buildingType = type;
@@ -116,12 +155,23 @@ public class SiegeWorkshopBuilding : MonoBehaviour
         return true;
     }
 
+    public GameObject ResolvePrefab(SiegeEngineType type)
+    {
+        switch (type)
+        {
+            case SiegeEngineType.Mangonel:  return mangonelPrefab != null ? mangonelPrefab : Resources.Load<GameObject>("Siege/PlayerMangonel");
+            case SiegeEngineType.Trebuchet: return trebuchetPrefab != null ? trebuchetPrefab : Resources.Load<GameObject>("Siege/PlayerTrebuchet");
+            case SiegeEngineType.Ballista:  return ballistaPrefab != null ? ballistaPrefab : Resources.Load<GameObject>("Siege/PlayerBallista");
+            default:                        return batteringRamPrefab != null ? batteringRamPrefab : Resources.Load<GameObject>("Siege/PlayerBatteringRam");
+        }
+    }
+
     private void CompleteBuild()
     {
         isBuilding = false;
         buildProgress = 0f;
 
-        GameObject prefab = buildingType == SiegeEngineType.Mangonel ? mangonelPrefab : batteringRamPrefab;
+        GameObject prefab = ResolvePrefab(buildingType);
         if (prefab == null)
         {
             Debug.LogWarning($"[SiegeWorkshopBuilding] Missing prefab for {buildingType}.");

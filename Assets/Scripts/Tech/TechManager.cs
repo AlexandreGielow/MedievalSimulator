@@ -26,6 +26,9 @@ public class TechManager : MonoBehaviour
     [Header("References")]
     public Inventory stockpileInventory;
 
+    [Header("Research Settings")]
+    [Range(0f, 1f)] public float cancelRefundFraction = 1.0f;
+
     [Header("Runtime State")]
     [SerializeField] private TechDefinition activeTech;
     [SerializeField] private float researchProgress;
@@ -38,6 +41,23 @@ public class TechManager : MonoBehaviour
     public float NormalizedProgress => activeTech != null && activeTech.EffectiveResearchSeconds > 0.01f
         ? Mathf.Clamp01(researchProgress / activeTech.EffectiveResearchSeconds)
         : 0f;
+    public float RemainingResearchSeconds
+    {
+        get
+        {
+            if (activeTech == null) return 0f;
+            float speed = Mathf.Max(0.1f, GetResearchSpeedMultiplier());
+            return Mathf.Max(0f, (activeTech.EffectiveResearchSeconds - researchProgress) / speed);
+        }
+    }
+
+    public string GetFormattedRemainingTime()
+    {
+        int totalSec = Mathf.CeilToInt(RemainingResearchSeconds);
+        int mins = totalSec / 60;
+        int secs = totalSec % 60;
+        return $"{mins:00}:{secs:00}";
+    }
     public int UnlockedCount => _unlockedTechIds.Count;
     public bool HasResearchHall
     {
@@ -135,16 +155,51 @@ public class TechManager : MonoBehaviour
 
     public float GetResearchSpeedMultiplier()
     {
-        float mult = 1.0f;
-        for (int i = 0; i < ResearchHallBuilding.ActiveHalls.Count; i++)
-        {
-            ResearchHallBuilding hall = ResearchHallBuilding.ActiveHalls[i];
-            if (hall != null)
-            {
-                mult += hall.GetSpeedBonusContribution();
-            }
-        }
+        // 1.0x with 0-1 scholar, +20% per additional scholar across active Research Halls.
+        int scholars = GetTotalActiveScholars();
+        float mult = 1.0f + Mathf.Max(0, scholars - 1) * 0.20f;
         return Mathf.Clamp(mult, 1.0f, 5.0f);
+    }
+
+    /// <summary>
+    /// Cancels the currently active technology research and refunds the configured fraction of its costs.
+    /// </summary>
+    public bool CancelActiveResearch(float refundFractionOverride = -1f)
+    {
+        if (activeTech == null)
+        {
+            return false;
+        }
+
+        TechDefinition canceled = activeTech;
+        float refund = refundFractionOverride >= 0f
+            ? Mathf.Clamp01(refundFractionOverride)
+            : Mathf.Clamp01(cancelRefundFraction);
+
+        activeTech = null;
+        researchProgress = 0f;
+
+        Inventory inv = VillageStockpile.ResolveMainInventory(stockpileInventory);
+        if (inv != null && refund > 0.001f)
+        {
+            GamePacingProfile pacing = GamePacingProfile.Active;
+            int w = Mathf.FloorToInt(pacing.ScaleResearchCost(canceled.woodCost) * refund);
+            int s = Mathf.FloorToInt(pacing.ScaleResearchCost(canceled.stoneCost) * refund);
+            int i = Mathf.FloorToInt(pacing.ScaleResearchCost(canceled.ironCost) * refund);
+            int f = Mathf.FloorToInt(pacing.ScaleResearchCost(canceled.foodCost) * refund);
+            int g = Mathf.FloorToInt(pacing.ScaleResearchCost(canceled.goldCost) * refund);
+
+            if (w > 0) inv.Add(ResourceType.Wood, w);
+            if (s > 0) inv.Add(ResourceType.Stone, s);
+            if (i > 0) inv.Add(ResourceType.Iron, i);
+            if (f > 0) inv.Add(ResourceType.Food, f);
+            if (g > 0) inv.Add(ResourceType.Gold, g);
+        }
+
+        int pct = Mathf.RoundToInt(refund * 100f);
+        InventoryHUD.ShowStatusMessage($"Canceled {canceled.displayName} ({pct}% refunded).", 2.4f);
+        OnTechStateChanged?.Invoke();
+        return true;
     }
 
     public int GetTotalActiveScholars()

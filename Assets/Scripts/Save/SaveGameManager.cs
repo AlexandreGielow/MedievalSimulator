@@ -30,6 +30,38 @@ public class SaveGameManager : MonoBehaviour
 
     public string SaveFilePath => Path.Combine(Application.persistentDataPath, "savegame.json");
     public string AutoSaveFilePath => Path.Combine(Application.persistentDataPath, "autosave.json");
+    public string SavesDirectory => Path.Combine(Application.persistentDataPath, "Saves");
+
+    public struct SaveSlotInfo
+    {
+        public string filePath;
+        public string saveName;
+        public string mapId;
+        public string mapSceneName;
+        public string mapDisplayName;
+        public string savedAtDisplay;
+        public long savedAtUtcTicks;
+        public int currentMonth;
+        public int currentDay;
+        public int villagerCount;
+        public string pacingProfileName;
+        public bool isQuickSave;
+        public bool isAutoSave;
+    }
+
+    [Serializable]
+    private class SaveSlotHeaderProbe
+    {
+        public string saveName;
+        public string mapId;
+        public string mapSceneName;
+        public string mapDisplayName;
+        public string savedAtUtc;
+        public int currentMonth = 1;
+        public int currentDay = 1;
+        public string pacingProfileName = "Single-Player";
+        public List<VillagerSaveData> villagers;
+    }
 
     private void Awake()
     {
@@ -116,25 +148,15 @@ public class SaveGameManager : MonoBehaviour
 
     public void SaveAutoSaveSlot()
     {
-        SaveData data = CaptureSaveData();
+        SaveData data = CaptureSaveData("Auto Save");
         if (data == null) return;
 
         try
         {
             string json = JsonUtility.ToJson(data, false);
-            string dir = Path.GetDirectoryName(AutoSaveFilePath);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
+            WriteAtomicText(AutoSaveFilePath, json);
 
-            // Write atomically via temp file so autosave.json is never corrupted.
-            string tmpPath = AutoSaveFilePath + ".tmp";
-            File.WriteAllText(tmpPath, json);
-            if (File.Exists(AutoSaveFilePath)) File.Delete(AutoSaveFilePath);
-            File.Move(tmpPath, AutoSaveFilePath);
-
-            VillageToastHUD.Push("Game auto-saved", "Saved to autosave.json", ToastCategory.Info, duration: 3.5f, dedupeKey: "autosave_toast", dedupeCooldownSeconds: 10f);
+            VillageToastHUD.Push("Game auto-saved", "Saved to Auto Save", ToastCategory.Info, duration: 3.5f, dedupeKey: "autosave_toast", dedupeCooldownSeconds: 10f);
             Debug.Log($"[SaveGameManager] Auto-saved to: {AutoSaveFilePath}");
         }
         catch (Exception ex)
@@ -145,31 +167,215 @@ public class SaveGameManager : MonoBehaviour
 
     public bool HasSaveFile()
     {
-        return File.Exists(SaveFilePath);
+        if (File.Exists(SaveFilePath) || File.Exists(AutoSaveFilePath))
+        {
+            return true;
+        }
+
+        if (Directory.Exists(SavesDirectory))
+        {
+            try
+            {
+                string[] files = Directory.GetFiles(SavesDirectory, "*.json");
+                if (files != null && files.Length > 0) return true;
+            }
+            catch
+            {
+                // Ignore IO errors while probing saves folder.
+            }
+        }
+
+        return false;
+    }
+
+    public string GetDefaultNewSaveName()
+    {
+        MapCatalog.MapEntry map = MapCatalog.GetCurrentMap();
+        TimeManager tm = TimeManager.Instance != null ? TimeManager.Instance : FindAnyObjectByType<TimeManager>();
+        int m = tm != null ? tm.currentMonth : 1;
+        int d = tm != null ? tm.currentDay : 1;
+        string shortMap = map.displayName;
+        int paren = shortMap.IndexOf('(');
+        if (paren > 0) shortMap = shortMap.Substring(0, paren).Trim();
+        return $"{shortMap} - M{m} D{d}";
+    }
+
+    public List<SaveSlotInfo> ListSaveSlots()
+    {
+        List<SaveSlotInfo> slots = new List<SaveSlotInfo>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        TryAddSlotInfo(SaveFilePath, isQuickSave: true, isAutoSave: false, slots, seen);
+        TryAddSlotInfo(AutoSaveFilePath, isQuickSave: false, isAutoSave: true, slots, seen);
+
+        if (Directory.Exists(SavesDirectory))
+        {
+            try
+            {
+                string[] files = Directory.GetFiles(SavesDirectory, "*.json");
+                for (int i = 0; i < files.Length; i++)
+                {
+                    TryAddSlotInfo(files[i], isQuickSave: false, isAutoSave: false, slots, seen);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SaveGameManager] Failed to list saves folder: {ex.Message}");
+            }
+        }
+
+        slots.Sort((a, b) => b.savedAtUtcTicks.CompareTo(a.savedAtUtcTicks));
+        return slots;
+    }
+
+    public bool SaveToNamedSlot(string slotName, string overwriteFilePath = null)
+    {
+        string cleanDisplayName = string.IsNullOrWhiteSpace(slotName) ? GetDefaultNewSaveName() : slotName.Trim();
+        if (cleanDisplayName.Length > 48) cleanDisplayName = cleanDisplayName.Substring(0, 48).Trim();
+
+        SaveData data = CaptureSaveData(cleanDisplayName);
+        if (data == null) return false;
+
+        string targetPath = overwriteFilePath;
+        if (string.IsNullOrEmpty(targetPath))
+        {
+            string safeFile = SanitizeFileName(cleanDisplayName);
+            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            targetPath = Path.Combine(SavesDirectory, $"{safeFile}_{stamp}.json");
+        }
+
+        try
+        {
+            string json = JsonUtility.ToJson(data, true);
+            WriteAtomicText(targetPath, json);
+            Debug.Log($"[SaveGameManager] Saved slot '{cleanDisplayName}' to: {targetPath}");
+            InventoryHUD.ShowStatusMessage($"Saved: {cleanDisplayName}", 2.5f);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[SaveGameManager] Failed to save slot '{cleanDisplayName}': {ex.Message}");
+            InventoryHUD.ShowStatusMessage("Save failed!", 2f);
+            return false;
+        }
+    }
+
+    public bool DeleteSaveSlot(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return false;
+
+        try
+        {
+            File.Delete(filePath);
+            Debug.Log($"[SaveGameManager] Deleted save slot: {filePath}");
+            InventoryHUD.ShowStatusMessage("Save deleted.", 2f);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[SaveGameManager] Failed to delete save slot '{filePath}': {ex.Message}");
+            return false;
+        }
     }
 
     public void SaveGame()
     {
-        SaveData data = CaptureSaveData();
+        SaveData data = CaptureSaveData("Quick Save");
         if (data == null) return;
 
         try
         {
             string json = JsonUtility.ToJson(data, true);
-            string dir = Path.GetDirectoryName(SaveFilePath);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            File.WriteAllText(SaveFilePath, json);
+            WriteAtomicText(SaveFilePath, json);
             Debug.Log($"[SaveGameManager] Saved game to: {SaveFilePath}");
-            InventoryHUD.ShowStatusMessage("Game saved!", 2f);
+            InventoryHUD.ShowStatusMessage("Quick-saved!", 2f);
         }
         catch (Exception ex)
         {
             Debug.LogError($"[SaveGameManager] Failed to save game: {ex.Message}");
             InventoryHUD.ShowStatusMessage("Save failed!", 2f);
+        }
+    }
+
+    private static void WriteAtomicText(string targetPath, string content)
+    {
+        string dir = Path.GetDirectoryName(targetPath);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        string tmpPath = targetPath + ".tmp";
+        File.WriteAllText(tmpPath, content);
+        if (File.Exists(targetPath)) File.Delete(targetPath);
+        File.Move(tmpPath, targetPath);
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "save";
+        char[] invalid = Path.GetInvalidFileNameChars();
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(name.Length);
+        for (int i = 0; i < name.Length; i++)
+        {
+            char c = name[i];
+            bool bad = c == ' ' || c == '.';
+            if (!bad)
+            {
+                for (int j = 0; j < invalid.Length; j++)
+                {
+                    if (c == invalid[j]) { bad = true; break; }
+                }
+            }
+            sb.Append(bad ? '_' : c);
+        }
+        string result = sb.ToString().Trim('_');
+        return string.IsNullOrEmpty(result) ? "save" : result;
+    }
+
+    private static void TryAddSlotInfo(string filePath, bool isQuickSave, bool isAutoSave, List<SaveSlotInfo> list, HashSet<string> seen)
+    {
+        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+        string full = Path.GetFullPath(filePath);
+        if (!seen.Add(full)) return;
+
+        try
+        {
+            string json = File.ReadAllText(full);
+            SaveSlotHeaderProbe probe = JsonUtility.FromJson<SaveSlotHeaderProbe>(json);
+            DateTime fileUtc = File.GetLastWriteTimeUtc(full);
+            DateTime parsedUtc = fileUtc;
+            if (probe != null && !string.IsNullOrEmpty(probe.savedAtUtc) &&
+                DateTime.TryParse(probe.savedAtUtc, null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime dt))
+            {
+                parsedUtc = dt.ToUniversalTime();
+            }
+
+            MapCatalog.MapEntry map = MapCatalog.FindByIdOrScene(probe?.mapId, probe?.mapSceneName);
+            string displayName = probe != null && !string.IsNullOrWhiteSpace(probe.saveName)
+                ? probe.saveName.Trim()
+                : (isQuickSave ? "Quick Save" : (isAutoSave ? "Auto Save" : Path.GetFileNameWithoutExtension(full)));
+
+            list.Add(new SaveSlotInfo
+            {
+                filePath = full,
+                saveName = displayName,
+                mapId = !string.IsNullOrEmpty(probe?.mapId) ? probe.mapId : map.mapId,
+                mapSceneName = !string.IsNullOrEmpty(probe?.mapSceneName) ? probe.mapSceneName : map.sceneName,
+                mapDisplayName = !string.IsNullOrEmpty(probe?.mapDisplayName) ? probe.mapDisplayName : map.displayName,
+                savedAtDisplay = parsedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                savedAtUtcTicks = parsedUtc.Ticks,
+                currentMonth = probe != null ? Mathf.Max(1, probe.currentMonth) : 1,
+                currentDay = probe != null ? Mathf.Max(1, probe.currentDay) : 1,
+                villagerCount = probe != null && probe.villagers != null ? probe.villagers.Count : 0,
+                pacingProfileName = !string.IsNullOrEmpty(probe?.pacingProfileName) ? probe.pacingProfileName : "Single-Player",
+                isQuickSave = isQuickSave,
+                isAutoSave = isAutoSave
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[SaveGameManager] Skipping unreadable save '{full}': {ex.Message}");
         }
     }
 
@@ -182,7 +388,7 @@ public class SaveGameManager : MonoBehaviour
         return data != null ? JsonUtility.ToJson(data, false) : string.Empty;
     }
 
-    private SaveData CaptureSaveData()
+    private SaveData CaptureSaveData(string saveDisplayName = "Quick Save")
     {
         ResolveReferences();
 
@@ -192,10 +398,15 @@ public class SaveGameManager : MonoBehaviour
         RaidManager raidMgr = RaidManager.Instance != null ? RaidManager.Instance : FindAnyObjectByType<RaidManager>();
 
         WeatherManager wm = WeatherManager.Instance != null ? WeatherManager.Instance : FindAnyObjectByType<WeatherManager>();
+        MapCatalog.MapEntry currentMap = MapCatalog.GetCurrentMap();
 
         SaveData data = new SaveData
         {
-            saveVersion = "1.2",
+            saveVersion = "1.3",
+            saveName = string.IsNullOrWhiteSpace(saveDisplayName) ? "Quick Save" : saveDisplayName.Trim(),
+            mapId = currentMap.mapId,
+            mapSceneName = currentMap.sceneName,
+            mapDisplayName = currentMap.displayName,
             savedAtUtc = DateTime.UtcNow.ToString("o"),
             currentMonth = tm != null ? tm.currentMonth : 1,
             currentDay = tm != null ? tm.currentDay : 1,
@@ -352,7 +563,9 @@ public class SaveGameManager : MonoBehaviour
                 orchardHarvestedThisAutumn = house != null && house.OrchardHarvestedThisAutumn,
                 isUnderConstruction = construction != null && !construction.IsComplete,
                 constructionProgress = construction != null ? construction.ProgressSeconds : 0f,
-                constructionRequiredSeconds = construction != null ? construction.requiredWorkSeconds : 0f
+                constructionRequiredSeconds = construction != null ? construction.requiredWorkSeconds : 0f,
+                isUpgrading = landmark.IsUpgrading,
+                upgradeProgress = landmark.UpgradeProgress
             });
         }
 
@@ -456,6 +669,10 @@ public class SaveGameManager : MonoBehaviour
                 raiderRole = (int)eu.raiderRole,
                 unitTier = eu.unitTier,
                 isSiegeRam = eu.isSiegeRam,
+                isLootCarrier = eu.isLootCarrier,
+                carriedLootType = (int)eu.carriedLootType,
+                carriedLootAmount = eu.carriedLootAmount,
+                extractionPoint = eu.extractionPoint,
                 factionId = eu.factionId,
                 position = eu.transform.position,
                 rotation = eu.transform.rotation,
@@ -464,31 +681,78 @@ public class SaveGameManager : MonoBehaviour
             });
         }
 
+        for (int i = 0; i < DroppedLootPile.ActivePiles.Count; i++)
+        {
+            DroppedLootPile pile = DroppedLootPile.ActivePiles[i];
+            if (pile == null || pile.RemainingAmount <= 0) continue;
+            data.droppedLootPiles.Add(new DroppedLootPileSaveData
+            {
+                position = pile.transform.position,
+                resourceType = (int)pile.resourceType,
+                amount = pile.RemainingAmount
+            });
+        }
+
         return data;
     }
 
     public void LoadGame()
     {
-        if (!File.Exists(SaveFilePath))
+        if (File.Exists(SaveFilePath))
         {
-            Debug.LogWarning($"[SaveGameManager] No save file found at: {SaveFilePath}");
-            InventoryHUD.ShowStatusMessage("No save file found!", 2f);
+            LoadFromPath(SaveFilePath);
             return;
+        }
+
+        // Fall back to the newest available save slot if quick-save doesn't exist yet.
+        List<SaveSlotInfo> slots = ListSaveSlots();
+        if (slots.Count > 0)
+        {
+            LoadFromPath(slots[0].filePath);
+            return;
+        }
+
+        Debug.LogWarning($"[SaveGameManager] No save file found at: {SaveFilePath}");
+        InventoryHUD.ShowStatusMessage("No save file found!", 2f);
+    }
+
+    public bool LoadFromPath(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+        {
+            Debug.LogWarning($"[SaveGameManager] Save file not found: {filePath}");
+            InventoryHUD.ShowStatusMessage("Save file not found!", 2f);
+            return false;
         }
 
         string json;
         try
         {
-            json = File.ReadAllText(SaveFilePath);
+            json = File.ReadAllText(filePath);
         }
         catch (Exception ex)
         {
-            Debug.LogError($"[SaveGameManager] Failed to read save file: {ex.Message}");
+            Debug.LogError($"[SaveGameManager] Failed to read save file '{filePath}': {ex.Message}");
             InventoryHUD.ShowStatusMessage("Load failed!", 2f);
-            return;
+            return false;
         }
 
-        LoadFromSnapshotJson(json, showStatusToast: true);
+        // If this save belongs to a different future map scene, switch scenes first and apply on load.
+        try
+        {
+            SaveSlotHeaderProbe probe = JsonUtility.FromJson<SaveSlotHeaderProbe>(json);
+            if (probe != null && !string.IsNullOrEmpty(probe.mapSceneName) &&
+                MapCatalog.LoadSaveOnSceneIfNeeded(probe.mapSceneName, json))
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            // Fall through to normal in-scene load.
+        }
+
+        return LoadFromSnapshotJson(json, showStatusToast: true);
     }
 
     /// <summary>
@@ -556,6 +820,7 @@ public class SaveGameManager : MonoBehaviour
         RestoreVillagers(data.villagers, data.nextVillagerNumber);
         RestoreSiegeUnits(data.siegeUnits);
         RestoreActiveEnemies(data.enemies);
+        RestoreDroppedLootPiles(data.droppedLootPiles);
 
         WeatherManager loadedWeather = WeatherManager.Instance != null ? WeatherManager.Instance : WeatherManager.EnsureInstance();
         if (loadedWeather != null)
@@ -924,6 +1189,12 @@ public class SaveGameManager : MonoBehaviour
             if (site == null) site = buildingObj.AddComponent<ConstructionSite>();
             site.InitializeSite(footprint, saved.constructionRequiredSeconds, saved.constructionProgress);
         }
+
+        LandmarkInfo restoredLandmark = buildingObj.GetComponent<LandmarkInfo>();
+        if (restoredLandmark != null && saved.isUpgrading)
+        {
+            restoredLandmark.RestoreUpgradeState(true, saved.upgradeProgress);
+        }
     }
 
     private void RestoreVillagers(List<VillagerSaveData> savedVillagers, int savedNextVillagerNumber)
@@ -1076,16 +1347,20 @@ public class SaveGameManager : MonoBehaviour
 
         if (savedSiegeUnits == null || savedSiegeUnits.Count == 0) return;
 
-        // Locate Ram & Catapult prefabs from any active SiegeWorkshopBuilding or BuildingPlacer definitions.
+        // Locate all 4 Siege Engine prefabs from SiegeWorkshopBuilding or Resources/Siege/ fallbacks.
         GameObject ramPrefab = null;
-        GameObject catapultPrefab = null;
+        GameObject mangonelPrefab = null;
+        GameObject trebuchetPrefab = null;
+        GameObject ballistaPrefab = null;
         SiegeWorkshopBuilding ws = FindAnyObjectByType<SiegeWorkshopBuilding>();
         if (ws != null)
         {
             ramPrefab = ws.batteringRamPrefab;
-            catapultPrefab = ws.mangonelPrefab;
+            mangonelPrefab = ws.mangonelPrefab;
+            trebuchetPrefab = ws.trebuchetPrefab;
+            ballistaPrefab = ws.ballistaPrefab;
         }
-        if ((ramPrefab == null || catapultPrefab == null) && buildingDefinitions != null)
+        if ((ramPrefab == null || mangonelPrefab == null || trebuchetPrefab == null || ballistaPrefab == null) && buildingDefinitions != null)
         {
             for (int i = 0; i < buildingDefinitions.Count; i++)
             {
@@ -1095,11 +1370,17 @@ public class SaveGameManager : MonoBehaviour
                 if (defWs != null)
                 {
                     if (ramPrefab == null) ramPrefab = defWs.batteringRamPrefab;
-                    if (catapultPrefab == null) catapultPrefab = defWs.mangonelPrefab;
+                    if (mangonelPrefab == null) mangonelPrefab = defWs.mangonelPrefab;
+                    if (trebuchetPrefab == null) trebuchetPrefab = defWs.trebuchetPrefab;
+                    if (ballistaPrefab == null) ballistaPrefab = defWs.ballistaPrefab;
                     break;
                 }
             }
         }
+        if (ramPrefab == null) ramPrefab = Resources.Load<GameObject>("Siege/PlayerBatteringRam");
+        if (mangonelPrefab == null) mangonelPrefab = Resources.Load<GameObject>("Siege/PlayerMangonel");
+        if (trebuchetPrefab == null) trebuchetPrefab = Resources.Load<GameObject>("Siege/PlayerTrebuchet");
+        if (ballistaPrefab == null) ballistaPrefab = Resources.Load<GameObject>("Siege/PlayerBallista");
 
         Transform unitsParent = GameObject.Find("[Units]")?.transform;
         for (int i = 0; i < savedSiegeUnits.Count; i++)
@@ -1107,8 +1388,10 @@ public class SaveGameManager : MonoBehaviour
             SiegeUnitSaveData s = savedSiegeUnits[i];
             if (s == null || s.currentHealth <= 0) continue;
 
-            SiegeEngineType eType = (SiegeEngineType)Mathf.Clamp(s.engineType, 0, 1);
-            GameObject prefab = eType == SiegeEngineType.Mangonel ? catapultPrefab : ramPrefab;
+            SiegeEngineType eType = (SiegeEngineType)Mathf.Clamp(s.engineType, 0, 3);
+            GameObject prefab = eType == SiegeEngineType.Mangonel ? mangonelPrefab
+                : (eType == SiegeEngineType.Trebuchet ? trebuchetPrefab
+                   : (eType == SiegeEngineType.Ballista ? ballistaPrefab : ramPrefab));
             if (prefab == null) continue;
 
             GameObject spawned = Instantiate(prefab, s.position, s.rotation, unitsParent);
@@ -1164,15 +1447,41 @@ public class SaveGameManager : MonoBehaviour
             if (eu != null)
             {
                 eu.factionId = s.factionId;
-                if (!s.isSiegeRam)
+                if (s.isLootCarrier)
                 {
-                    eu.ConfigureRole((RaiderRole)Mathf.Clamp(s.raiderRole, 0, 6));
+                    eu.RestoreLootPayload((ResourceType)s.carriedLootType, s.carriedLootAmount, s.extractionPoint);
+                }
+                else if (!s.isSiegeRam)
+                {
+                    eu.ConfigureRole((RaiderRole)Mathf.Clamp(s.raiderRole, 0, 7));
                 }
                 eu.ApplyUnitTier(Mathf.Clamp(s.unitTier, 1, 3));
             }
 
             Health h = spawned.GetComponent<Health>();
             if (h != null) h.RestoreHealth(s.currentHealth, Mathf.Max(s.maxHealth, s.currentHealth));
+        }
+    }
+
+    private void RestoreDroppedLootPiles(List<DroppedLootPileSaveData> savedPiles)
+    {
+        for (int i = DroppedLootPile.ActivePiles.Count - 1; i >= 0; i--)
+        {
+            if (DroppedLootPile.ActivePiles[i] != null)
+            {
+                Destroy(DroppedLootPile.ActivePiles[i].gameObject);
+            }
+        }
+        DroppedLootPile.ActivePiles.Clear();
+
+        if (savedPiles == null) return;
+        for (int i = 0; i < savedPiles.Count; i++)
+        {
+            DroppedLootPileSaveData p = savedPiles[i];
+            if (p != null && p.amount > 0)
+            {
+                DroppedLootPile.Spawn(p.position, (ResourceType)p.resourceType, p.amount);
+            }
         }
     }
 

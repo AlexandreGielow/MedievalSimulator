@@ -1,14 +1,36 @@
 using UnityEngine;
 
 /// <summary>
-/// Centralized faction / ownership helper for Multiplayer Readiness (Co-op & PvP).
-/// 0 = Player 1 (Local Village), 1 = Raiders (Hostile AI), 2 = Player 2.
+/// Centralized faction / ownership helper for Multiplayer Readiness (Co-op & up to 4-Player PvP).
+/// 0 = Player 1 (SW), 1 = Raiders (Hostile AI), 2 = Player 2 (NE), 3 = Player 3 (NW), 4 = Player 4 (SE).
 /// </summary>
 public static class FactionUtility
 {
     public const int Player1FactionId = 0;
     public const int RaiderFactionId = 1;
     public const int Player2FactionId = 2;
+    public const int Player3FactionId = 3;
+    public const int Player4FactionId = 4;
+
+    // 4-Corner base positions tucked cleanly behind the corner cliff rims on the 480x480m map.
+    public static readonly Vector3 Player1CornerXZ = new Vector3(-178f, 0f, -192f); // SW
+    public static readonly Vector3 Player2CornerXZ = new Vector3( 178f, 0f,  192f); // NE
+    public static readonly Vector3 Player3CornerXZ = new Vector3(-178f, 0f,  192f); // NW (future 4P)
+    public static readonly Vector3 Player4CornerXZ = new Vector3( 178f, 0f, -192f); // SE (future 4P)
+
+    public static Vector3 GetCornerBasePosition(int factionId)
+    {
+        Vector3 p;
+        switch (factionId)
+        {
+            case Player2FactionId: p = Player2CornerXZ; break;
+            case Player3FactionId: p = Player3CornerXZ; break;
+            case Player4FactionId: p = Player4CornerXZ; break;
+            default: p = Player1CornerXZ; break;
+        }
+        p.y = TerrainUtility.SampleHeight(p);
+        return p;
+    }
 
     /// <summary>
     /// When true (Shared-Village Co-op), Player 1 (0) and Player 2 (2) are allied.

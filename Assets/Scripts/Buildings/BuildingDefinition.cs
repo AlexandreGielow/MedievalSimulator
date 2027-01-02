@@ -68,6 +68,10 @@ public class BuildingDefinition : ScriptableObject
             return KeepBuilding.Instance == null;
         }
 
+#if UNITY_EDITOR
+        // In Unity Editor Play Mode, keep every building unlocked and enabled for rapid testing.
+        return true;
+#else
         // The Town Center must be built first before any other structure.
         if (KeepBuilding.Instance == null)
         {
@@ -90,6 +94,7 @@ public class BuildingDefinition : ScriptableObject
         }
 
         return true;
+#endif
     }
 
     public string GetLockReason()
@@ -121,6 +126,9 @@ public class BuildingDefinition : ScriptableObject
 
     public bool CanAfford(Inventory stockpile)
     {
+#if UNITY_EDITOR
+        return true;
+#else
         if (IsFree)
         {
             return true;
@@ -142,6 +150,7 @@ public class BuildingDefinition : ScriptableObject
         if (goldCost > 0 && !VillageStockpile.Has(ResourceType.Gold, goldCost, resolved)) return false;
 
         return true;
+#endif
     }
 
     public bool ConsumeCost(Inventory stockpile)

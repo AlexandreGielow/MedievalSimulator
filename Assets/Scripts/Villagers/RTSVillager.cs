@@ -792,6 +792,10 @@ public class RTSVillager : MonoBehaviour
         OnStatusChanged?.Invoke();
     }
 
+    private static GameObject _cachedWarHorsePrefab;
+    private static bool _warHorsePrefabLoaded;
+    public Animator HorseAnimator { get; private set; }
+
     private void SyncMountVisuals()
     {
         if (horseMountAnchor == null)
@@ -805,19 +809,63 @@ public class RTSVillager : MonoBehaviour
             {
                 GameObject anchorGo = new GameObject("HorseMount");
                 anchorGo.transform.SetParent(transform, false);
-                anchorGo.transform.localPosition = new Vector3(0f, -1.0f, 0f);
+                anchorGo.transform.localPosition = new Vector3(0f, -0.96f, 0f);
                 anchorGo.transform.localRotation = Quaternion.identity;
                 horseMountAnchor = anchorGo.transform;
             }
+        }
+        else
+        {
+            horseMountAnchor.localPosition = new Vector3(0f, -0.96f, 0f);
         }
 
         if (isMounted && _horseVisual == null)
         {
             Transform existingHorse = horseMountAnchor.Find("HorseVisual");
-            _horseVisual = existingHorse != null ? existingHorse.gameObject : BuildLightweightHorseVisual(horseMountAnchor);
+            if (existingHorse != null && existingHorse.GetComponentInChildren<SkinnedMeshRenderer>(true) == null)
+            {
+                // Replace legacy procedural cube horse if the real 3D WarHorseMount prefab is available.
+                if (TryGetWarHorsePrefab() != null)
+                {
+                    Destroy(existingHorse.gameObject);
+                    existingHorse = null;
+                }
+            }
+
+            if (existingHorse != null)
+            {
+                _horseVisual = existingHorse.gameObject;
+            }
+            else
+            {
+                GameObject horsePrefab = TryGetWarHorsePrefab();
+                if (horsePrefab != null)
+                {
+                    _horseVisual = Instantiate(horsePrefab, horseMountAnchor);
+                    _horseVisual.name = "HorseVisual";
+                    _horseVisual.transform.localPosition = Vector3.zero;
+                    _horseVisual.transform.localRotation = Quaternion.identity;
+                }
+                else
+                {
+                    _horseVisual = BuildLightweightHorseVisual(horseMountAnchor);
+                }
+            }
+
+            HorseAnimator = _horseVisual != null ? _horseVisual.GetComponentInChildren<Animator>(true) : null;
         }
 
         horseMountAnchor.gameObject.SetActive(isMounted);
+    }
+
+    private static GameObject TryGetWarHorsePrefab()
+    {
+        if (!_warHorsePrefabLoaded)
+        {
+            _warHorsePrefabLoaded = true;
+            _cachedWarHorsePrefab = Resources.Load<GameObject>("WarHorseMount");
+        }
+        return _cachedWarHorsePrefab;
     }
 
     private static GameObject BuildLightweightHorseVisual(Transform parent)
@@ -1971,6 +2019,14 @@ public class RTSVillager : MonoBehaviour
     {
         if (_constructionSite != site) return;
         _constructionSite = null;
+
+        // Immediately chain to the next unfinished construction site on the map so builders
+        // never stop early while queued/active buildings remain.
+        if (TryChainToNextConstructionSite())
+        {
+            return;
+        }
+
         UnequipTool();
         if (_agent != null && _agent.isOnNavMesh)
         {
@@ -3721,6 +3777,10 @@ public class RTSVillager : MonoBehaviour
         if (_constructionSite == null || _constructionSite.IsComplete || !_constructionSite.isActiveAndEnabled)
         {
             LeaveConstructionSite();
+            if (TryChainToNextConstructionSite())
+            {
+                return;
+            }
             _agent.ResetPath();
             UnequipTool();
             SetState(VillagerState.Idle, null);
@@ -3733,6 +3793,14 @@ public class RTSVillager : MonoBehaviour
             FaceTargetHorizontally(_constructionSite.transform.position);
             EquipTool(ToolType.Axe, true);
             SetState(VillagerState.Building, SkillType.Building);
+            return;
+        }
+
+        // Recover cleanly if NavMesh carving from a newly placed adjacent wall/building interrupted the path.
+        if (_agent != null && _agent.isOnNavMesh && !_agent.pathPending && !_agent.hasPath)
+        {
+            Vector3 destination = GetBuildingApproachPoint(_constructionSite.transform, buildingStopOffset);
+            _agent.SetDestination(destination);
         }
     }
 
@@ -3742,11 +3810,8 @@ public class RTSVillager : MonoBehaviour
         {
             LeaveConstructionSite();
 
-            // Chain-build: automatically move to the next incomplete construction site nearby!
-            ConstructionSite nextSite = FindNearestIncompleteConstructionSite(75f);
-            if (nextSite != null)
+            if (TryChainToNextConstructionSite())
             {
-                CommandBuild(nextSite);
                 return;
             }
 
@@ -3762,11 +3827,28 @@ public class RTSVillager : MonoBehaviour
         }
     }
 
+    private bool TryChainToNextConstructionSite()
+    {
+        if (!IsAlive || IsMustered || _agent == null || !_agent.isOnNavMesh)
+        {
+            return false;
+        }
+
+        ConstructionSite nextSite = FindNearestIncompleteConstructionSite(float.PositiveInfinity);
+        if (nextSite != null)
+        {
+            CommandBuild(nextSite);
+            return true;
+        }
+
+        return false;
+    }
+
     private ConstructionSite FindNearestIncompleteConstructionSite(float maxRadius)
     {
         ConstructionSite[] sites = FindObjectsByType<ConstructionSite>();
         ConstructionSite best = null;
-        float bestDistSq = maxRadius * maxRadius;
+        float bestDistSq = float.IsInfinity(maxRadius) ? float.MaxValue : maxRadius * maxRadius;
         for (int i = 0; i < sites.Length; i++)
         {
             ConstructionSite s = sites[i];

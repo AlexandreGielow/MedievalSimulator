@@ -111,10 +111,17 @@ public class DefensiveStructure : MonoBehaviour
             return;
         }
 
+        // Tuck straight wall snap ports inward so adjacent masonry/palisade ends interlock seamlessly
+        // with zero daylight gap (Stone Walls have tapered edges and need slightly tighter tuck than Palisades).
+        float endTuck = IsStoneWall ? 0.22f : 0.15f;
+        float straightSnapHalfW = defenseType == DefenseType.Wall
+            ? Mathf.Max(0.25f, halfW - endTuck)
+            : halfW;
+
         portPositions = new[]
         {
-            new Vector3( halfW, 0f, 0f),
-            new Vector3(-halfW, 0f, 0f)
+            new Vector3( straightSnapHalfW, 0f, 0f),
+            new Vector3(-straightSnapHalfW, 0f, 0f)
         };
         portOutwardDirs = new[]
         {

@@ -51,7 +51,18 @@ public static class ConceptIconAssignerTool
         { "wooden_gate",       "WoodenGate" },
         { "watchtower",        "Watchtower" },
         { "watchtower_lv1",    "Watchtower" },
+        { "watchtower_lv2",    "StoneCorner90" },
         { "wooden_bridge",     "WoodenBridge" }
+    };
+
+    // Fallback icon reuse for variant definitions that share visual art until dedicated art lands.
+    private static readonly Dictionary<string, string> FallbackIconFromDef = new Dictionary<string, string>
+    {
+        { "PalisadeCorner90", "Watchtower" },
+        { "PalisadeCorner45", "Watchtower" },
+        { "StoneCorner45",    "StoneCorner90" },
+        { "StoneBridge",      "WoodenBridge" },
+        { "WeaverWorkshop",   "TailorTannery" }
     };
 
     [MenuItem("Tools/UI/Apply 2D Concept Icons To Build Menu")]
@@ -116,6 +127,18 @@ public static class ConceptIconAssignerTool
             {
                 def.icon = tex;
                 EditorUtility.SetDirty(def);
+                assigned++;
+            }
+        }
+
+        foreach (var kvp in FallbackIconFromDef)
+        {
+            BuildingDefinition targetDef = AssetDatabase.LoadAssetAtPath<BuildingDefinition>($"Assets/Data/Buildings/{kvp.Key}.asset");
+            BuildingDefinition sourceDef = AssetDatabase.LoadAssetAtPath<BuildingDefinition>($"Assets/Data/Buildings/{kvp.Value}.asset");
+            if (targetDef != null && sourceDef != null && sourceDef.icon != null)
+            {
+                targetDef.icon = sourceDef.icon;
+                EditorUtility.SetDirty(targetDef);
                 assigned++;
             }
         }

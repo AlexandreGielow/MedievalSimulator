@@ -153,10 +153,10 @@ public class CommandPulseFX : MonoBehaviour
         p.Duration = (kind == CommandPulseKind.Attack || kind == CommandPulseKind.AttackMove) ? 0.58f : 0.48f;
         p.MaxScale = kind == CommandPulseKind.Attack ? 2.1f : (kind == CommandPulseKind.AttackMove ? 1.95f : 1.65f);
         p.BaseColor = kind == CommandPulseKind.Attack
-            ? new Color(0.96f, 0.24f, 0.20f, 1f)
+            ? new Color(0.98f, 0.24f, 0.20f, 1f)
             : (kind == CommandPulseKind.AttackMove
-                ? new Color(1.00f, 0.44f, 0.14f, 1f)
-                : (kind == CommandPulseKind.Work ? new Color(0.32f, 0.78f, 1.0f, 1f) : new Color(1.0f, 0.84f, 0.28f, 1f)));
+                ? new Color(1.00f, 0.36f, 0.16f, 1f)
+                : (kind == CommandPulseKind.Work ? new Color(0.42f, 0.96f, 0.56f, 1f) : new Color(0.28f, 0.92f, 0.42f, 1f)));
         p.Active = true;
         p.Go.SetActive(true);
     }
@@ -198,6 +198,14 @@ public class CommandPulseFX : MonoBehaviour
         {
             _contextLabel = "[Hammer] Build";
             _contextColor = new Color(0.54f, 0.86f, 1f);
+            return;
+        }
+
+        DroppedLootPile lootPile = go.GetComponentInParent<DroppedLootPile>();
+        if (lootPile != null)
+        {
+            _contextLabel = "[Haul] Recover Loot";
+            _contextColor = new Color(0.45f, 0.96f, 0.55f);
             return;
         }
 

@@ -56,6 +56,7 @@ public class HouseBuilding : MonoBehaviour
     private GameObject _orchardVisualRoot;
     private GameObject _coopVisualRoot;
     private GameObject _gardenVisualRoot;
+    private HouseBackyardExtension _backyardExtension;
     private readonly List<Transform> _orchardTreeRoots = new List<Transform>(4);
     private readonly List<Renderer> _orchardCanopyRenderers = new List<Renderer>(8);
     private readonly List<GameObject> _orchardBlossomClusters = new List<GameObject>(16);
@@ -764,81 +765,40 @@ public class HouseBuilding : MonoBehaviour
         }
     }
 
+    private HouseBackyardExtension EnsureBackyardExtension()
+    {
+        if (_backyardExtension == null)
+        {
+            _backyardExtension = GetComponent<HouseBackyardExtension>();
+            if (_backyardExtension == null)
+            {
+                _backyardExtension = gameObject.AddComponent<HouseBackyardExtension>();
+            }
+        }
+        backyardPlotAnchor = _backyardExtension.EnsurePlotAnchor(backyardPlotAnchor);
+        return _backyardExtension;
+    }
+
     private void EnsureCoopVisual()
     {
-        if (_coopVisualRoot != null)
-        {
-            _coopVisualRoot.SetActive(true);
-            return;
-        }
-
-        EnsureOrchardMaterials();
-        EnsureExtraBackyardMaterials();
-
-        _coopVisualRoot = new GameObject("ChickenCoopPlot");
-        _coopVisualRoot.transform.SetParent(backyardPlotAnchor, false);
-        float deltaY = TerrainUtility.SampleHeight(backyardPlotAnchor.position) - backyardPlotAnchor.position.y;
-        _coopVisualRoot.transform.localPosition = new Vector3(0f, deltaY, 0f);
-
-        BuildFenceBorder(_coopVisualRoot.transform, 1.95f, 1.45f);
-
-        // Compact timber chicken coop house + pitched straw roof + ramp.
-        SpawnBackyardCube(_coopVisualRoot.transform, "CoopBody", new Vector3(-0.75f, 0.55f, -0.45f), Vector3.zero, new Vector3(1.35f, 0.90f, 1.05f), _fenceWoodMat);
-        SpawnBackyardCube(_coopVisualRoot.transform, "CoopRoofL", new Vector3(-0.75f, 1.12f, -0.72f), new Vector3(-28f, 0f, 0f), new Vector3(1.52f, 0.12f, 0.78f), _coopRoofMat);
-        SpawnBackyardCube(_coopVisualRoot.transform, "CoopRoofR", new Vector3(-0.75f, 1.12f, -0.18f), new Vector3( 28f, 0f, 0f), new Vector3(1.52f, 0.12f, 0.78f), _coopRoofMat);
-        SpawnBackyardCube(_coopVisualRoot.transform, "CoopRamp", new Vector3(-0.15f, 0.22f, 0.25f), new Vector3(24f, 0f, 0f), new Vector3(0.42f, 0.06f, 0.68f), _fenceWoodMat);
-
-        // 4 small pecking chickens inside the yard.
-        Vector3[] chickenPos =
-        {
-            new Vector3( 0.65f, 0.18f,  0.45f),
-            new Vector3( 1.05f, 0.18f, -0.15f),
-            new Vector3( 0.25f, 0.18f,  0.75f),
-            new Vector3( 0.85f, 0.18f, -0.68f)
-        };
-        for (int i = 0; i < chickenPos.Length; i++)
-        {
-            Material cMat = (i % 2 == 0) ? _chickenWhiteMat : _chickenBrownMat;
-            SpawnBackyardCube(_coopVisualRoot.transform, $"Chicken_{i + 1}", chickenPos[i], new Vector3(0f, i * 85f, 0f), new Vector3(0.24f, 0.22f, 0.32f), cMat);
-        }
+        HouseBackyardExtension ext = EnsureBackyardExtension();
+        _coopVisualRoot = ext.BuildExtensionVisual(BackyardExtensionType.ChickenCoop, backyardPlotAnchor);
     }
 
     private void EnsureGardenVisual()
     {
-        if (_gardenVisualRoot != null)
-        {
-            _gardenVisualRoot.SetActive(true);
-            return;
-        }
-
-        EnsureOrchardMaterials();
-        EnsureExtraBackyardMaterials();
-
-        _gardenVisualRoot = new GameObject("VegetableGardenPlot");
-        _gardenVisualRoot.transform.SetParent(backyardPlotAnchor, false);
-        float deltaY = TerrainUtility.SampleHeight(backyardPlotAnchor.position) - backyardPlotAnchor.position.y;
-        _gardenVisualRoot.transform.localPosition = new Vector3(0f, deltaY, 0f);
-
-        BuildFenceBorder(_gardenVisualRoot.transform, 2.00f, 1.50f);
-
-        _gardenCropRows.Clear();
-        for (int r = 0; r < 4; r++)
-        {
-            float rz = -0.90f + r * 0.60f;
-            SpawnBackyardCube(_gardenVisualRoot.transform, $"SoilRow_{r + 1}", new Vector3(0f, 0.08f, rz), Vector3.zero, new Vector3(3.30f, 0.16f, 0.38f), _soilRowMat);
-            GameObject cropRow = SpawnBackyardCube(_gardenVisualRoot.transform, $"VeggieRow_{r + 1}", new Vector3(0f, 0.26f, rz), Vector3.zero, new Vector3(3.05f, 0.32f, 0.30f), _veggieLeafMat);
-            _gardenCropRows.Add(cropRow.transform);
-        }
+        HouseBackyardExtension ext = EnsureBackyardExtension();
+        _gardenVisualRoot = ext.BuildExtensionVisual(BackyardExtensionType.VegetableGarden, backyardPlotAnchor);
+        Season season = TimeManager.Instance != null ? TimeManager.Instance.CurrentSeason : Season.Spring;
+        ext.SyncGrowthAndSeason(orchardGrowthProgress, season, orchardHarvestReady, orchardApplesRemaining);
     }
 
     private void SyncGardenCropScale(float yScale)
     {
-        for (int i = 0; i < _gardenCropRows.Count; i++)
+        if (_backyardExtension != null)
         {
-            if (_gardenCropRows[i] != null)
-            {
-                _gardenCropRows[i].localScale = new Vector3(3.05f, 0.36f * yScale, 0.30f);
-            }
+            Season season = TimeManager.Instance != null ? TimeManager.Instance.CurrentSeason : Season.Spring;
+            _backyardExtension.SyncGrowthAndSeason(orchardGrowthProgress, season, orchardHarvestReady, orchardApplesRemaining);
         }
     }
 
@@ -970,56 +930,30 @@ public class HouseBuilding : MonoBehaviour
             }
         }
 
-        if (_orchardVisualRoot != null)
+        HouseBackyardExtension ext = EnsureBackyardExtension();
+        bool wasNull = _orchardVisualRoot == null;
+        _orchardVisualRoot = ext.BuildExtensionVisual(BackyardExtensionType.AppleOrchard, backyardPlotAnchor);
+
+        if (_orchardVisualRoot != null && (wasNull || _orchardHarvestNode == null))
         {
-            _orchardVisualRoot.SetActive(true);
-            return;
-        }
+            BoxCollider plotCol = _orchardVisualRoot.GetComponent<BoxCollider>();
+            if (plotCol == null)
+            {
+                plotCol = _orchardVisualRoot.AddComponent<BoxCollider>();
+                plotCol.center = new Vector3(0f, 0.85f, 0f);
+                plotCol.size = new Vector3(4.0f, 1.7f, 3.2f);
+                plotCol.isTrigger = true;
+            }
 
-        EnsureOrchardMaterials();
-
-        _orchardVisualRoot = new GameObject("AppleOrchardPlot");
-        _orchardVisualRoot.transform.SetParent(backyardPlotAnchor, false);
-        _orchardVisualRoot.transform.localPosition = Vector3.zero;
-
-        // Ground the plot cleanly on sloped terrain relative to house pivot.
-        Vector3 plotWorld = backyardPlotAnchor.position;
-        float terrainY = TerrainUtility.SampleHeight(plotWorld);
-        float deltaY = terrainY - plotWorld.y;
-        _orchardVisualRoot.transform.localPosition = new Vector3(0f, deltaY, 0f);
-
-        // Renewable HarvestableNode so any free villager can also right-click the orchard to pick ripe apples.
-        BoxCollider plotCol = _orchardVisualRoot.AddComponent<BoxCollider>();
-        plotCol.center = new Vector3(0f, 0.85f, 0f);
-        plotCol.size = new Vector3(4.0f, 1.7f, 3.2f);
-        plotCol.isTrigger = true;
-
-        _orchardHarvestNode = _orchardVisualRoot.AddComponent<HarvestableNode>();
-        _orchardHarvestNode.resourceType = ResourceType.Food;
-        _orchardHarvestNode.requiredSkill = SkillType.Farming;
-        _orchardHarvestNode.isRenewable = true;
-        _orchardHarvestNode.remainingYield = orchardHarvestReady ? orchardApplesRemaining : 0;
-
-        // Split-rail wooden fence enclosing the burgage backyard (4.2m x 3.2m).
-        BuildFenceBorder(_orchardVisualRoot.transform, 2.05f, 1.55f);
-
-        // 4 neat apple trees inside the fenced burgage backyard.
-        Vector3[] treeOffsets =
-        {
-            new Vector3(-1.15f, 0f,  0.65f),
-            new Vector3( 1.15f, 0f,  0.65f),
-            new Vector3(-1.10f, 0f, -0.75f),
-            new Vector3( 1.10f, 0f, -0.75f)
-        };
-
-        _orchardTreeRoots.Clear();
-        _orchardCanopyRenderers.Clear();
-        _orchardBlossomClusters.Clear();
-        _orchardAppleClusters.Clear();
-
-        for (int i = 0; i < treeOffsets.Length; i++)
-        {
-            BuildAppleTree(_orchardVisualRoot.transform, $"AppleTree_{i + 1}", treeOffsets[i], i * 47f);
+            _orchardHarvestNode = _orchardVisualRoot.GetComponent<HarvestableNode>();
+            if (_orchardHarvestNode == null)
+            {
+                _orchardHarvestNode = _orchardVisualRoot.AddComponent<HarvestableNode>();
+            }
+            _orchardHarvestNode.resourceType = ResourceType.Food;
+            _orchardHarvestNode.requiredSkill = SkillType.Farming;
+            _orchardHarvestNode.isRenewable = true;
+            _orchardHarvestNode.remainingYield = orchardHarvestReady ? orchardApplesRemaining : 0;
         }
     }
 
@@ -1097,13 +1031,10 @@ public class HouseBuilding : MonoBehaviour
 
     private void SyncOrchardTreeScale()
     {
-        float scale = Mathf.Lerp(0.32f, 1.0f, orchardGrowthProgress);
-        for (int i = 0; i < _orchardTreeRoots.Count; i++)
+        if (_backyardExtension != null)
         {
-            if (_orchardTreeRoots[i] != null)
-            {
-                _orchardTreeRoots[i].localScale = Vector3.one * scale;
-            }
+            Season season = TimeManager.Instance != null ? TimeManager.Instance.CurrentSeason : Season.Spring;
+            _backyardExtension.SyncGrowthAndSeason(orchardGrowthProgress, season, orchardHarvestReady, orchardApplesRemaining);
         }
     }
 
@@ -1121,41 +1052,9 @@ public class HouseBuilding : MonoBehaviour
         }
 
         _lastVisualSeason = season;
-        SyncOrchardTreeScale();
-
-        Material canopyMat = _summerCanopyMat;
-        switch (season)
+        if (_backyardExtension != null)
         {
-            case Season.Spring: canopyMat = _springCanopyMat; break;
-            case Season.Summer: canopyMat = _summerCanopyMat; break;
-            case Season.Autumn: canopyMat = _autumnCanopyMat; break;
-            case Season.Winter: canopyMat = _winterCanopyMat; break;
-        }
-
-        for (int i = 0; i < _orchardCanopyRenderers.Count; i++)
-        {
-            if (_orchardCanopyRenderers[i] != null && canopyMat != null)
-            {
-                _orchardCanopyRenderers[i].sharedMaterial = canopyMat;
-            }
-        }
-
-        bool showBlossoms = season == Season.Spring && orchardGrowthProgress >= 0.55f;
-        for (int i = 0; i < _orchardBlossomClusters.Count; i++)
-        {
-            if (_orchardBlossomClusters[i] != null)
-            {
-                _orchardBlossomClusters[i].SetActive(showBlossoms);
-            }
-        }
-
-        bool showApples = season == Season.Autumn && orchardHarvestReady && orchardApplesRemaining > 0;
-        for (int i = 0; i < _orchardAppleClusters.Count; i++)
-        {
-            if (_orchardAppleClusters[i] != null)
-            {
-                _orchardAppleClusters[i].SetActive(showApples);
-            }
+            _backyardExtension.SyncGrowthAndSeason(orchardGrowthProgress, season, orchardHarvestReady, orchardApplesRemaining);
         }
     }
 

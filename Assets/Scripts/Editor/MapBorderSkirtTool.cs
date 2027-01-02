@@ -42,9 +42,19 @@ public static class MapBorderSkirtTool
         EnsureFolder("Assets/Terrain");
         EnsureFolder("Assets/Materials");
 
-        Material earthMat = LoadOrCreateLitMat(EarthMatPath, new Color(0.22f, 0.16f, 0.11f, 1f), smoothness: 0.04f);
-        Material voidMat  = LoadOrCreateUnlitMat(VoidMatPath, new Color(0.03f, 0.035f, 0.045f, 1f));
-        Material capMat   = LoadOrCreateLitMat(WaterCapMatPath, new Color(0.09f, 0.24f, 0.32f, 1f), smoothness: 0.45f);
+        Material earthMat = LoadOrCreateLitMat(EarthMatPath, new Color(0.07f, 0.055f, 0.045f, 1f), smoothness: 0.0f);
+        earthMat.SetFloat("_Metallic", 0f);
+        if (earthMat.HasProperty("_EnvironmentReflections")) earthMat.SetFloat("_EnvironmentReflections", 0f);
+        if (earthMat.HasProperty("_SpecularHighlights")) earthMat.SetFloat("_SpecularHighlights", 0f);
+        earthMat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+        earthMat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+        EditorUtility.SetDirty(earthMat);
+
+        Material voidMat  = LoadOrCreateUnlitMat(VoidMatPath, new Color(0.015f, 0.020f, 0.030f, 1f));
+        if (voidMat.HasProperty("_Smoothness")) voidMat.SetFloat("_Smoothness", 0f);
+        EditorUtility.SetDirty(voidMat);
+
+        Material capMat   = LoadOrCreateLitMat(WaterCapMatPath, new Color(0.07f, 0.18f, 0.25f, 1f), smoothness: 0.30f);
 
         GameObject envGo = GameObject.Find("[Environment]") ?? new GameObject("[Environment]");
         Transform existing = envGo.transform.Find("MapBorderSkirt");

@@ -27,7 +27,7 @@ public class ImmigrationManager : MonoBehaviour
     [Header("Immigration Cycle")]
     public const int MaxPopulationPerPlayer = 100;
     [Min(1)] public int maxPopulationPerPlayer = MaxPopulationPerPlayer;
-    [Min(1)] public int daysBetweenImmigrants = 15;
+    [Min(1)] public int daysBetweenImmigrants = 5;
     [Tooltip("When enabled, idle civilians gather near Campfire/Tavern at dusk and walk toward their home at night.")]
     public bool enableDailyRoutine = true;
 
@@ -220,6 +220,7 @@ public class ImmigrationManager : MonoBehaviour
         }
 
         Instance = this;
+        maxPopulationPerPlayer = MaxPopulationPerPlayer;
         ResolveReferences();
         EnsureApprovalManager();
     }

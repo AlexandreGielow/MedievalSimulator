@@ -1,27 +1,30 @@
 # MedievalSimulator — Dev Backlog
 
-## Asset Pipeline (Meshy + Community Swaps)
+Implement a **Mercenary Contract** system allowing players to hire ready-to-fight mercenary squads using **Gold**, directly from the **`Trading Post`** (no new 3D building or villager population drain required).
 
-- [ ] **Full-Model Building Swaps (`BuildingVisual` Replacement)**
-  - **Scope:** Replace modular ZNS3 hierarchies inside existing building prefabs while keeping root GameObjects, scripts, `BoxCollider`, `NavMeshObstacle`, and spot anchors (`WorkSpot`, `DropSpot`, `RoadAnchor`) untouched.
-  - **Settings:** FBX export, `Origin: Bottom` (center), `1024×1024` URP/Lit PBR textures, GPU Instancing enabled, nested `MeshCollider` components stripped.
-  - **Priority Targets:**
-    1. `StorageHouse` (Meshy generated from concept image).
-    2. `SiegeWorkshop` (custom Meshy generation).
-    3. Community downloads first for `Sawpit`, `Blacksmith`/`Smelter`, `Castlekeep` (`Lv. 3 Keep`), and supply carts to save credits.
-    4. `House` prefabs — ensure a clean rear `BackyardPlotAnchor` stays clear for `AppleOrchard` / `ChickenCoop` / `VegetableGarden` extensions.
-  - **Follow-up:** Re-run `BuildingIconGenerator` after swaps so Build Menu thumbnails match the new models, and verify `ConstructionRig` wraps each building's `BoxCollider` footprint cleanly.
-  - **Acceptance:** All swapped prefabs ground flush at `Y = 0`, pass construction/destruction transitions, and display crisp updated Build Menu icons.
+### 1. Mercenary Squad Data & Contracts
+- Create a lightweight ScriptableObject or config (`MercenaryContractConfig`) defining 3 balanced rotating squads:
+  1. **Shieldbearers (7 units):** Tough melee front-line, good for blocking cliff choke points.
+  2. **Crossbow / Archer Skirmishers (7 units):** Ranged support that benefits from high-ground plateaus.
+  3. **Raider Horsemen (7 units):** Fast cavalry ideal for chasing down enemy `LootCarrier` units before they escape.
+- Each contract includes:
+  - `goldCost` (e.g., `60–120` Gold)
+  - `hireCooldownSeconds` (e.g., `90–120s` per contract to prevent instant Gold spamming)
+  - `contractDurationSeconds` (optional timed service, e.g., `600s`, after which they depart—or toggleable periodic Gold upkeep)
+- Reuse our existing humanoid/horse unit prefabs, applying a distinct **mercenary visual tint** (e.g., dark crimson, charcoal, or brass cloak/shield accent) so hired guns are immediately readable apart from standard militia.
 
-## QA & Multiplayer Verification
+### 2. Trading Post UI & Spawning
+- Add a compact **`Mercenaries`** tab/section to the **`Trading Post`** selection panel showing each available squad, its Gold cost, unit count, and cooldown timer.
+- On click (when the player has enough Gold and the contract is off cooldown):
+  - Deduct Gold from the player's `Trading Post` / `Keep` storage (keeping the global UI total in sync).
+  - Spawn the squad at the `Trading Post` rally point (or nearest edge-of-map entry path, marching straight to the rally point).
+  - Show a brief HUD toast (e.g., `"Shieldbearers Hired!"`) and start the contract cooldown timer.
+- Mercenaries respond to standard **Left-Click select / Right-Click context actions** (move, attack, loot, garrison) just like regular military units.
 
-- [ ] **End-to-End `360×360m` 1v1 LAN & Batch 10 Soak Test**
-  - **Scope:** Run a two-client LAN TCP test via `CoopSessionManager.cs` / `CoopLobbyHUD.cs` across the expanded `360×360m` two-side map.
-  - **Checklist:**
-    - Join-time `SaveGameManager` JSON snapshot sync and P2 NE base spawning.
-    - Faction-safe unit selection (`RTSUnitSelector.cs`) and `factionId` hostility checks.
-    - `WoodcutterCampBuilding` worker assignment, auto-tree targeting, and LAN sync.
-    - `ConstructionRig` staged build transitions (`0–35%` → `35–99%` → `100%` bounce) on both clients.
-    - `WestPond` / `EastPond` Fisherman's Hut placement and `Wooden Bridge` crossing over the centered river.
-    - Player `SiegeWorkshop` (`Battering Ram` + `Catapult`) production, pathing, and combat sync.
-  - **Acceptance:** Zero desyncs, exceptions, or stalled workers across a full gather → build → train → bridge-crossing → raid loop.
+### 3. Persistence & 1v1 PvP / Co-op Sync
+- Persist active mercenary squads (remaining contract time) and contract cooldowns in `F5`/`F9` save/load.
+- Ensure hiring requests and spawned mercenary `ownerId` assignments are host-authoritative and synced cleanly over TCP LAN so both players can hire mercenaries symmetrically in 1v1 PvP.
+
+### Verification
+- Confirm `0` compiler errors.
+- Verify a player can open the `Trading Post`, spend Gold to hire a mercenary squad, see them spawn with a distinct visual tint, command them with Left/Right-Click, and confirm the contract enters cooldown properly.

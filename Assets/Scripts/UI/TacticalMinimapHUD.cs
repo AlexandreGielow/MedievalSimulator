@@ -203,7 +203,7 @@ public class TacticalMinimapHUD : MonoBehaviour
         // Header bar: main title collapses (or closes large map), right-side [+] / [-] button toggles Big Map [M].
         float toggleBtnW = isLargeMap ? 88f : 32f;
         Rect headerRect = new Rect(_activePanelRect.x + pad, _activePanelRect.y + pad, currentMapSize - toggleBtnW - 4f, headerH);
-        string headerLabel = isLargeMap ? "Valley Map Ã¢â‚¬â€ Tactical View (Click to Pan)" : "Valley Map [N]";
+        string headerLabel = isLargeMap ? "Valley Map - Tactical View (Click to Pan)" : "Valley Map [N]";
         if (GUI.Button(headerRect, headerLabel, _headerStyle))
         {
             if (isLargeMap) isLargeMap = false;
@@ -244,9 +244,9 @@ public class TacticalMinimapHUD : MonoBehaviour
         DrawCameraIndicator(camYaw);
         DrawNorthIndicator(0f);
 
-        // Compact bottom legend.
+        // Compact bottom legend using crisp texture color swatches (no font-dependent Unicode glyphs).
         Rect legendRect = new Rect(_activePanelRect.x + pad, _activeMapRect.yMax + 2f, currentMapSize, legendH);
-        GUI.Label(legendRect, "<color=#FFD233>Ã¢â€“Â </color>Gold <color=#8EA6C2>Ã¢â€“Â </color>Iron <color=#E6D2A2>Ã¢â€“Â </color>Town <color=#FF3B30>Ã¢â€“Â </color>Raid", _legendStyle);
+        DrawLegendRow(legendRect);
 
         // Handle click & drag camera panning on the North-Up minimap.
         HandleMapMouseInput(0f);
@@ -480,6 +480,48 @@ public class TacticalMinimapHUD : MonoBehaviour
         worldMaxXZ = new Vector2(origin.x + size.x - insetX, origin.z + size.z - insetZ);
     }
 
+    private void DrawLegendRow(Rect legendRect)
+    {
+        // Four evenly spaced swatch + label entries that never garble across fonts or encodings.
+        Color[] swatchColors =
+        {
+            new Color(1.00f, 0.82f, 0.20f, 1f), // Gold
+            new Color(0.56f, 0.65f, 0.76f, 1f), // Iron
+            new Color(0.90f, 0.82f, 0.64f, 1f), // Town
+            new Color(1.00f, 0.23f, 0.19f, 1f)  // Raid
+        };
+        string[] labels = { "Gold", "Iron", "Town", "Raid" };
+
+        const float swatchSize = 7f;
+        const float gapSwatchToText = 3f;
+        const float itemSpacing = 8f;
+
+        float totalW = 0f;
+        float[] textWidths = new float[labels.Length];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            textWidths[i] = _legendStyle.CalcSize(new GUIContent(labels[i])).x;
+            totalW += swatchSize + gapSwatchToText + textWidths[i];
+            if (i < labels.Length - 1) totalW += itemSpacing;
+        }
+
+        float x = legendRect.x + Mathf.Max(0f, (legendRect.width - totalW) * 0.5f);
+        float swatchY = legendRect.y + (legendRect.height - swatchSize) * 0.5f;
+
+        Color prev = GUI.color;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            GUI.color = swatchColors[i];
+            GUI.DrawTexture(new Rect(x, swatchY, swatchSize, swatchSize), _dotTex);
+            x += swatchSize + gapSwatchToText;
+
+            GUI.color = Color.white;
+            GUI.Label(new Rect(x, legendRect.y, textWidths[i] + 2f, legendRect.height), labels[i], _legendStyle);
+            x += textWidths[i] + itemSpacing;
+        }
+        GUI.color = prev;
+    }
+
     private void BakeTerrainTexture()
     {
         if (_terrainMapTex != null)
@@ -492,11 +534,14 @@ public class TacticalMinimapHUD : MonoBehaviour
         _terrainMapTex.filterMode = FilterMode.Bilinear;
 
         Color[] pixels = new Color[MapResolution * MapResolution];
+        Vector3 sunDir = new Vector3(-0.55f, 0.72f, 0.42f).normalized;
 
         for (int py = 0; py < MapResolution; py++)
         {
             float v = (float)py / (MapResolution - 1);
             float wz = Mathf.Lerp(worldMinXZ.y, worldMaxXZ.y, v);
+            float riverCenterX = TerrainUtility.GetRiverCenterX(wz);
+            float riverHalfW = 4.6f + Mathf.Sin(wz * 0.11f + 0.7f) * 0.40f;
 
             for (int px = 0; px < MapResolution; px++)
             {
@@ -505,21 +550,53 @@ public class TacticalMinimapHUD : MonoBehaviour
                 Vector3 wp = new Vector3(wx, 0f, wz);
 
                 float h = TerrainUtility.SampleHeight(wp);
-                Color col;
 
-                if (h < TerrainUtility.WaterSurfaceY)
+                // Only paint water where an actual water body exists (main river, ponds, or tributaries)
+                // so low dry valley meadows never falsely turn into a blue ocean.
+                float riverDist = Mathf.Abs(wx - riverCenterX);
+                float pondSigned = TerrainUtility.GetSignedDistanceToNearestPond(wx, wz, out _);
+                float tribDist = TerrainUtility.GetNearestTributaryDistance(wx, wz, out float tribHalfW, out _);
+
+                bool inRiverWater = riverDist <= riverHalfW + 1.4f && h < TerrainUtility.WaterSurfaceY + 0.05f;
+                bool inPondWater = pondSigned <= 0.8f && h < TerrainUtility.WaterSurfaceY + 0.05f;
+                bool inTribWater = tribDist <= tribHalfW + 1.1f && h < TerrainUtility.WaterSurfaceY + 0.05f;
+                bool isWater = inRiverWater || inPondWater || inTribWater;
+
+                bool nearShore = !isWater && (
+                    riverDist <= riverHalfW + 3.4f ||
+                    pondSigned <= 2.8f ||
+                    tribDist <= tribHalfW + 2.4f) && h < TerrainUtility.WaterSurfaceY + 0.55f;
+
+                Color col;
+                if (isWater)
                 {
-                    float depth = Mathf.Clamp01((TerrainUtility.WaterSurfaceY - h) / 1.8f);
-                    col = Color.Lerp(new Color(0.24f, 0.48f, 0.62f), new Color(0.14f, 0.30f, 0.44f), depth);
+                    float depth = Mathf.Clamp01((TerrainUtility.WaterSurfaceY - h) / 2.2f);
+                    col = Color.Lerp(new Color(0.24f, 0.49f, 0.64f), new Color(0.13f, 0.29f, 0.44f), depth);
                 }
-                else if (h < TerrainUtility.WaterSurfaceY + TerrainUtility.ShorelineMargin)
+                else if (nearShore)
                 {
-                    col = new Color(0.42f, 0.44f, 0.36f);
+                    col = new Color(0.42f, 0.43f, 0.35f);
                 }
                 else
                 {
-                    float elevT = Mathf.Clamp01(h / 9.5f);
-                    col = Color.Lerp(new Color(0.22f, 0.36f, 0.18f), new Color(0.36f, 0.44f, 0.26f), elevT);
+                    float elevT = Mathf.Clamp01((h + 0.5f) / 16.0f);
+                    col = Color.Lerp(new Color(0.23f, 0.37f, 0.19f), new Color(0.39f, 0.46f, 0.27f), elevT);
+
+                    // Subtle cliff/rock tint + directional hillshade so terraced corner plateaus & canyons read clearly.
+                    float slope = TerrainUtility.SampleSlopeDegrees(wp);
+                    if (slope > 19f)
+                    {
+                        float rockT = Mathf.Clamp01((slope - 19f) / 14f) * 0.72f;
+                        col = Color.Lerp(col, new Color(0.38f, 0.37f, 0.34f), rockT);
+                    }
+
+                    Vector3 normal = TerrainUtility.SampleNormal(wp);
+                    float shade = Mathf.Lerp(0.80f, 1.14f, Mathf.Clamp01(Vector3.Dot(normal, sunDir) * 0.65f + 0.40f));
+                    col = new Color(
+                        Mathf.Clamp01(col.r * shade),
+                        Mathf.Clamp01(col.g * shade),
+                        Mathf.Clamp01(col.b * shade),
+                        1f);
 
                     float roadW = TerrainUtility.SampleLayerWeight(wp, DirtRoadSystem.DirtRoadLayerIndex);
                     if (roadW >= 0.22f)

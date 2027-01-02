@@ -16,7 +16,7 @@ public enum StorageRole
 /// and dedicated Storage Hauler worker slots (for Deposit buildings).
 /// </summary>
 [RequireComponent(typeof(Inventory))]
-public class StorageNode : MonoBehaviour
+public class StorageNode : MonoBehaviour, IResourceStorage
 {
     private struct ReservationEntry
     {
@@ -54,6 +54,84 @@ public class StorageNode : MonoBehaviour
             PruneNullHaulers();
             return assignedHaulers.Count;
         }
+    }
+
+    // IResourceStorage implementation for physical raider looting
+    public Transform StorageTransform => transform;
+    public string StorageName
+    {
+        get
+        {
+            LandmarkInfo lm = GetComponent<LandmarkInfo>();
+            return lm != null ? lm.DisplayName : gameObject.name;
+        }
+    }
+
+    public bool HasStealableResources => inventory != null && inventory.TotalItems > 0;
+
+    public bool TrySteal(ResourceType type, int maxAmount, out int stolenAmount)
+    {
+        stolenAmount = 0;
+        if (inventory == null || maxAmount <= 0) return false;
+        int available = inventory.GetAmount(type);
+        if (available <= 0) return false;
+        stolenAmount = inventory.Remove(type, Mathf.Min(maxAmount, available));
+        return stolenAmount > 0;
+    }
+
+    public bool TryStealBestResource(int maxAmount, out ResourceType stolenType, out int stolenAmount)
+    {
+        stolenType = ResourceType.Food;
+        stolenAmount = 0;
+        if (inventory == null || maxAmount <= 0 || inventory.TotalItems <= 0) return false;
+
+        // Prioritize each building's signature resource:
+        // Granary -> Food/Bread/Meat; Trading Post / Keep -> Gold first; Storage House -> Wood/Stone/Iron/Planks.
+        string lowerName = StorageName.ToLowerInvariant();
+        ResourceType[] priority;
+        if (lowerName.Contains("granary"))
+        {
+            priority = new[] { ResourceType.Food, ResourceType.Bread, ResourceType.Meat, ResourceType.Eggs };
+        }
+        else if (lowerName.Contains("trading") || GetComponent<KeepBuilding>() != null)
+        {
+            priority = new[] { ResourceType.Gold, ResourceType.Food, ResourceType.Wood, ResourceType.Stone, ResourceType.Iron, ResourceType.Planks };
+        }
+        else
+        {
+            priority = new[] { ResourceType.Wood, ResourceType.Stone, ResourceType.Iron, ResourceType.Planks, ResourceType.CutStone, ResourceType.IronIngot, ResourceType.Food, ResourceType.Gold };
+        }
+
+        for (int i = 0; i < priority.Length; i++)
+        {
+            if (TrySteal(priority[i], maxAmount, out stolenAmount))
+            {
+                stolenType = priority[i];
+                return true;
+            }
+        }
+
+        // Fallback: steal whichever resource type has the largest stack in this building.
+        ResourceType[] allTypes = (ResourceType[])Enum.GetValues(typeof(ResourceType));
+        ResourceType bestType = ResourceType.Wood;
+        int bestHave = 0;
+        for (int i = 0; i < allTypes.Length; i++)
+        {
+            int have = inventory.GetAmount(allTypes[i]);
+            if (have > bestHave)
+            {
+                bestHave = have;
+                bestType = allTypes[i];
+            }
+        }
+
+        if (bestHave > 0 && TrySteal(bestType, maxAmount, out stolenAmount))
+        {
+            stolenType = bestType;
+            return true;
+        }
+
+        return false;
     }
 
     private void Awake()
@@ -345,8 +423,14 @@ public class StorageNode : MonoBehaviour
             return "None";
         }
 
-        StringBuilder sb = new StringBuilder(32);
-        for (int i = 0; i < acceptedResources.Length; i++)
+        if (acceptedResources.Length >= 8)
+        {
+            return "All Village Resources";
+        }
+
+        int showCount = Mathf.Min(acceptedResources.Length, 4);
+        StringBuilder sb = new StringBuilder(48);
+        for (int i = 0; i < showCount; i++)
         {
             if (i > 0)
             {
@@ -354,6 +438,11 @@ public class StorageNode : MonoBehaviour
             }
 
             sb.Append(acceptedResources[i]);
+        }
+
+        if (acceptedResources.Length > showCount)
+        {
+            sb.Append(" (+").Append(acceptedResources.Length - showCount).Append(" more)");
         }
 
         return sb.ToString();

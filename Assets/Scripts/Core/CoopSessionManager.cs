@@ -672,6 +672,33 @@ public class CoopSessionManager : MonoBehaviour
                 GameCommandDispatcher.ExecuteLocal(cmd);
                 break;
             }
+            case GameCommandType.DemolishBuilding:
+            {
+                DemolishBuildingCmd cmd = JsonUtility.FromJson<DemolishBuildingCmd>(payload);
+                cmd.localLandmark = ResolveEntity<LandmarkInfo>(cmd.buildingEntityId);
+                GameCommandDispatcher.ExecuteLocal(cmd);
+                break;
+            }
+            case GameCommandType.SetHouseBackyard:
+            {
+                SetHouseBackyardCmd cmd = JsonUtility.FromJson<SetHouseBackyardCmd>(payload);
+                cmd.localHouse = ResolveEntity<HouseBuilding>(cmd.houseEntityId);
+                GameCommandDispatcher.ExecuteLocal(cmd);
+                break;
+            }
+            case GameCommandType.CancelResearch:
+            {
+                CancelResearchCmd cmd = JsonUtility.FromJson<CancelResearchCmd>(payload);
+                GameCommandDispatcher.ExecuteLocal(cmd);
+                break;
+            }
+            case GameCommandType.UpgradeBuilding:
+            {
+                UpgradeBuildingCmd cmd = JsonUtility.FromJson<UpgradeBuildingCmd>(payload);
+                cmd.localLandmark = ResolveEntity<LandmarkInfo>(cmd.buildingEntityId);
+                GameCommandDispatcher.ExecuteLocal(cmd);
+                break;
+            }
         }
     }
 
@@ -738,7 +765,7 @@ public class CoopSessionManager : MonoBehaviour
     public static Vector3 EnsurePlayer2RivalBase()
     {
         GameObject camp = GameObject.Find("EnemySpawnCamp");
-        Vector3 p2Origin = camp != null ? camp.transform.position : new Vector3(130f, 0f, 126f);
+        Vector3 p2Origin = camp != null ? camp.transform.position : FactionUtility.GetCornerBasePosition(FactionUtility.Player2FactionId);
         p2Origin.y = TerrainUtility.SampleHeight(p2Origin);
 
         // Spawn 3 Player 2 starter villagers if not already present.

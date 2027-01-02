@@ -26,6 +26,8 @@ public class UnitRoleVisualSwitcher : MonoBehaviour
     private Vector3 _activeRoleBaseLocalPos;
     private Quaternion _activeRoleBaseLocalRot;
     private float _walkCyclePhase;
+    private float _animSpeedVariance = 1f;
+    private float _animStartOffset;
     private int _civilianVariantIndex = -1;
     private int _lastVisualKey = int.MinValue;
     private float _nextPollTime;
@@ -34,6 +36,10 @@ public class UnitRoleVisualSwitcher : MonoBehaviour
     private static readonly int HashIsDead = Animator.StringToHash("IsDead");
     private static readonly int HashSwordSlash = Animator.StringToHash("SwordSlash");
     private static readonly int HashArcheryShot = Animator.StringToHash("ArcheryShot");
+    private static readonly int HashAttack = Animator.StringToHash("Attack");
+    private static readonly int HashAttackArchery = Animator.StringToHash("Attack_Archery");
+    private static readonly int HashHitReact = Animator.StringToHash("HitReact");
+    private static readonly int HashDie = Animator.StringToHash("Die");
 
     public bool HasActiveSkeletalAnimator =>
         _activeAnimator != null &&
@@ -45,6 +51,8 @@ public class UnitRoleVisualSwitcher : MonoBehaviour
         _villager = GetComponent<RTSVillager>();
         _agent = GetComponent<NavMeshAgent>();
         _lastWorldPos = transform.position;
+        _animSpeedVariance = Random.Range(0.95f, 1.05f);
+        _animStartOffset = Random.value;
         ResolveCivilianVariantIndex();
         RefreshActiveVisual(force: true);
     }
@@ -86,6 +94,39 @@ public class UnitRoleVisualSwitcher : MonoBehaviour
 
         TimeManager tm = TimeManager.Instance;
         bool isPaused = tm != null && tm.IsPaused;
+        bool isMounted = _villager != null && _villager.IsMounted;
+
+        // Drive 3D WarHorseMount Animator (Idle -> Walk -> Sprint) and seat the rider cleanly on the saddle!
+        if (_activeRoleTransform != null)
+        {
+            if (isMounted)
+            {
+                _activeRoleTransform.localPosition = _activeRoleBaseLocalPos + new Vector3(0f, 0.72f, -0.06f);
+                _activeRoleTransform.localRotation = _activeRoleBaseLocalRot;
+            }
+            else if (_activeAnimator != null && _activeAnimator.isActiveAndEnabled)
+            {
+                _activeRoleTransform.localPosition = _activeRoleBaseLocalPos;
+                _activeRoleTransform.localRotation = _activeRoleBaseLocalRot;
+            }
+        }
+
+        if (isMounted && _villager.HorseAnimator != null && _villager.HorseAnimator.isActiveAndEnabled)
+        {
+            Animator hAnim = _villager.HorseAnimator;
+            hAnim.applyRootMotion = false;
+            if (isPaused)
+            {
+                hAnim.speed = 0f;
+            }
+            else
+            {
+                hAnim.SetFloat(HashSpeed, speed);
+                hAnim.speed = speed > 0.12f
+                    ? Mathf.Clamp(speed / 3.2f, 0.75f, 1.65f) * _animSpeedVariance
+                    : _animSpeedVariance;
+            }
+        }
 
         // 1. Skeletal Mixamo Humanoid Animator (Idle, Walk, Run, Death, SwordSlash, ArcheryShot)
         if (_activeAnimator != null && _activeAnimator.isActiveAndEnabled)
@@ -105,25 +146,27 @@ public class UnitRoleVisualSwitcher : MonoBehaviour
                 return;
             }
 
-            _activeAnimator.SetFloat(HashSpeed, speed);
-            if (speed > 0.12f)
+            // While mounted, keep the rider's own locomotion at Idle so they don't run in mid-air on the saddle.
+            float riderSpeed = isMounted ? 0f : speed;
+            _activeAnimator.SetFloat(HashSpeed, riderSpeed);
+            if (riderSpeed > 0.12f)
             {
-                float animSpeed = speed > 3.2f
-                    ? Mathf.Clamp(speed / 3.8f, 0.85f, 1.85f)
-                    : Mathf.Clamp(speed / 2.2f, 0.65f, 1.65f);
-                _activeAnimator.speed = animSpeed;
+                float animSpeed = riderSpeed > 3.2f
+                    ? Mathf.Clamp(riderSpeed / 3.8f, 0.85f, 1.85f)
+                    : Mathf.Clamp(riderSpeed / 2.2f, 0.65f, 1.65f);
+                _activeAnimator.speed = animSpeed * _animSpeedVariance;
             }
             else
             {
-                // Play natural Stand/Idle breathing animation at normal speed!
-                _activeAnimator.speed = 1f;
+                // Play natural Stand/Idle breathing animation with slight per-unit speed variance.
+                _activeAnimator.speed = _animSpeedVariance;
             }
             return;
         }
 
         // 2. Procedural walk stride / lean / bob fallback for unrigged static models
         if (_activeRoleTransform == null) return;
-        if (isPaused) return;
+        if (isPaused || isMounted) return;
 
         if (speed > 0.12f)
         {
@@ -187,6 +230,12 @@ public class UnitRoleVisualSwitcher : MonoBehaviour
         if (_activeAnimator != null)
         {
             _activeAnimator.applyRootMotion = false;
+            if (_activeAnimator.isActiveAndEnabled && _activeAnimator.runtimeAnimatorController != null)
+            {
+                // Apply small random start offset so spawned groups never march in lockstep.
+                AnimatorStateInfo stateInfo = _activeAnimator.GetCurrentAnimatorStateInfo(0);
+                _activeAnimator.Play(stateInfo.fullPathHash, 0, _animStartOffset);
+            }
         }
     }
 

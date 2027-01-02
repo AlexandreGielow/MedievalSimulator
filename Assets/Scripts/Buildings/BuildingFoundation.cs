@@ -37,6 +37,8 @@ public class BuildingFoundation : MonoBehaviour
     private MeshRenderer _skirtMr;
     private Mesh _skirtMesh;
     private Vector3 _lastBuiltDims;
+    private bool _hasBuiltOnce;
+    public FoundationMetrics LastMetrics { get; private set; }
 
     private static Material _sharedFoundationMat;
     private static Texture2D _sharedProceduralStoneTex;
@@ -98,6 +100,14 @@ public class BuildingFoundation : MonoBehaviour
                 BoxCollider box = GetComponent<BoxCollider>();
                 if (box != null) footprintSize = box.size;
             }
+
+            // If ConstructionSite already built the skirt and swapped its reveal material, do not overwrite it.
+            ConstructionSite site = GetComponent<ConstructionSite>();
+            if (_hasBuiltOnce && site != null && !site.IsComplete)
+            {
+                return;
+            }
+
             RebuildFoundation(seatTransformToHighestCorner: false);
         }
     }
@@ -120,6 +130,8 @@ public class BuildingFoundation : MonoBehaviour
     public FoundationMetrics RebuildFoundation(bool seatTransformToHighestCorner, Material overrideMaterial = null)
     {
         FoundationMetrics m = ComputeFoundationMetrics(transform.position, transform.rotation, footprintSize);
+        LastMetrics = m;
+        _hasBuiltOnce = true;
 
         if (seatTransformToHighestCorner)
         {

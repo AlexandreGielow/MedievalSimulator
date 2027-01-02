@@ -380,7 +380,7 @@ public class BuildingPlacer : MonoBehaviour
             return;
         }
 
-        float segmentLen = Mathf.Max(1.0f, ActiveBuilding.footprintSize.x);
+        float segmentLen = GetWallDragStepLength(ActiveBuilding);
         Vector3 delta = cursorPos - _dragStartPos;
         delta.y = 0f;
         float dist = delta.magnitude;
@@ -404,6 +404,17 @@ public class BuildingPlacer : MonoBehaviour
             count = Mathf.Clamp(Mathf.FloorToInt(projectedDist / segmentLen) + 1, 1, Mathf.Max(1, maxDragWallSegments));
         }
 
+        // If dragging away from an existing wall at a new 45°/90° angle, re-snap segment 0
+        // at the actual drag yaw so the corner joint interlocks cleanly without a sideways offset.
+        Vector3 dragOrigin = _dragStartPos;
+        if (TrySnapDefensivePiece(_dragStartPos, yaw, disableSnap: false, out Vector3 snappedOrigin, out float snappedOriginYaw))
+        {
+            if (Mathf.Abs(Mathf.DeltaAngle(snappedOriginYaw, yaw)) <= 1f)
+            {
+                dragOrigin = snappedOrigin;
+            }
+        }
+
         Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
         int availWood = VillageStockpile.GetTotal(ResourceType.Wood, stockpileInventory);
         int availStone = VillageStockpile.GetTotal(ResourceType.Stone, stockpileInventory);
@@ -420,7 +431,7 @@ public class BuildingPlacer : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
-            Vector3 segPos = _dragStartPos + dir * (i * segmentLen);
+            Vector3 segPos = dragOrigin + dir * (i * segmentLen);
             segPos.y = TerrainUtility.SampleHeight(segPos);
 
             bool withinBounds = Mathf.Abs(segPos.x) <= mapHalfExtent && Mathf.Abs(segPos.z) <= mapHalfExtent;
@@ -475,6 +486,25 @@ public class BuildingPlacer : MonoBehaviour
                 g.SetActive(false);
             }
         }
+    }
+
+    private static float GetWallDragStepLength(BuildingDefinition def)
+    {
+        if (def == null) return 3.4f;
+        if (def.prefab != null)
+        {
+            DefensiveStructure ds = def.prefab.GetComponent<DefensiveStructure>();
+            bool isStone = ds != null && ds.IsStoneWall;
+            float overlap = isStone ? 0.44f : 0.30f;
+
+            BoxCollider box = def.prefab.GetComponent<BoxCollider>();
+            if (box != null && box.size.x > 0.5f)
+            {
+                // Match straight-wall snap port spacing (2 * endTuck -> airtight seamless wall line).
+                return Mathf.Max(1.0f, box.size.x - overlap);
+            }
+        }
+        return Mathf.Max(1.0f, def.footprintSize.x - 0.36f);
     }
 
     private void ConfirmWallDragPlacement()
@@ -900,18 +930,20 @@ public class BuildingPlacer : MonoBehaviour
                         ref bestScore, ref snappedPos, ref snappedYaw, ref foundSnap);
 
                     // 2. Angled post-to-post corner snap (45° or 90°) between two straight walls:
-                    //    If the player rotated the wall with Q/E/R, snap its end post right onto the
-                    //    neighbor's end post (tucked slightly inward so posts interlock with zero gap).
+                    //    Snap end-posts cleanly onto the same corner point, tucking BOTH walls inward
+                    //    so 90° and 45° junctions interlock flush with zero outer notch or gap.
                     if (ghostIsStraightWall && neighborIsStraightWall)
                     {
                         float relAngle = Mathf.Abs(Mathf.DeltaAngle(colinearYaw, snappedUserYaw));
                         if (relAngle >= 35f && relAngle <= 145f)
                         {
-                            // Tuck the joint inward by ~0.28m along both wall axes so posts interlock cleanly.
-                            Vector3 nInward = -nPortDirWS * 0.24f;
+                            float cornerTuck = relAngle >= 70f ? 0.36f : 0.22f;
                             Quaternion userRot = Quaternion.Euler(0f, snappedUserYaw, 0f);
-                            Vector3 gInward = -(userRot * gDirLocal).normalized * 0.24f;
-                            Vector3 cornerJointPos = nPortPosWS + nInward + gInward;
+                            Vector3 gDirWS = (userRot * gDirLocal).normalized;
+
+                            // Tuck neighbor inward (-nPortDirWS) and pull ghost center inward (+gDirWS)
+                            // so candidatePos = cornerJointPos - gDirWS * halfW sits closer to the corner.
+                            Vector3 cornerJointPos = nPortPosWS - (nPortDirWS * cornerTuck) + (gDirWS * cornerTuck);
 
                             EvaluateDefensiveSnapCandidate(
                                 cursorPoint, snappedUserYaw, maxSnapDistSq,
@@ -1305,13 +1337,19 @@ public class BuildingPlacer : MonoBehaviour
 
         float minY = position.y;
         float maxY = position.y;
+        int steepCorners = 0;
+        bool isDefense = definition.category == BuildingCategory.Defense;
 
         for (int i = 0; i < cornerOffsets.Length; i++)
         {
             Vector3 worldCorner = position + rotation * cornerOffsets[i];
             if (TerrainUtility.SampleSlopeDegrees(worldCorner) > maxSlope)
             {
-                return true;
+                steepCorners++;
+                if (!isDefense || steepCorners > 2)
+                {
+                    return true;
+                }
             }
 
             float h = TerrainUtility.SampleHeight(worldCorner);
@@ -1319,8 +1357,8 @@ public class BuildingPlacer : MonoBehaviour
             if (h > maxY) maxY = h;
         }
 
-        float allowedDelta = Mathf.Max(maxFoundationDrop, definition.category == BuildingCategory.Defense
-            ? maxFootprintHeightDelta * 1.15f
+        float allowedDelta = Mathf.Max(maxFoundationDrop, isDefense
+            ? maxFootprintHeightDelta * 1.25f
             : maxFootprintHeightDelta);
 
         return (maxY - minY) > allowedDelta;
@@ -1389,10 +1427,40 @@ public class BuildingPlacer : MonoBehaviour
                 }
             }
 
+            // Allow walls/defenses (and building edges) to overlap slightly into scenario cliffs,
+            // boulders, and rocks so fortifications seal airtight against terrain obstacles with zero gaps.
+            if (IsScenarioObstacleCollider(col))
+            {
+                Vector3 closest = col.ClosestPoint(center);
+                Vector3 localClosest = Quaternion.Inverse(rotation) * (closest - center);
+                float allowTuckX = placingDefense ? 1.45f : 0.45f;
+                float allowTuckZ = placingDefense ? 0.35f : 0.45f;
+                float coreHalfX = Mathf.Max(0.30f, halfExtents.x - allowTuckX);
+                float coreHalfZ = Mathf.Max(0.25f, halfExtents.z - allowTuckZ);
+
+                bool hitsInnerCore = Mathf.Abs(localClosest.x) < coreHalfX && Mathf.Abs(localClosest.z) < coreHalfZ;
+                if (!hitsInnerCore)
+                {
+                    continue;
+                }
+            }
+
             return true;
         }
 
         return false;
+    }
+
+    private static bool IsScenarioObstacleCollider(Collider col)
+    {
+        if (col == null) return false;
+        if (col.GetComponentInParent<LandmarkInfo>() != null) return false;
+        if (col.GetComponentInParent<ConstructionSite>() != null) return false;
+        if (col.GetComponentInParent<DefensiveStructure>() != null) return false;
+        if (col.GetComponentInParent<RTSVillager>() != null) return false;
+        if (col.GetComponentInParent<EnemyUnit>() != null) return false;
+        if (col.GetComponentInParent<PlayerSiegeUnit>() != null) return false;
+        return true;
     }
 
     private static bool IsClearableTreeCollider(Collider col)
@@ -1697,6 +1765,16 @@ public class BuildingPlacer : MonoBehaviour
         if (stockpileInventory == null)
         {
             stockpileInventory = VillageStockpile.ResolveMainInventory();
+        }
+
+        Terrain activeTerrain = Terrain.activeTerrain ?? FindAnyObjectByType<Terrain>();
+        if (activeTerrain != null && activeTerrain.terrainData != null)
+        {
+            float terrainHalf = Mathf.Min(activeTerrain.terrainData.size.x, activeTerrain.terrainData.size.z) * 0.5f - 8f;
+            if (terrainHalf > mapHalfExtent)
+            {
+                mapHalfExtent = terrainHalf;
+            }
         }
     }
 }

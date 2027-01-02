@@ -31,7 +31,7 @@ public static class PacingProfileSetupTool
         sp.researchTimeMultiplier = 1.0f;
         sp.researchCostMultiplier = 1.0f;
         sp.trainingTimeMultiplier = 1.0f;
-        sp.immigrationIntervalDays = 15f;
+        sp.immigrationIntervalDays = 5f;
         sp.enableScheduledRaids = true;
         sp.strictHousingNeeds = true;
         sp.startingWood = 20;

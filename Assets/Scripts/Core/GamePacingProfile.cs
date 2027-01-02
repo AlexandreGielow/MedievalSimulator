@@ -31,7 +31,7 @@ public class GamePacingProfile : ScriptableObject
     [Min(0.1f)] public float trainingTimeMultiplier = 1.0f;
 
     [Header("Population & Match Rules")]
-    [Min(1f)] public float immigrationIntervalDays = 7f;
+    [Min(1f)] public float immigrationIntervalDays = 5f;
     [Min(1)] public int maxImmigrantsPerWave = 5;
     public bool enableScheduledRaids = true;
     [Tooltip("When true (SP), House Lv.2/3 upgrades require Clothing; when false (PvP), Clothing is a soft Approval/Winter bonus.")]
@@ -135,7 +135,7 @@ public class GamePacingProfile : ScriptableObject
             _fallbackSinglePlayer.researchTimeMultiplier = 1.0f;
             _fallbackSinglePlayer.researchCostMultiplier = 1.0f;
             _fallbackSinglePlayer.trainingTimeMultiplier = 1.0f;
-            _fallbackSinglePlayer.immigrationIntervalDays = 15f;
+            _fallbackSinglePlayer.immigrationIntervalDays = 5f;
             _fallbackSinglePlayer.enableScheduledRaids = true;
             _fallbackSinglePlayer.strictHousingNeeds = true;
             _fallbackSinglePlayer.startingWood = 20;

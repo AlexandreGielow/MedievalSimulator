@@ -15,7 +15,11 @@ public enum GameCommandType
     SetWorkshopConfig = 8,
     StartResearch = 9,
     AttackMoveUnits = 10,
-    HoldPosition = 11
+    HoldPosition = 11,
+    DemolishBuilding = 12,
+    SetHouseBackyard = 13,
+    CancelResearch = 14,
+    UpgradeBuilding = 15
 }
 
 public interface IGameCommand
@@ -171,6 +175,51 @@ public struct StartResearchCmd : IGameCommand
 }
 
 [Serializable]
+public struct DemolishBuildingCmd : IGameCommand
+{
+    public int senderFactionId;
+    public string buildingEntityId;
+    public float refundFraction;
+    [NonSerialized] public LandmarkInfo localLandmark;
+
+    public GameCommandType CommandType => GameCommandType.DemolishBuilding;
+    public int SenderFactionId => senderFactionId;
+}
+
+[Serializable]
+public struct SetHouseBackyardCmd : IGameCommand
+{
+    public int senderFactionId;
+    public string houseEntityId;
+    public int extensionType;
+    [NonSerialized] public HouseBuilding localHouse;
+
+    public GameCommandType CommandType => GameCommandType.SetHouseBackyard;
+    public int SenderFactionId => senderFactionId;
+}
+
+[Serializable]
+public struct CancelResearchCmd : IGameCommand
+{
+    public int senderFactionId;
+    public float refundFraction;
+
+    public GameCommandType CommandType => GameCommandType.CancelResearch;
+    public int SenderFactionId => senderFactionId;
+}
+
+[Serializable]
+public struct UpgradeBuildingCmd : IGameCommand
+{
+    public int senderFactionId;
+    public string buildingEntityId;
+    [NonSerialized] public LandmarkInfo localLandmark;
+
+    public GameCommandType CommandType => GameCommandType.UpgradeBuilding;
+    public int SenderFactionId => senderFactionId;
+}
+
+[Serializable]
 public struct AttackMoveUnitsCmd : IGameCommand
 {
     public int senderFactionId;
@@ -274,6 +323,34 @@ public static class GameCommandDispatcher
     }
 
     public static void Dispatch(SetWorkshopConfigCmd cmd)
+    {
+        if (NetworkInterceptor != null && NetworkInterceptor(cmd)) return;
+        ExecuteLocal(cmd);
+        OnCommandDispatched?.Invoke(cmd);
+    }
+
+    public static void Dispatch(DemolishBuildingCmd cmd)
+    {
+        if (NetworkInterceptor != null && NetworkInterceptor(cmd)) return;
+        ExecuteLocal(cmd);
+        OnCommandDispatched?.Invoke(cmd);
+    }
+
+    public static void Dispatch(SetHouseBackyardCmd cmd)
+    {
+        if (NetworkInterceptor != null && NetworkInterceptor(cmd)) return;
+        ExecuteLocal(cmd);
+        OnCommandDispatched?.Invoke(cmd);
+    }
+
+    public static void Dispatch(CancelResearchCmd cmd)
+    {
+        if (NetworkInterceptor != null && NetworkInterceptor(cmd)) return;
+        ExecuteLocal(cmd);
+        OnCommandDispatched?.Invoke(cmd);
+    }
+
+    public static void Dispatch(UpgradeBuildingCmd cmd)
     {
         if (NetworkInterceptor != null && NetworkInterceptor(cmd)) return;
         ExecuteLocal(cmd);
@@ -587,6 +664,38 @@ public static class GameCommandDispatcher
         if (TechManager.Instance != null && !string.IsNullOrEmpty(cmd.techId))
         {
             TechManager.Instance.StartResearchById(cmd.techId);
+        }
+    }
+
+    public static void ExecuteLocal(DemolishBuildingCmd cmd)
+    {
+        if (cmd.localLandmark != null)
+        {
+            cmd.localLandmark.DemolishBuilding(cmd.refundFraction);
+        }
+    }
+
+    public static void ExecuteLocal(SetHouseBackyardCmd cmd)
+    {
+        if (cmd.localHouse != null)
+        {
+            cmd.localHouse.TryBuildExtension((BackyardExtensionType)cmd.extensionType);
+        }
+    }
+
+    public static void ExecuteLocal(CancelResearchCmd cmd)
+    {
+        if (TechManager.Instance != null)
+        {
+            TechManager.Instance.CancelActiveResearch(cmd.refundFraction);
+        }
+    }
+
+    public static void ExecuteLocal(UpgradeBuildingCmd cmd)
+    {
+        if (cmd.localLandmark != null)
+        {
+            cmd.localLandmark.UpgradeLandmark();
         }
     }
 

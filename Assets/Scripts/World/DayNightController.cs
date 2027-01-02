@@ -64,6 +64,13 @@ public class DayNightController : MonoBehaviour
     private WindManager _cachedWind;
     private Vector2 _cloudCookieOffset;
 
+    private static readonly Color NightFogColor = new Color(0.043f, 0.063f, 0.094f, 1f); // #0B1018 dark navy-charcoal
+    private static readonly Color NightSkyTintColor = new Color(0.055f, 0.082f, 0.145f, 1f);
+    private bool _capturedSkyboxDefaults;
+    private Color _origSkyboxGroundColor = new Color(0.369f, 0.349f, 0.341f, 1f);
+    private Color _origSkyboxSkyTint = new Color(0.5f, 0.5f, 0.5f, 1f);
+    private float _origSkyboxExposure = 1.15f;
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -117,6 +124,7 @@ public class DayNightController : MonoBehaviour
     private void OnDestroy()
     {
         RestoreTerrainLayerTints();
+        RestoreSkyboxDefaults();
         if (_cloudCookieTex != null)
         {
             if (sunLight != null && sunLight.cookie == _cloudCookieTex) sunLight.cookie = null;
@@ -248,22 +256,51 @@ public class DayNightController : MonoBehaviour
         RenderSettings.ambientEquatorColor = ambientBase * trilightEquatorTint;
         RenderSettings.ambientGroundColor = ambientBase * trilightGroundBounceTint;
 
+        float dayWeight = Mathf.Clamp01(Mathf.InverseLerp(0.20f, 0.34f, t) * (1f - Mathf.InverseLerp(0.68f, 0.82f, t)));
+
         RenderSettings.fog = enableAtmosphericFog;
+        Color finalFogCol = NightFogColor;
         if (enableAtmosphericFog)
         {
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            Color fogCol = fogColorGradient.Evaluate(t) * fogTint;
-            RenderSettings.fogColor = fogCol;
+            Color dayFogCol = fogColorGradient.Evaluate(t) * fogTint;
+            // Smoothly converge to dark navy-charcoal (#0B1018) at night so distant map edges dissolve into darkness
+            // without any greenish-grey seasonal tint.
+            finalFogCol = Color.Lerp(NightFogColor, dayFogCol, dayWeight);
+            RenderSettings.fogColor = finalFogCol;
             if (controlFogDensity)
             {
-                RenderSettings.fogDensity = baseFogDensity * fogDensityMult;
+                float nightDensity = Mathf.Clamp(baseFogDensity, 0.0048f, 0.0068f);
+                RenderSettings.fogDensity = Mathf.Lerp(nightDensity, baseFogDensity, dayWeight) * fogDensityMult;
             }
         }
 
-        if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure"))
+        // Dim skybox environment reflections at night so matte buildings & props never pick up
+        // washed-out daytime skybox cubemap sheen after dusk.
+        RenderSettings.reflectionIntensity = Mathf.Lerp(0.10f, 0.72f, dayWeight);
+
+        if (RenderSettings.skybox != null)
         {
-            float dayWeight = Mathf.Clamp01(Mathf.InverseLerp(0.20f, 0.34f, t) * (1f - Mathf.InverseLerp(0.68f, 0.82f, t)));
-            RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(0.28f, 1.15f, dayWeight));
+            CaptureSkyboxDefaults(RenderSettings.skybox);
+
+            if (RenderSettings.skybox.HasProperty("_Exposure"))
+            {
+                RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(0.10f, _origSkyboxExposure, dayWeight));
+            }
+            if (RenderSettings.skybox.HasProperty("_GroundColor"))
+            {
+                RenderSettings.skybox.SetColor("_GroundColor", Color.Lerp(NightFogColor, _origSkyboxGroundColor, dayWeight));
+            }
+            if (RenderSettings.skybox.HasProperty("_SkyTint"))
+            {
+                RenderSettings.skybox.SetColor("_SkyTint", Color.Lerp(NightSkyTintColor, _origSkyboxSkyTint, dayWeight));
+            }
+        }
+
+        Camera mainCam = Camera.main;
+        if (mainCam != null)
+        {
+            mainCam.backgroundColor = finalFogCol;
         }
 
         if (Application.isPlaying && enableSeasonalTinting && Time.unscaledTime >= _nextTerrainTintTime)
@@ -399,6 +436,24 @@ public class DayNightController : MonoBehaviour
                 orig.z * terrainTint.b,
                 orig.w);
         }
+    }
+
+    private void CaptureSkyboxDefaults(Material skybox)
+    {
+        if (_capturedSkyboxDefaults || skybox == null) return;
+        _capturedSkyboxDefaults = true;
+        if (skybox.HasProperty("_GroundColor")) _origSkyboxGroundColor = skybox.GetColor("_GroundColor");
+        if (skybox.HasProperty("_SkyTint")) _origSkyboxSkyTint = skybox.GetColor("_SkyTint");
+        if (skybox.HasProperty("_Exposure")) _origSkyboxExposure = Mathf.Max(0.85f, skybox.GetFloat("_Exposure"));
+    }
+
+    private void RestoreSkyboxDefaults()
+    {
+        if (!_capturedSkyboxDefaults || RenderSettings.skybox == null) return;
+        if (RenderSettings.skybox.HasProperty("_GroundColor")) RenderSettings.skybox.SetColor("_GroundColor", _origSkyboxGroundColor);
+        if (RenderSettings.skybox.HasProperty("_SkyTint")) RenderSettings.skybox.SetColor("_SkyTint", _origSkyboxSkyTint);
+        if (RenderSettings.skybox.HasProperty("_Exposure")) RenderSettings.skybox.SetFloat("_Exposure", _origSkyboxExposure);
+        _capturedSkyboxDefaults = false;
     }
 
     private void RestoreTerrainLayerTints()

@@ -345,6 +345,30 @@ public class RaidManager : MonoBehaviour
             spawned++;
         }
 
+        // Coordinated Loot Extraction: dispatch 1 dedicated slow LootCarrier alongside the raiding party.
+        if (raiderPrefab != null && LogisticsManager.Instance != null)
+        {
+            Vector3 carrierCandidate = spawnOrigin + new Vector3(0f, 0f, -2.2f);
+            carrierCandidate.y = TerrainUtility.SampleHeight(carrierCandidate);
+            Vector3 carrierPos = carrierCandidate;
+            if (NavMesh.SamplePosition(carrierCandidate, out NavMeshHit cHit, 10f, NavMesh.AllAreas))
+            {
+                carrierPos = cHit.position;
+            }
+
+            GameObject carrierGo = Instantiate(raiderPrefab, carrierPos, Quaternion.identity, enemiesParent);
+            carrierGo.name = $"LootCarrier_W{waveNumber}";
+            NavMeshAgent carrierNav = carrierGo.GetComponent<NavMeshAgent>();
+            if (carrierNav != null) carrierNav.Warp(carrierPos);
+
+            EnemyUnit carrierUnit = carrierGo.GetComponent<EnemyUnit>();
+            if (carrierUnit != null)
+            {
+                int capacity = Mathf.Clamp(25 + waveNumber * 3, 25, 40);
+                carrierUnit.ConfigureAsLootCarrier(spawnOrigin, capacity);
+            }
+        }
+
         // Mid-to-late game siege threat: spawn Battering Ram(s) starting at firstSiegeWave (or Wave 2+ if defenses exist).
         int ramsSpawned = 0;
         if (batteringRamPrefab != null)

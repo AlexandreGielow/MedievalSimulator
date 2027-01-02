@@ -70,8 +70,10 @@ public class LogisticsManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Finds the nearest active StorageNode holding at least minAmount unreserved units of type.
-    /// Prefers Deposit buildings (Woodpile / Storehouse / Granary) first, falling back to ProducerBuffers.
+    /// Finds the nearest active friendly StorageNode holding at least minAmount unreserved units of type,
+    /// searching BOTH ProducerBuffers (e.g. Woodcutter Camp, Mining Camp, Sawpit) and Deposits
+    /// (Town Center, Storehouse, Granary) by true shortest distance so workers always grab from
+    /// the closest available source instead of walking to a distant deposit.
     /// </summary>
     public bool TryFindSourceForResource(
         ResourceType type,
@@ -83,46 +85,41 @@ public class LogisticsManager : MonoBehaviour
     {
         source = null;
         int needed = Mathf.Max(1, minAmount);
+        float bestDistSq = float.MaxValue;
 
-        for (int pass = 0; pass < 2; pass++)
+        for (int i = RegisteredNodesList.Count - 1; i >= 0; i--)
         {
-            StorageRole targetRole = pass == 0 ? StorageRole.Deposit : StorageRole.ProducerBuffer;
-            float bestDistSq = float.MaxValue;
-
-            for (int i = RegisteredNodesList.Count - 1; i >= 0; i--)
+            StorageNode node = RegisteredNodesList[i];
+            if (node == null)
             {
-                StorageNode node = RegisteredNodesList[i];
-                if (node == null)
-                {
-                    RegisteredNodesList.RemoveAt(i);
-                    continue;
-                }
-
-                if (!node.isActiveAndEnabled || node == excludeNode || node.role != targetRole)
-                {
-                    continue;
-                }
-
-                if (node.GetAvailableForPickup(type, worker) < needed)
-                {
-                    continue;
-                }
-
-                float distSq = (node.transform.position - fromPosition).sqrMagnitude;
-                if (distSq < bestDistSq)
-                {
-                    bestDistSq = distSq;
-                    source = node;
-                }
+                RegisteredNodesList.RemoveAt(i);
+                continue;
             }
 
-            if (source != null)
+            if (!node.isActiveAndEnabled || node == excludeNode)
             {
-                return true;
+                continue;
+            }
+
+            if (worker != null && node.factionId != worker.factionId)
+            {
+                continue;
+            }
+
+            if (node.GetAvailableForPickup(type, worker) < needed)
+            {
+                continue;
+            }
+
+            float distSq = (node.transform.position - fromPosition).sqrMagnitude;
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                source = node;
             }
         }
 
-        return false;
+        return source != null;
     }
 
     /// <summary>
@@ -190,17 +187,10 @@ public class LogisticsManager : MonoBehaviour
                 continue;
             }
 
-            StorageNode candidateSource = null;
-            if (homeStorage != null && homeStorage != ws.OutputStorageNode && homeStorage.GetAvailableForPickup(reqType, worker) >= 1)
-            {
-                candidateSource = homeStorage;
-            }
-            else if (TryFindSourceForResource(reqType, 1, origin, worker, out StorageNode altSource, excludeNode: ws.OutputStorageNode))
-            {
-                candidateSource = altSource;
-            }
-
-            if (candidateSource == null)
+            // Pick the true nearest source (ProducerBuffer or Deposit) to the workshop/worker
+            // rather than forcing a long walk back to homeStorage when a closer Woodcutter/camp has stock.
+            Vector3 lookupOrigin = worker != null ? worker.transform.position : origin;
+            if (!TryFindSourceForResource(reqType, 1, lookupOrigin, worker, out StorageNode candidateSource, excludeNode: ws.OutputStorageNode))
             {
                 continue;
             }
@@ -307,6 +297,11 @@ public class LogisticsManager : MonoBehaviour
             }
 
             if (!node.isActiveAndEnabled)
+            {
+                continue;
+            }
+
+            if (worker != null && node.factionId != worker.factionId)
             {
                 continue;
             }

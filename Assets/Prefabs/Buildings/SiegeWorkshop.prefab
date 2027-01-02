@@ -150,6 +150,11 @@ MonoBehaviour:
   upgradeIronIngotCosts: 
   upgradeGoldCosts: 
   storageCapacityPerLevel: 140000003200000064000000i
+  upgradeDurationSecondsPerLevel:
+  - 30
+  - 55
+  isUpgrading: 0
+  upgradeProgress: 0
   scaleBoostPerLevel: 0.12
 --- !u!114 &3634053603627433603
 MonoBehaviour:
@@ -180,6 +185,8 @@ MonoBehaviour:
   spawnPoint: {fileID: 1017472724422545781}
   batteringRamPrefab: {fileID: 7058723046862355976, guid: 00d79d90afa2cf344a0fd2080211b269, type: 3}
   mangonelPrefab: {fileID: 7979723980066830351, guid: 7a9dd2e29063e5e45b0840917f365e9d, type: 3}
+  trebuchetPrefab: {fileID: 5992657239038761877, guid: 8896d6368deb02e48b1e04d4fedd238b, type: 3}
+  ballistaPrefab: {fileID: 2711663934178710040, guid: c2d6bd610aa0a41478d499bee4bc0612, type: 3}
   isBuilding: 0
   buildingType: 0
   buildProgress: 0

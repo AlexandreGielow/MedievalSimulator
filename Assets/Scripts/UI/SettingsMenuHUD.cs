@@ -46,6 +46,11 @@ public class SettingsMenuHUD : MonoBehaviour
 
     private bool _isOpen;
     private int _activeTab; // 0 = Audio, 1 = Gameplay & Raids, 2 = Graphics
+    private int _saveLoadMode; // 0 = Main Settings, 1 = Save Slots, 2 = Load Slots
+    private string _newSaveNameInput = string.Empty;
+    private List<SaveGameManager.SaveSlotInfo> _cachedSaveSlots = new List<SaveGameManager.SaveSlotInfo>();
+    private Vector2 _saveLoadScroll;
+    private string _confirmDeletePath;
     private float _speedBeforePause = 1f;
     private bool _userChangedSpeedInMenu;
 
@@ -69,8 +74,11 @@ public class SettingsMenuHUD : MonoBehaviour
     private GUIStyle _sectionStyle;
     private GUIStyle _labelStyle;
     private GUIStyle _buttonStyle;
+    private GUIStyle _slotTitleStyle;
+    private GUIStyle _slotMetaStyle;
     private Texture2D _backdropTex;
     private Texture2D _panelBgTex;
+    private Texture2D _slotBgTex;
     private Texture2D _goldBorderTex;
 
     public static SettingsMenuHUD EnsureInstance()
@@ -122,6 +130,7 @@ public class SettingsMenuHUD : MonoBehaviour
     {
         DestroyTex(ref _backdropTex);
         DestroyTex(ref _panelBgTex);
+        DestroyTex(ref _slotBgTex);
         DestroyTex(ref _goldBorderTex);
 
         if (Instance == this)
@@ -182,6 +191,8 @@ public class SettingsMenuHUD : MonoBehaviour
     {
         if (_isOpen) return;
         _isOpen = true;
+        _saveLoadMode = 0;
+        _confirmDeletePath = null;
         _userChangedSpeedInMenu = false;
 
         TimeManager tm = TimeManager.Instance;
@@ -196,6 +207,8 @@ public class SettingsMenuHUD : MonoBehaviour
     {
         if (!_isOpen) return;
         _isOpen = false;
+        _saveLoadMode = 0;
+        _confirmDeletePath = null;
 
         TimeManager tm = TimeManager.Instance;
         if (tm != null && !TimeManager.IsSpeedLockedByLan && !_userChangedSpeedInMenu && _speedBeforePause > 0f)
@@ -455,6 +468,12 @@ public class SettingsMenuHUD : MonoBehaviour
         // Dim full-screen backdrop.
         GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), _backdropTex);
 
+        if (_saveLoadMode != 0)
+        {
+            DrawSaveLoadSlotsPanel();
+            return;
+        }
+
         const float panelW = 440f;
         const float panelH = 568f;
         float px = (Screen.width - panelW) * 0.5f;
@@ -505,17 +524,27 @@ public class SettingsMenuHUD : MonoBehaviour
         SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
         float halfBtnW = (panelW - 40f - 8f) * 0.5f;
 
-        if (GUI.Button(new Rect(px + 20f, footerY, halfBtnW, 32f), "Save Game [F5]", _buttonStyle))
+        if (GUI.Button(new Rect(px + 20f, footerY, halfBtnW, 32f), "Save Game...", _buttonStyle))
         {
-            saveMgr?.SaveGame();
+            if (saveMgr != null)
+            {
+                _cachedSaveSlots = saveMgr.ListSaveSlots();
+                _newSaveNameInput = saveMgr.GetDefaultNewSaveName();
+                _saveLoadScroll = Vector2.zero;
+                _confirmDeletePath = null;
+                _saveLoadMode = 1;
+            }
+            return;
         }
 
         bool prevEnabled = GUI.enabled;
         GUI.enabled = saveMgr != null && saveMgr.HasSaveFile();
-        if (GUI.Button(new Rect(px + 20f + halfBtnW + 8f, footerY, halfBtnW, 32f), "Load Game [F9]", _buttonStyle))
+        if (GUI.Button(new Rect(px + 20f + halfBtnW + 8f, footerY, halfBtnW, 32f), "Load Game...", _buttonStyle))
         {
-            CloseMenu();
-            saveMgr.LoadGame();
+            _cachedSaveSlots = saveMgr.ListSaveSlots();
+            _saveLoadScroll = Vector2.zero;
+            _confirmDeletePath = null;
+            _saveLoadMode = 2;
             return;
         }
         GUI.enabled = prevEnabled;
@@ -854,10 +883,145 @@ public class SettingsMenuHUD : MonoBehaviour
         return next;
     }
 
+    private void DrawSaveLoadSlotsPanel()
+    {
+        bool isSaveMode = _saveLoadMode == 1;
+        const float panelW = 520f;
+        const float panelH = 490f;
+        float px = (Screen.width - panelW) * 0.5f;
+        float py = (Screen.height - panelH) * 0.5f;
+
+        GUI.DrawTexture(new Rect(px - 2f, py - 2f, panelW + 4f, panelH + 4f), _goldBorderTex);
+        GUI.Box(new Rect(px, py, panelW, panelH), GUIContent.none, _panelStyle);
+
+        float bx = px + 20f;
+        float contentW = panelW - 40f;
+        float y = py + 14f;
+
+        GUI.Label(new Rect(px + 16f, y, panelW - 32f, 26f), isSaveMode ? "SAVE SETTLEMENT" : "LOAD SAVED SETTLEMENT", _titleStyle);
+        y += 34f;
+
+        SaveGameManager saveMgr = SaveGameManager.Instance != null ? SaveGameManager.Instance : FindAnyObjectByType<SaveGameManager>();
+        Color prevBg = GUI.backgroundColor;
+
+        if (isSaveMode)
+        {
+            GUI.Label(new Rect(bx, y, contentW, 20f), "New Save Name:", _sectionStyle);
+            y += 22f;
+
+            _newSaveNameInput = GUI.TextField(new Rect(bx, y, contentW - 148f, 28f), _newSaveNameInput ?? string.Empty, 48);
+            GUI.backgroundColor = new Color(0.34f, 0.68f, 0.38f);
+            if (GUI.Button(new Rect(bx + contentW - 140f, y, 140f, 28f), "Save New Slot", _buttonStyle))
+            {
+                if (saveMgr != null && saveMgr.SaveToNamedSlot(_newSaveNameInput))
+                {
+                    _cachedSaveSlots = saveMgr.ListSaveSlots();
+                    _newSaveNameInput = saveMgr.GetDefaultNewSaveName();
+                }
+            }
+            GUI.backgroundColor = prevBg;
+            y += 34f;
+
+            GUI.backgroundColor = new Color(0.86f, 0.70f, 0.30f);
+            if (GUI.Button(new Rect(bx, y, contentW, 26f), "Quick Save [F5] (Overwrites Quick Save)", _buttonStyle))
+            {
+                if (saveMgr != null)
+                {
+                    saveMgr.SaveGame();
+                    _cachedSaveSlots = saveMgr.ListSaveSlots();
+                }
+            }
+            GUI.backgroundColor = prevBg;
+            y += 34f;
+        }
+
+        float listH = (py + panelH - 52f) - y;
+        Rect scrollViewRect = new Rect(bx, y, contentW, listH);
+        const float rowH = 54f;
+        float innerH = Mathf.Max(listH - 4f, _cachedSaveSlots.Count * (rowH + 6f));
+
+        _saveLoadScroll = GUI.BeginScrollView(scrollViewRect, _saveLoadScroll, new Rect(0f, 0f, contentW - 20f, innerH));
+        if (_cachedSaveSlots.Count == 0)
+        {
+            GUI.Label(new Rect(0f, 20f, contentW - 20f, 24f), "No saved games yet.", _labelStyle);
+        }
+        else
+        {
+            float rowW = contentW - 24f;
+            for (int i = 0; i < _cachedSaveSlots.Count; i++)
+            {
+                SaveGameManager.SaveSlotInfo slot = _cachedSaveSlots[i];
+                float ry = i * (rowH + 6f);
+                GUI.DrawTexture(new Rect(0f, ry, rowW, rowH), _slotBgTex);
+
+                string badge = slot.isQuickSave ? " [Quick]" : (slot.isAutoSave ? " [Auto]" : string.Empty);
+                GUI.Label(new Rect(10f, ry + 5f, rowW - 170f, 22f), slot.saveName + badge, _slotTitleStyle);
+                string meta = $"{slot.mapDisplayName}  |  M{slot.currentMonth} D{slot.currentDay}  |  {slot.villagerCount} Pop  |  {slot.savedAtDisplay}";
+                GUI.Label(new Rect(10f, ry + 27f, rowW - 170f, 20f), meta, _slotMetaStyle);
+
+                if (isSaveMode)
+                {
+                    GUI.backgroundColor = new Color(0.86f, 0.70f, 0.30f);
+                    if (GUI.Button(new Rect(rowW - 156f, ry + 11f, 84f, 32f), "Overwrite", _buttonStyle))
+                    {
+                        if (saveMgr != null && saveMgr.SaveToNamedSlot(slot.saveName, slot.filePath))
+                        {
+                            _cachedSaveSlots = saveMgr.ListSaveSlots();
+                        }
+                    }
+                }
+                else
+                {
+                    GUI.backgroundColor = new Color(0.34f, 0.68f, 0.38f);
+                    if (GUI.Button(new Rect(rowW - 156f, ry + 11f, 84f, 32f), "Load", _buttonStyle))
+                    {
+                        GUI.backgroundColor = prevBg;
+                        GUI.EndScrollView();
+                        CloseMenu();
+                        saveMgr?.LoadFromPath(slot.filePath);
+                        return;
+                    }
+                }
+
+                bool confirming = string.Equals(_confirmDeletePath, slot.filePath, System.StringComparison.OrdinalIgnoreCase);
+                GUI.backgroundColor = confirming ? new Color(0.92f, 0.22f, 0.18f) : new Color(0.58f, 0.26f, 0.24f);
+                if (GUI.Button(new Rect(rowW - 68f, ry + 11f, 62f, 32f), confirming ? "Sure?" : "Del", _buttonStyle))
+                {
+                    if (confirming)
+                    {
+                        if (saveMgr != null && saveMgr.DeleteSaveSlot(slot.filePath))
+                        {
+                            _cachedSaveSlots = saveMgr.ListSaveSlots();
+                        }
+                        _confirmDeletePath = null;
+                        GUI.backgroundColor = prevBg;
+                        GUI.EndScrollView();
+                        return;
+                    }
+                    else
+                    {
+                        _confirmDeletePath = slot.filePath;
+                    }
+                }
+                GUI.backgroundColor = prevBg;
+            }
+        }
+        GUI.EndScrollView();
+
+        GUI.backgroundColor = new Color(0.50f, 0.52f, 0.56f);
+        if (GUI.Button(new Rect(bx, py + panelH - 42f, contentW, 30f), "Back to Menu", _buttonStyle))
+        {
+            _saveLoadMode = 0;
+            _confirmDeletePath = null;
+        }
+        GUI.backgroundColor = prevBg;
+    }
+
     private void EnsureStyles()
     {
         if (_backdropTex == null) _backdropTex = MakeTex(new Color(0.03f, 0.02f, 0.02f, 0.58f));
         if (_panelBgTex == null) _panelBgTex = MakeTex(new Color(0.11f, 0.09f, 0.07f, 0.96f));
+        if (_slotBgTex == null) _slotBgTex = MakeTex(new Color(0.18f, 0.16f, 0.14f, 0.92f));
         if (_goldBorderTex == null) _goldBorderTex = MakeTex(new Color(0.66f, 0.52f, 0.26f, 0.92f));
 
         if (_panelStyle == null)
@@ -903,6 +1067,27 @@ public class SettingsMenuHUD : MonoBehaviour
                 fontSize = 13,
                 fontStyle = FontStyle.Bold
             };
+        }
+
+        if (_slotTitleStyle == null)
+        {
+            _slotTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _slotTitleStyle.normal.textColor = new Color(0.96f, 0.88f, 0.62f, 1f);
+        }
+
+        if (_slotMetaStyle == null)
+        {
+            _slotMetaStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 10,
+                alignment = TextAnchor.MiddleLeft
+            };
+            _slotMetaStyle.normal.textColor = new Color(0.80f, 0.79f, 0.76f, 1f);
         }
     }
 

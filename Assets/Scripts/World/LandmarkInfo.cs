@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -26,6 +27,98 @@ public class LandmarkInfo : MonoBehaviour
 
     [Header("Storage Capacity Per Level (When Inventory Present)")]
     public int[] storageCapacityPerLevel = new int[] { 20, 50, 100 };
+
+    [Header("Timed Upgrade Settings")]
+    [Tooltip("Real-time seconds required to upgrade from Lv.1->2 and Lv.2->3 (scaled by construction speed pacing).")]
+    public float[] upgradeDurationSecondsPerLevel = new float[] { 30f, 55f };
+
+    [Header("Timed Upgrade Runtime State")]
+    [SerializeField] private bool isUpgrading;
+    [SerializeField] private float upgradeProgress;
+    private float _upgradeSfxTimer;
+
+    public bool IsUpgrading => isUpgrading;
+    public float UpgradeProgress => upgradeProgress;
+    public float CurrentUpgradeDuration
+    {
+        get
+        {
+            if (entityLevel == null || upgradeDurationSecondsPerLevel == null || upgradeDurationSecondsPerLevel.Length == 0)
+            {
+                return 30f;
+            }
+            int idx = Mathf.Clamp(entityLevel.level - 1, 0, upgradeDurationSecondsPerLevel.Length - 1);
+            return Mathf.Max(2f, upgradeDurationSecondsPerLevel[idx]);
+        }
+    }
+    public float NormalizedUpgradeProgress => CurrentUpgradeDuration > 0.01f
+        ? Mathf.Clamp01(upgradeProgress / CurrentUpgradeDuration)
+        : 0f;
+    public float UpgradeTimeRemainingSeconds
+    {
+        get
+        {
+            if (!isUpgrading) return 0f;
+            float pacing = Mathf.Max(0.1f, GamePacingProfile.Active.constructionSpeedMultiplier);
+            return Mathf.Max(0f, (CurrentUpgradeDuration - upgradeProgress) / pacing);
+        }
+    }
+
+    public string GetFormattedUpgradeRemainingTime()
+    {
+        int totalSec = Mathf.CeilToInt(UpgradeTimeRemainingSeconds);
+        return $"{totalSec / 60:00}:{totalSec % 60:00}";
+    }
+
+    public void RestoreUpgradeState(bool savedUpgrading, float savedProgress)
+    {
+        if (entityLevel == null || entityLevel.IsMaxLevel)
+        {
+            isUpgrading = false;
+            upgradeProgress = 0f;
+            return;
+        }
+        isUpgrading = savedUpgrading;
+        upgradeProgress = savedUpgrading ? Mathf.Clamp(savedProgress, 0f, CurrentUpgradeDuration) : 0f;
+    }
+
+    private void Update()
+    {
+        if (!isUpgrading) return;
+
+        if (entityLevel == null || entityLevel.IsMaxLevel)
+        {
+            isUpgrading = false;
+            upgradeProgress = 0f;
+            return;
+        }
+
+        TimeManager tm = TimeManager.Instance;
+        if (tm != null && tm.IsPaused) return;
+
+        float timeMult = tm != null ? Mathf.Max(0f, tm.speedMultiplier) : 1f;
+        float pacingMult = Mathf.Max(0.1f, GamePacingProfile.Active.constructionSpeedMultiplier);
+        upgradeProgress += Time.deltaTime * timeMult * pacingMult;
+        _upgradeSfxTimer += Time.deltaTime * timeMult;
+
+        if (_upgradeSfxTimer >= 2.8f)
+        {
+            _upgradeSfxTimer = 0f;
+            VillageAudioManager.PlaySfx(VillageSfx.BuildHammer, transform.position, 0.55f);
+        }
+
+        if (upgradeProgress >= CurrentUpgradeDuration)
+        {
+            isUpgrading = false;
+            upgradeProgress = 0f;
+            if (entityLevel.TryLevelUp())
+            {
+                VillageAudioManager.PlaySfx(VillageSfx.BuildHammer, transform.position, 0.85f);
+                InventoryHUD.ShowStatusMessage($"{DisplayName} upgraded to Lv.{entityLevel.level}!", 2.6f);
+                VillageToastHUD.Push("Upgrade Complete", $"{DisplayName} reached Level {entityLevel.level}.", ToastCategory.Success, transform.position);
+            }
+        }
+    }
 
     [Header("Visual Feedback")]
     [SerializeField] private float scaleBoostPerLevel = 0f;
@@ -365,7 +458,7 @@ public class LandmarkInfo : MonoBehaviour
 
     public bool CanUpgrade()
     {
-        if (entityLevel == null || entityLevel.IsMaxLevel)
+        if (entityLevel == null || entityLevel.IsMaxLevel || isUpgrading)
         {
             return false;
         }
@@ -425,7 +518,7 @@ public class LandmarkInfo : MonoBehaviour
         int removedClothing = clothingCost > 0 ? VillageStockpile.Remove(ResourceType.Clothing, clothingCost, stockpileInventory) : 0;
 
         if (removedWood < cost || removedPlanks < planksCost || removedCutStone < cutStoneCost ||
-            removedIngots < ingotsCost || removedGold < goldCost || removedClothing < clothingCost || !entityLevel.TryLevelUp())
+            removedIngots < ingotsCost || removedGold < goldCost || removedClothing < clothingCost)
         {
             if (removedWood > 0) stockpileInventory.Add(ResourceType.Wood, removedWood);
             if (removedPlanks > 0) stockpileInventory.Add(ResourceType.Planks, removedPlanks);
@@ -436,6 +529,12 @@ public class LandmarkInfo : MonoBehaviour
             return false;
         }
 
+        // Enter timed Upgrading state (completes automatically after CurrentUpgradeDuration).
+        isUpgrading = true;
+        upgradeProgress = 0f;
+        _upgradeSfxTimer = 0f;
+        VillageAudioManager.PlaySfx(VillageSfx.BuildHammer, transform.position, 0.70f);
+        InventoryHUD.ShowStatusMessage($"Upgrading {DisplayName} to Lv.{entityLevel.level + 1} ({GetFormattedUpgradeRemainingTime()})...", 2.4f);
         return true;
     }
 
@@ -535,6 +634,187 @@ public class LandmarkInfo : MonoBehaviour
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Configurable refund fraction when demolishing a building (0.5 = 50% refund, 0.0 = no refund).
+    /// </summary>
+    public static float DemolishRefundFraction = 0.5f;
+
+    public bool CanDemolish()
+    {
+        // Protect the player's Town Center / Keep from accidental demolition.
+        if (GetComponent<KeepBuilding>() != null)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Cleanly demolishes this building: unassigns residents, workers, builders, and garrisoned units,
+    /// refunds the configured fraction of construction resources, frees NavMesh/colliders immediately,
+    /// clears selection, and destroys the GameObject.
+    /// </summary>
+    public void DemolishBuilding(float refundFraction = -1f)
+    {
+        if (!CanDemolish())
+        {
+            return;
+        }
+
+        float effectiveRefund = refundFraction >= 0f ? Mathf.Clamp01(refundFraction) : Mathf.Clamp01(DemolishRefundFraction);
+        string myEntityId = GameCommandDispatcher.GetEntityId(this);
+        string label = DisplayName;
+        Vector3 pos = transform.position;
+
+        // 1. Unassign house residents cleanly.
+        HouseBuilding house = GetComponent<HouseBuilding>();
+        if (house != null)
+        {
+            house.ClearResidents();
+        }
+
+        // 2. Eject any garrisoned archers safely onto the NavMesh.
+        DefensiveStructure defense = GetComponent<DefensiveStructure>();
+        if (defense != null)
+        {
+            defense.UngarrisonAll();
+        }
+
+        // 3. Release any active builders if still under construction.
+        ConstructionSite site = GetComponent<ConstructionSite>();
+        if (site != null && !site.IsComplete)
+        {
+            site.ReleaseBuildersOnDemolish();
+        }
+
+        // 4. Release all workers/haulers/scholars assigned to this building.
+        if (!string.IsNullOrEmpty(myEntityId))
+        {
+            RTSVillager[] allVillagers = FindObjectsByType<RTSVillager>();
+            for (int i = 0; i < allVillagers.Length; i++)
+            {
+                RTSVillager v = allVillagers[i];
+                if (v == null || !v.IsAlive) continue;
+                if (v.assignedWorkplaceId == myEntityId)
+                {
+                    v.ReleaseFromWorkplaceToIdle();
+                }
+            }
+        }
+
+        // 5. Refund configured fraction of build cost to the main stockpile.
+        string refundSummary = RefundBuildCost(effectiveRefund);
+
+        // 6. Immediately disable colliders & NavMeshObstacles so footprint & NavMesh free up right away.
+        Collider[] cols = GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < cols.Length; i++)
+        {
+            if (cols[i] != null) cols[i].enabled = false;
+        }
+
+        UnityEngine.AI.NavMeshObstacle[] obstacles = GetComponentsInChildren<UnityEngine.AI.NavMeshObstacle>(true);
+        for (int i = 0; i < obstacles.Length; i++)
+        {
+            if (obstacles[i] != null)
+            {
+                obstacles[i].carving = false;
+                obstacles[i].enabled = false;
+            }
+        }
+
+        // 7. Clear selection if this building was selected.
+        RTSUnitSelector selector = FindAnyObjectByType<RTSUnitSelector>();
+        if (selector != null && selector.SelectedLandmark == this)
+        {
+            selector.ClearAllSelections();
+        }
+
+        VillageAudioManager.PlaySfx(VillageSfx.BuildHammer, pos, 0.75f);
+        string msg = string.IsNullOrEmpty(refundSummary)
+            ? $"Demolished {label}."
+            : $"Demolished {label} ({refundSummary} refunded)";
+        InventoryHUD.ShowStatusMessage(msg, 2.5f);
+
+        Destroy(gameObject);
+
+        if (house != null)
+        {
+            ImmigrationManager.NotifyStateChanged();
+        }
+    }
+
+    private string RefundBuildCost(float refundFraction)
+    {
+        if (refundFraction <= 0.001f || string.IsNullOrEmpty(buildingDefinitionName))
+        {
+            return string.Empty;
+        }
+
+        BuildingDefinition def = FindMatchingBuildingDefinition(buildingDefinitionName);
+        if (def == null)
+        {
+            return string.Empty;
+        }
+
+        Inventory mainInv = VillageStockpile.ResolveMainInventory(stockpileInventory);
+        if (mainInv == null)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>(6);
+        TryRefundResource(mainInv, ResourceType.Wood, Mathf.FloorToInt(def.woodCost * refundFraction), "W", parts);
+        TryRefundResource(mainInv, ResourceType.Stone, Mathf.FloorToInt(def.stoneCost * refundFraction), "S", parts);
+        TryRefundResource(mainInv, ResourceType.Iron, Mathf.FloorToInt(def.ironCost * refundFraction), "I", parts);
+        TryRefundResource(mainInv, ResourceType.Planks, Mathf.FloorToInt(def.planksCost * refundFraction), "P", parts);
+        TryRefundResource(mainInv, ResourceType.IronIngot, Mathf.FloorToInt(def.ironIngotCost * refundFraction), "II", parts);
+        TryRefundResource(mainInv, ResourceType.CutStone, Mathf.FloorToInt(def.cutStoneCost * refundFraction), "CS", parts);
+        TryRefundResource(mainInv, ResourceType.Gold, Mathf.FloorToInt(def.goldCost * refundFraction), "G", parts);
+
+        return parts.Count > 0 ? string.Join(" ", parts) : string.Empty;
+    }
+
+    private static void TryRefundResource(Inventory inv, ResourceType type, int amount, string shortTag, List<string> parts)
+    {
+        if (amount <= 0) return;
+        int added = inv.Add(type, amount);
+        if (added > 0)
+        {
+            parts.Add($"+{added}{shortTag}");
+        }
+    }
+
+    private static BuildingDefinition FindMatchingBuildingDefinition(string defName)
+    {
+        BuildBarHUD bar = FindAnyObjectByType<BuildBarHUD>();
+        if (bar != null && bar.buildings != null)
+        {
+            for (int i = 0; i < bar.buildings.Count; i++)
+            {
+                BuildingDefinition d = bar.buildings[i];
+                if (d != null && string.Equals(d.buildingName, defName, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return d;
+                }
+            }
+        }
+
+        SaveGameManager sgm = FindAnyObjectByType<SaveGameManager>();
+        if (sgm != null && sgm.buildingDefinitions != null)
+        {
+            for (int i = 0; i < sgm.buildingDefinitions.Count; i++)
+            {
+                BuildingDefinition d = sgm.buildingDefinitions[i];
+                if (d != null && string.Equals(d.buildingName, defName, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return d;
+                }
+            }
+        }
+
+        return null;
     }
 
     private void ResolveStockpile()

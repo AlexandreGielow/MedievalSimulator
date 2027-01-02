@@ -42,8 +42,8 @@ public class TerrainRuleGeneratorTool : EditorWindow
 
     // --- River-First Reverse Sculpting ---
     private float _riverHalfWidth = 4.6f;
-    private float _riverbedBottomY = -1.90f;
-    private float _tributaryBedY = -0.92f; // Readable water depth under WaterSurfaceY (-0.35f), still fordable (no NavBlocker)
+    private float _riverbedBottomY = -2.60f;
+    private float _tributaryBedY = -1.15f; // Clear water depth under WaterSurfaceY (-0.35f), still fordable (no NavBlocker)
     private bool _enableTributaries = true;
     private float _floodplainRadius = 17.0f;
     private float _valleyRiseDistance = 110.0f;
@@ -84,8 +84,10 @@ public class TerrainRuleGeneratorTool : EditorWindow
 
     private Vector2 _scrollPos;
 
-    private static readonly Vector2 Player1CampXZ = new Vector2(-130f, -126f);
-    private static readonly Vector2 Player2CampXZ = new Vector2(130f, 126f);
+    private static readonly Vector2 Player1CampXZ = new Vector2(-178f, -192f);
+    private static readonly Vector2 Player2CampXZ = new Vector2( 178f,  192f);
+    private static readonly Vector2 Player3CampXZ = new Vector2(-178f,  192f);
+    private static readonly Vector2 Player4CampXZ = new Vector2( 178f, -192f);
 
     [MenuItem("Tools/World/Apply Terrain Elevation Rules")]
     public static void ShowWindow()
@@ -147,11 +149,11 @@ public class TerrainRuleGeneratorTool : EditorWindow
         EditorGUILayout.Space(6f);
         EditorGUILayout.LabelField("2. Main River & Crossable Tributaries", EditorStyles.boldLabel);
         _riverHalfWidth = EditorGUILayout.Slider("Main River Half-Width (m)", _riverHalfWidth, 3.0f, 8.0f);
-        _riverbedBottomY = EditorGUILayout.Slider("Main Riverbed Depth Y (m)", _riverbedBottomY, -3.0f, -1.0f);
+        _riverbedBottomY = EditorGUILayout.Slider("Main Riverbed Depth Y (m)", _riverbedBottomY, -4.0f, -1.0f);
         _enableTributaries = EditorGUILayout.Toggle("Add Crossable Tributaries", _enableTributaries);
         using (new EditorGUI.DisabledScope(!_enableTributaries))
         {
-            _tributaryBedY = EditorGUILayout.Slider("Tributary Bed Depth Y (m)", _tributaryBedY, -1.30f, -0.55f);
+            _tributaryBedY = EditorGUILayout.Slider("Tributary Bed Depth Y (m)", _tributaryBedY, -1.80f, -0.55f);
         }
         _floodplainRadius = EditorGUILayout.Slider("Flat Meadow Floodplain (m)", _floodplainRadius, 8f, 36f);
         _valleyRiseDistance = EditorGUILayout.Slider("Valley Rise Distance (m)", _valleyRiseDistance, 50f, 180f);
@@ -240,9 +242,12 @@ public class TerrainRuleGeneratorTool : EditorWindow
         int oldAlphaRes = td.alphamapResolution;
 
         // Resize terrain cleanly to _targetMapSize x 44m x _targetMapSize centered at (0, originY, 0).
+        // CRITICAL: originY must be strictly below _riverbedBottomY (<= -4.0f) so Unity Terrain's [0..1]
+        // normalized heightmap never clamps negative river/pond/tributary channels up to Y = 0!
         float targetHeightY = Mathf.Max(44f, oldSize.y);
+        float safeOriginY = Mathf.Min(oldOrigin.y, _riverbedBottomY - 1.4f);
         Vector3 newSize = new Vector3(_targetMapSize, targetHeightY, _targetMapSize);
-        Vector3 newOrigin = new Vector3(-_targetMapSize * 0.5f, oldOrigin.y, -_targetMapSize * 0.5f);
+        Vector3 newOrigin = new Vector3(-_targetMapSize * 0.5f, safeOriginY, -_targetMapSize * 0.5f);
         bool sizeChanged = Mathf.Abs(oldSize.x - _targetMapSize) > 0.5f || Mathf.Abs(oldSize.z - _targetMapSize) > 0.5f;
 
         td.size = newSize;
@@ -1094,7 +1099,9 @@ public class TerrainRuleGeneratorTool : EditorWindow
         List<ProtectedZone> zones = new List<ProtectedZone>
         {
             new ProtectedZone { centerXZ = Player1CampXZ, flatRadius = _campFlatRadius, blendRadius = _campBlendRadius, targetY = 0f },
-            new ProtectedZone { centerXZ = Player2CampXZ, flatRadius = _campFlatRadius, blendRadius = _campBlendRadius, targetY = 0f }
+            new ProtectedZone { centerXZ = Player2CampXZ, flatRadius = _campFlatRadius, blendRadius = _campBlendRadius, targetY = 0f },
+            new ProtectedZone { centerXZ = Player3CampXZ, flatRadius = _campFlatRadius, blendRadius = _campBlendRadius, targetY = 0f },
+            new ProtectedZone { centerXZ = Player4CampXZ, flatRadius = _campFlatRadius, blendRadius = _campBlendRadius, targetY = 0f }
         };
 
         LandmarkInfo[] landmarks = Object.FindObjectsByType<LandmarkInfo>();

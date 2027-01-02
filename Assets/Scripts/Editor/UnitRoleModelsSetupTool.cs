@@ -16,9 +16,10 @@ using UnityEngine;
 public static class UnitRoleModelsSetupTool
 {
     private const string VillagerPrefabPath = "Assets/Prefabs/Villagers/Villager.prefab";
+    private const string RaiderPrefabPath = "Assets/Prefabs/Enemies/EnemyRaider.prefab";
     private const string UnitsMatDir = "Assets/Materials/Units";
     private const string WalkControllerPath = "Assets/Animations/VillagerMixamoController.controller";
-    private const float TargetHumanHeight = 1.08f;
+    private const float TargetHumanHeight = 1.75f;
 
     private const string ClipStandFbxPath       = "Assets/Animations/MixamoClips/Idle/Meshy_AI_Medieval_Armorer_20261231_animated_mixamo_Idle_3/Meshy_AI_Medieval_Armorer_20261231_animated_mixamo_Idle_3.fbx";
     private const string ClipRunFbxPath         = "Assets/Animations/MixamoClips/Run/Meshy_AI_Medieval_Armorer_20261231_animated_mixamo_Run_02/Meshy_AI_Medieval_Armorer_20261231_animated_mixamo_Run_02.fbx";
@@ -117,6 +118,22 @@ public static class UnitRoleModelsSetupTool
             }
         }
 
+        // Also ensure EnemyRaider.prefab has a visible, grounded, rigged Meshy Knight model at ~1.78m with Animator linked.
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(RaiderPrefabPath) != null && fbxAssets.Length > 5 && fbxAssets[5] != null)
+        {
+            GameObject raiderRoot = PrefabUtility.LoadPrefabContents(RaiderPrefabPath);
+            try
+            {
+                ApplyModelToRaiderRoot(raiderRoot, fbxAssets[5], mats[5], walkController);
+                PrefabUtility.SaveAsPrefabAsset(raiderRoot, RaiderPrefabPath);
+                updatedPrefabs++;
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(raiderRoot);
+            }
+        }
+
         int updatedScene = 0;
         RTSVillager[] sceneVillagers = Object.FindObjectsByType<RTSVillager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         for (int i = 0; i < sceneVillagers.Length; i++)
@@ -141,6 +158,10 @@ public static class UnitRoleModelsSetupTool
 
     private static void ApplyModelsToVillagerRoot(GameObject root, GameObject[] fbxAssets, Material[] mats, RuntimeAnimatorController walkController)
     {
+        // Disable placeholder root capsule MeshRenderer so only the Meshy 3D character renders.
+        MeshRenderer rootMr = root.GetComponent<MeshRenderer>();
+        if (rootMr != null) rootMr.enabled = false;
+
         Transform charVis = root.transform.Find("CharacterVisual");
         if (charVis == null)
         {
@@ -148,6 +169,8 @@ public static class UnitRoleModelsSetupTool
             cv.transform.SetParent(root.transform, false);
             charVis = cv.transform;
         }
+        charVis.gameObject.SetActive(true);
+        SetLayerRecursively(charVis.gameObject, 0);
 
         // Determine exact ground Y in villager root local space (matches SelectionRing / NavMeshAgent baseOffset).
         float bootTargetLocalY = -0.96f;
@@ -215,8 +238,16 @@ public static class UnitRoleModelsSetupTool
         Renderer[] rends = inst.GetComponentsInChildren<Renderer>(true);
         for (int r = 0; r < rends.Length; r++)
         {
+            rends[r].enabled = true;
             if (mat != null) rends[r].sharedMaterial = mat;
+            if (rends[r] is SkinnedMeshRenderer smr)
+            {
+                // Prevent Mixamo/Meshy skinned meshes from vanishing due to offset root-bone bounds.
+                smr.updateWhenOffscreen = true;
+            }
         }
+
+        SetLayerRecursively(holder, 0);
 
         // Wire Mixamo Humanoid Walk AnimatorController onto rigged models!
         bool isRigged = inst.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length > 0;
@@ -224,6 +255,7 @@ public static class UnitRoleModelsSetupTool
         {
             Animator anim = inst.GetComponent<Animator>();
             if (anim == null) anim = inst.AddComponent<Animator>();
+            anim.enabled = true;
             anim.runtimeAnimatorController = walkController;
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
@@ -240,6 +272,55 @@ public static class UnitRoleModelsSetupTool
         }
 
         return holder;
+    }
+
+    private static void ApplyModelToRaiderRoot(GameObject root, GameObject knightFbx, Material baseMat, RuntimeAnimatorController walkController)
+    {
+        MeshRenderer rootMr = root.GetComponent<MeshRenderer>();
+        if (rootMr != null) rootMr.enabled = false;
+
+        Transform charVis = root.transform.Find("CharacterVisual");
+        if (charVis == null)
+        {
+            GameObject cv = new GameObject("CharacterVisual");
+            cv.transform.SetParent(root.transform, false);
+            charVis = cv.transform;
+        }
+        charVis.gameObject.SetActive(true);
+        charVis.localPosition = Vector3.zero;
+        charVis.localRotation = Quaternion.identity;
+        charVis.localScale = Vector3.one;
+
+        for (int c = charVis.childCount - 1; c >= 0; c--)
+        {
+            Object.DestroyImmediate(charVis.GetChild(c).gameObject);
+        }
+
+        float bootTargetLocalY = -1.0f;
+        CapsuleCollider cap = root.GetComponent<CapsuleCollider>();
+        if (cap != null) bootTargetLocalY = cap.center.y - cap.height * 0.5f;
+
+        GameObject holder = InstantiateFittedUnit(charVis, "EnemyRaiderKnight", knightFbx, baseMat, bootTargetLocalY, walkController);
+        holder.SetActive(true);
+        SetLayerRecursively(charVis.gameObject, 0);
+
+        VillagerProceduralRig rig = root.GetComponent<VillagerProceduralRig>();
+        if (rig != null)
+        {
+            rig.characterVisualRoot = charVis;
+            EditorUtility.SetDirty(rig);
+        }
+    }
+
+    private static void SetLayerRecursively(GameObject go, int layer)
+    {
+        if (go == null) return;
+        go.layer = layer;
+        Transform t = go.transform;
+        for (int i = 0; i < t.childCount; i++)
+        {
+            SetLayerRecursively(t.GetChild(i).gameObject, layer);
+        }
     }
 
     private static bool TryComputeLocalBounds(Transform root, out Bounds localBounds)

@@ -909,6 +909,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 2e0c464fbc6cee0428cbec7f646261c0, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: d837d33d743983249852efc8644de5ad, type: 2}
     - target: {fileID: 919132149155446097, guid: 2e0c464fbc6cee0428cbec7f646261c0, type: 3}
       propertyPath: m_Name
       value: Meshy_AI_Thatchwood_Workshop_20261101_texture

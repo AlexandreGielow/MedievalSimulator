@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>
@@ -446,7 +447,14 @@ public class RTSUnitSelector : MonoBehaviour
 
     private static bool IsOverAnyHud(Vector2 screenPosition)
     {
-        return InventoryHUD.IsPointerOverHUD(screenPosition) ||
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+        {
+            return true;
+        }
+
+        return TitleScreenHUD.IsTitleActive ||
+               CoopLobbyHUD.IsOpen ||
+               InventoryHUD.IsPointerOverHUD(screenPosition) ||
                BuildBarHUD.IsPointerOverHUD(screenPosition) ||
                TechTreeHUD.IsPointerOverHUD(screenPosition) ||
                TacticalMinimapHUD.IsPointerOverHUD(screenPosition) ||
@@ -503,6 +511,10 @@ public class RTSUnitSelector : MonoBehaviour
             RTSVillager clickedVillager = hit.collider.GetComponentInParent<RTSVillager>();
             if (clickedVillager != null)
             {
+                if (!FactionUtility.CoopAlliedPlayers && clickedVillager.factionId != GameCommandDispatcher.LocalPlayerFactionId)
+                {
+                    return;
+                }
                 ClearLandmarkSelection();
 
                 // Double-click (or Ctrl+Click) selects all visible units of the same branch/type.
@@ -541,6 +553,34 @@ public class RTSUnitSelector : MonoBehaviour
                     SelectLandmark(clickedLandmark);
                     return;
                 }
+
+                // Left-clicking an EnemyUnit (Raider / LootCarrier) or Resource Node inspects it (never issues an order).
+                EnemyUnit inspectedEnemy = hit.collider.GetComponentInParent<EnemyUnit>();
+                if (inspectedEnemy != null && inspectedEnemy.IsAlive)
+                {
+                    ClearUnitSelection();
+                    ClearSiegeSelection();
+                    ClearLandmarkSelection();
+                    string roleLabel = inspectedEnemy.isLootCarrier
+                        ? (inspectedEnemy.carriedLootAmount > 0
+                            ? $"Loot Carrier (Carrying {inspectedEnemy.carriedLootAmount} {inspectedEnemy.carriedLootType})"
+                            : "Loot Carrier (Raiding Storage)")
+                        : inspectedEnemy.raiderRole.ToString();
+                    int hp = inspectedEnemy.health != null ? inspectedEnemy.health.currentHealth : 0;
+                    int maxHp = inspectedEnemy.health != null ? inspectedEnemy.health.maxHealth : 0;
+                    InventoryHUD.ShowStatusMessage($"Enemy {roleLabel} - HP: {hp}/{maxHp} (Select soldiers & Right-Click to attack)", 2.8f);
+                    return;
+                }
+
+                HarvestableNode inspectedNode = hit.collider.GetComponentInParent<HarvestableNode>();
+                if (inspectedNode != null && !inspectedNode.IsDepleted)
+                {
+                    ClearUnitSelection();
+                    ClearSiegeSelection();
+                    ClearLandmarkSelection();
+                    InventoryHUD.ShowStatusMessage($"{inspectedNode.resourceType} Deposit ({inspectedNode.remainingYield} left) - Select villagers & Right-Click to harvest", 2.4f);
+                    return;
+                }
             }
         }
 
@@ -554,15 +594,7 @@ public class RTSUnitSelector : MonoBehaviour
 
     private void HandleRightClick(Vector2 screenPosition)
     {
-        if (MusterManager.IsAwaitingMusterTarget)
-        {
-            return;
-        }
-
-        if (InventoryHUD.IsPointerOverHUD(screenPosition) ||
-            BuildBarHUD.IsPointerOverHUD(screenPosition) ||
-            TechTreeHUD.IsPointerOverHUD(screenPosition) ||
-            SettingsMenuHUD.IsPointerOverHUD(screenPosition))
+        if (MusterManager.IsAwaitingMusterTarget || IsOverAnyHud(screenPosition))
         {
             return;
         }
@@ -595,13 +627,18 @@ public class RTSUnitSelector : MonoBehaviour
                 else
                     _selectedSiegeUnits[i].CommandMoveTo(hit.point);
             }
-            if (_selectedUnits.Count == 0) return;
+            if (_selectedUnits.Count == 0)
+            {
+                CommandPulseFX.Spawn(hit.point, (siegeEnemy != null || hostileDef) ? CommandPulseKind.Attack : CommandPulseKind.Move);
+                return;
+            }
         }
 
         // Right-clicking an EnemyUnit orders selected villagers to attack it.
         EnemyUnit clickedEnemy = hit.collider.GetComponentInParent<EnemyUnit>();
         if (clickedEnemy != null && clickedEnemy.IsAlive)
         {
+            CommandPulseFX.Spawn(clickedEnemy.transform.position, CommandPulseKind.Attack);
             IssueGroupAttack(clickedEnemy);
             return;
         }
@@ -610,6 +647,7 @@ public class RTSUnitSelector : MonoBehaviour
         ConstructionSite constructionSite = hit.collider.GetComponentInParent<ConstructionSite>();
         if (constructionSite != null && !constructionSite.IsComplete && hit.collider.GetComponentInParent<RTSVillager>() == null)
         {
+            CommandPulseFX.Spawn(constructionSite.transform.position, CommandPulseKind.Work);
             GameCommandDispatcher.Dispatch(new AssignWorkplaceCmd
             {
                 senderFactionId = GameCommandDispatcher.LocalPlayerFactionId,
@@ -619,6 +657,22 @@ public class RTSUnitSelector : MonoBehaviour
                 localConstructionSite = constructionSite
             });
             return;
+        }
+
+        // Right-clicking a DroppedLootPile orders villagers to haul recovered loot back to storage.
+        DroppedLootPile clickedLootPile = hit.collider.GetComponentInParent<DroppedLootPile>();
+        if (clickedLootPile != null)
+        {
+            StorageNode lootStorage = clickedLootPile.GetComponent<StorageNode>();
+            if (lootStorage != null)
+            {
+                CommandPulseFX.Spawn(clickedLootPile.transform.position, CommandPulseKind.Work);
+                for (int i = 0; i < _selectedUnits.Count; i++)
+                {
+                    _selectedUnits[i].CommandHaul(lootStorage);
+                }
+                return;
+            }
         }
 
         HarvestableNode node = hit.collider.GetComponentInParent<HarvestableNode>();
@@ -657,6 +711,7 @@ public class RTSUnitSelector : MonoBehaviour
                 return;
             }
 
+            CommandPulseFX.Spawn(node.transform.position, CommandPulseKind.Work);
             for (int i = 0; i < _selectedUnits.Count; i++)
             {
                 _selectedUnits[i].CommandGather(node);
@@ -697,6 +752,7 @@ public class RTSUnitSelector : MonoBehaviour
         {
             if (clickedDefense.NeedsRepair && !clickedDefense.SupportsGarrison)
             {
+                CommandPulseFX.Spawn(clickedDefense.transform.position, CommandPulseKind.Work);
                 for (int i = 0; i < _selectedUnits.Count; i++)
                 {
                     _selectedUnits[i].CommandRepairDefense(clickedDefense);
@@ -706,6 +762,7 @@ public class RTSUnitSelector : MonoBehaviour
 
             if (clickedDefense.SupportsGarrison)
             {
+                CommandPulseFX.Spawn(clickedDefense.transform.position, CommandPulseKind.Work);
                 List<RTSVillager> toGarrison = new List<RTSVillager>();
                 for (int i = 0; i < _selectedUnits.Count; i++)
                 {
@@ -817,6 +874,7 @@ public class RTSUnitSelector : MonoBehaviour
         StorageNode clickedStorage = hit.collider.GetComponentInParent<StorageNode>();
         if (clickedStorage != null && hit.collider.GetComponentInParent<RTSVillager>() == null)
         {
+            CommandPulseFX.Spawn(clickedStorage.transform.position, CommandPulseKind.Work);
             for (int i = 0; i < _selectedUnits.Count; i++)
             {
                 RTSVillager v = _selectedUnits[i];
@@ -874,10 +932,12 @@ public class RTSUnitSelector : MonoBehaviour
 
         if (anyMustered && MusterManager.Instance != null)
         {
+            CommandPulseFX.Spawn(hit.point, CommandPulseKind.Move);
             MusterManager.Instance.FormUpUnitsAt(_selectedUnits, hit.point);
             return;
         }
 
+        CommandPulseFX.Spawn(hit.point, CommandPulseKind.Move);
         IssueGroupMove(hit.point);
     }
 
@@ -895,6 +955,7 @@ public class RTSUnitSelector : MonoBehaviour
         {
             RTSVillager v = all[i];
             if (v == null || !v.IsAlive) continue;
+            if (!FactionUtility.CoopAlliedPlayers && v.factionId != GameCommandDispatcher.LocalPlayerFactionId) continue;
 
             Vector3 sp = targetCamera.WorldToScreenPoint(v.transform.position);
             if (sp.z > 0f && box.Contains(new Vector2(sp.x, sp.y)))
